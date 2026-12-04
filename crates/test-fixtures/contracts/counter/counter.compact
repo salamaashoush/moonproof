@@ -1,7 +1,7 @@
 // Moonproof test fixture — minimal stateful contract.
 //
 // Exports a single `increment()` circuit that bumps a `Counter` ledger
-// field by one. Used by the `moonproof-runtime` deploy + call
+// field by one. Used by the `moonproof-vm` deploy + call
 // integration tests as the simplest end-to-end shape that exercises
 // `ContractDeploy` → `ContractCallPrototype` → proof → submit.
 //

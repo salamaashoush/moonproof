@@ -10,8 +10,8 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 
-use moonproof_runtime::ExecutionTrace;
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ExecutionTrace;
 use serde::{Deserialize, Serialize};
 
 use crate::expect::{exposes, Secret};
@@ -350,7 +350,7 @@ fn collect_witness_secrets(path: &str, val: &RuntimeValue, out: &mut Vec<(String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moonproof_runtime::TraceEvent;
+    use moonproof_vm::TraceEvent;
 
     #[test]
     fn audit_detects_leaked_witness_and_respects_allowlist() {

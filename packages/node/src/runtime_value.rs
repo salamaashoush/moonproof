@@ -2,9 +2,9 @@
 //! the canonical dynamic-value enum directly to JS as native types
 //! (no JSON-string round-trip).
 //!
-//! Duplicated from `@moonproof/runtime`'s napi marshaling so this
+//! Duplicated from `@moonproof/vm`'s napi marshaling so this
 //! cdylib carries only the bridge code it needs. A shared rlib would
-//! drag the entire runtime napi class registry (`IrExecutable`,
+//! drag the entire runtime napi class registry (`MoonVm`,
 //! Witnesses, `ContractStateHandle`, …) into this binary too. The IR
 //! enum in `moonproof_ir` stays the single source of truth;
 //! both packages convert via `From<IrValue>`.

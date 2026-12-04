@@ -54,8 +54,8 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use rand::{CryptoRng, Rng};
 
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 
 use crate::contract::{deploy_contract, Contract};
 use crate::error::{ContractRuntimeError, Result};
@@ -356,7 +356,7 @@ const SYNC_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// landed pass within `sync_timeout`.
 pub async fn deploy_contract_incremental<W, R>(
     rng: &mut R,
-    executable: Arc<IrExecutable<W>>,
+    executable: Arc<MoonVm<W>>,
     providers: Arc<ErasedProviders>,
     options: IncrementalDeployOptions<'_>,
 ) -> Result<IncrementalDeployOutcome<W>>
@@ -478,7 +478,7 @@ where
 /// or a lone circuit's maintenance transaction, exceeds the budget.
 pub async fn plan_deploy<W, C>(
     rng: &mut (impl Rng + CryptoRng),
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     base: &DeployOptions,
     circuits: &[PlannedCircuit],
@@ -570,7 +570,7 @@ where
 /// circuits moved out of it.
 async fn verify_deploy_batch<W, C>(
     rng: &mut (impl Rng + CryptoRng),
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     base: &DeployOptions,
     budget: &TransactionBudget,
@@ -669,7 +669,7 @@ fn verify_maintenance_batches(
 /// Propagates tx-build, serialization and cost-model errors.
 pub async fn measure_deploy_tx<W, C>(
     rng: &mut (impl Rng + CryptoRng),
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     base: &DeployOptions,
     register_circuits: Option<Vec<CircuitId>>,
@@ -825,7 +825,7 @@ async fn wait_for_contract_visible<C: Providers + ?Sized>(
                 message: format!(
                     "timed out after {:?} waiting for the indexer to surface deployed contract {}",
                     timeout,
-                    moonproof_runtime::state::contract_address_to_hex(address),
+                    moonproof_vm::state::contract_address_to_hex(address),
                 ),
             });
         }
@@ -865,7 +865,7 @@ async fn wait_for_circuits_present<C: Providers + ?Sized>(
                      ({} circuit(s)) on contract {}",
                     timeout,
                     batch.len(),
-                    moonproof_runtime::state::contract_address_to_hex(address),
+                    moonproof_vm::state::contract_address_to_hex(address),
                 ),
             });
         }
@@ -879,9 +879,9 @@ mod tests {
     use crate::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
     use crate::test_helpers::scripted_providers;
     use crate::types::TxStatus;
-    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
-    use moonproof_runtime::NoWitnesses;
     use moonproof_ir::RuntimeValue;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_vm::NoWitnesses;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -896,8 +896,8 @@ mod tests {
 
     /// The 13-circuit foreign-curves contract with compactc's verifier
     /// keys, which only ledger 9 reads.
-    async fn foreign_curves() -> (IrExecutable<NoWitnesses>, Vec<PlannedCircuit>) {
-        let base = IrExecutable::from_path(
+    async fn foreign_curves() -> (MoonVm<NoWitnesses>, Vec<PlannedCircuit>) {
+        let base = MoonVm::from_path(
             fixtures_dir().join(format!("{FOREIGN_CURVES}.mpir")),
             Arc::new(NoWitnesses),
         )

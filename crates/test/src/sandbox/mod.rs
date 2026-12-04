@@ -43,8 +43,8 @@ use moonproof_contracts::{
 };
 use moonproof_dapp::{NetworkConfig, NetworkId, Session, WalletSessionBuilder};
 use moonproof_harness::sandbox::{Sandbox, SandboxBuilder};
-use moonproof_runtime::runtime_ir::RuntimeValue;
-use moonproof_runtime::IrExecutable;
+use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::MoonVm;
 use moonproof_wallet::{
     fetch_chain_parameters,
     session::{wait_for_dust_balance, WalletSession},
@@ -307,7 +307,7 @@ impl SandboxRuntime {
     /// erased handle the caller wraps in `Deployed<C>`.
     pub async fn deploy<C: TestContract>(
         &self,
-        executable: Arc<IrExecutable<C::Witnesses>>,
+        executable: Arc<MoonVm<C::Witnesses>>,
         ctor_args: RuntimeValue,
         signer: &Signer,
     ) -> Result<(Arc<dyn ErasedHandle>, ContractState<InMemoryDB>)> {
@@ -551,9 +551,9 @@ async fn wait_for_indexer_block(indexer_url: &str) -> ::anyhow::Result<()> {
 }
 
 fn attach_verifier_keys<C: TestContract>(
-    executable: Arc<IrExecutable<C::Witnesses>>,
+    executable: Arc<MoonVm<C::Witnesses>>,
     keys: &Arc<std::collections::HashMap<String, moonproof_contracts::types::VerifierKey>>,
-) -> Arc<IrExecutable<C::Witnesses>>
+) -> Arc<MoonVm<C::Witnesses>>
 where
     C::Witnesses: Clone,
 {

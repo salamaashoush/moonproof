@@ -26,8 +26,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ir::RuntimeValue as Value;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use url::Url;
@@ -47,9 +47,9 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -68,7 +68,7 @@ impl Witnesses for LocalCountWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         if witness_name != "localCount" {
             return Err(IrDriverError::Witness(format!(
                 "unexpected witness '{witness_name}'"
@@ -76,7 +76,7 @@ impl Witnesses for LocalCountWitnesses {
         }
         let current = private_state.as_u64().unwrap_or(0);
         let next = current.saturating_add(1);
-        Ok(moonproof_runtime::witnesses::WitnessResult {
+        Ok(moonproof_vm::witnesses::WitnessResult {
             observed: Value::Int(i128::from(current)),
             next_private_state: Value::Int(i128::from(next)),
         })
@@ -182,7 +182,7 @@ async fn registry_two_calls_round_trip_private_state() {
         .await
         .expect("registry verifier key");
     let registry = Arc::new(
-        IrExecutable::from_path(registry_ir_path(), Arc::new(LocalCountWitnesses))
+        MoonVm::from_path(registry_ir_path(), Arc::new(LocalCountWitnesses))
             .expect("registry contract.mpir loads")
             .with_verifier_key("incrementBy", vk),
     );
@@ -383,7 +383,7 @@ async fn sync_genesis_wallet(
 #[allow(clippy::too_many_arguments)]
 async fn deploy_registry_with_dust_retry(
     rng: &mut StdRng,
-    executable: Arc<IrExecutable<LocalCountWitnesses>>,
+    executable: Arc<MoonVm<LocalCountWitnesses>>,
     providers: Arc<ErasedProviders>,
     psi: PrivateStateId,
     initial_state: u64,

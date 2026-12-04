@@ -9,7 +9,7 @@
 //!
 //! - `Simulator` accepts proof-erased transactions via the same
 //!   strictness-disabled path genesis mints use.
-//! - `IrExecutable` constructor → `build_contract_deploy` produces a
+//! - `MoonVm` constructor → `build_contract_deploy` produces a
 //!   transaction whose `well_formed` succeeds against the simulator's
 //!   live ledger.
 //! - After apply, the simulator's `LedgerState.contract` map carries
@@ -24,13 +24,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -38,8 +38,8 @@ use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvide
 use moonproof_contracts::types::{CircuitId, CoinPublicKey};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::{MoonVm, NoWitnesses};
 
 use moonproof_simulator::Simulator;
 
@@ -83,7 +83,7 @@ async fn counter_deploy_lands_in_simulator_ledger() {
         .expect("counter increment.verifier loads");
     let mut keys = HashMap::new();
     keys.insert("increment".to_string(), vk);
-    let exec = IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
+    let exec = MoonVm::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
         .expect("counter IR loads")
         .with_verifier_keys(keys);
 

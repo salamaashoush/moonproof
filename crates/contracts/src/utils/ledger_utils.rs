@@ -2,8 +2,8 @@
 //! `@midnight-ntwrk/midnight-js-contracts/src/utils/ledger-utils.ts`.
 //!
 //! Translators that turn an executed circuit's output
-//! ([`moonproof_runtime::executable::InitializeResult`] /
-//! [`moonproof_runtime::executable::ExecuteCircuitResult`]) into a
+//! ([`moonproof_vm::executable::InitializeResult`] /
+//! [`moonproof_vm::executable::ExecuteCircuitResult`]) into a
 //! `ContractDeploy` / `ContractCallPrototype` and embed those in an
 //! unproven transaction ready for the submit pipeline.
 //!
@@ -1657,7 +1657,7 @@ mod tests {
         format!(
             "segment {segment} / {} / {}",
             hex::encode(commitment.0 .0),
-            moonproof_runtime::state::contract_address_to_hex(&at)
+            moonproof_vm::state::contract_address_to_hex(&at)
         )
     }
 

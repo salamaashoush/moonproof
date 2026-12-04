@@ -12,7 +12,7 @@ description = "In-browser WebAssembly engine for the Moonproof Midnight Playgrou
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-moonproof-runtime.workspace = true
+moonproof-vm.workspace = true
 moonproof-ir.workspace = true
 moonproof-ledger.workspace = true
 moonproof-privacy-audit.workspace = true

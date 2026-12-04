@@ -1,4 +1,4 @@
-//! Bindings for [`moonproof_runtime::walker`] — descriptor walker
+//! Bindings for [`moonproof_vm::walker`] — descriptor walker
 //! primitives. Mirrors every public item:
 //! - storage-shape walkers (`walk_counter` / `walk_cell` / `walk_map` /
 //!   `walk_set` / `walk_list` / `walk_merkle_tree` /
@@ -13,12 +13,12 @@
 //! tagged-serialize bytes. Descriptors cross as JSON strings (same
 //! pattern as the napi side — keeps the bindgen surface narrow).
 
-use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime::walker as rt_walker;
 use moonproof_ir::ir::TypeDescriptor;
 use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_vm::ledger as rt_ledger;
+use moonproof_vm::walker as rt_walker;
 
 use crate::contract_state::{HistoricMerkleTreeSnapshot, MapEntry, MerkleTreeSnapshot};
 use crate::error::RuntimeError;

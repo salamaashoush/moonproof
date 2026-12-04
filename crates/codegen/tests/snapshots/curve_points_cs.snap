@@ -61,14 +61,14 @@ MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
     public byte[] MoonIrCborBytes { get; }
-    private readonly IrExecutable _executable;
+    private readonly MoonVm _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public CurvePointsCircuits Circuits { get; }
 
     public CurvePoints(Witnesses witnesses) {
         WitnessesCallback = witnesses;
         MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
+        _executable = MoonVm.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new CurvePointsCircuits(_executable);
     }
@@ -124,8 +124,8 @@ MoonIrCborBase64 = "<scrubbed>
 
 
 public sealed class CurvePointsCircuits {
-    private readonly IrExecutable _executable;
-    public CurvePointsCircuits(IrExecutable executable) { _executable = executable; }
+    private readonly MoonVm _executable;
+    public CurvePointsCircuits(MoonVm executable) { _executable = executable; }
     public Task<CircuitResults> SwapJubjub(CircuitContext ctx, JubjubPoint p) =>
         _executable.RunCircuitAsync("swapJubjub", ctx, new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }));
     public Task<CircuitResults> SwapK1(CircuitContext ctx, Secp256k1Point p) =>

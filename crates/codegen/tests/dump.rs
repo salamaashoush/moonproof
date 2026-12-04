@@ -68,7 +68,7 @@ fn dump_typescript_for_local_inspection() {
             "ledger(state: Uint8Array | ContractStateHandle)",
             "export const pureCircuits",
             "static readonly RUNTIME_IR_CBOR_BASE64",
-            "from \"@moonproof/runtime\"",
+            "from \"@moonproof/vm\"",
         ] {
             assert!(
                 out.source.contains(marker),

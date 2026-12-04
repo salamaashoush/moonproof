@@ -14,7 +14,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 | **`@moonproof/node`** | Bun / Node.js | Native NAPI-RS addon exposing `simulator()`, `connect()`, `load()`, `Artifact`, `Chain`, `Contract`, dynamic witnesses, state diffs, privacy audit, 5D profiler, and `beginInvariants`. |
 | **`@moonproof/test`** *(also `moonproof/test`)* | Bun Test / Vitest | Typed test fixtures (`chain`, `deploy`, `alice`..`eve`), scoped helpers (`withSnapshot`, `withWitness`, `scopedWitness`, `withPrank`), fluent `invariants(chain)`, and custom matchers. |
 | **`@moonproof/wasm`** | Browsers, Web Workers, Deno | Zero-native-addon WebAssembly bindings for contracts, in-browser simulator, indexer client, and HD wallet. |
-| **`@moonproof/runtime`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings (dual NAPI-RS + `./wasm` exports: `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, `Witnesses`) — strictly isolated from toolchain crates and kept under an **800 KiB gzipped** WASM budget. |
+| **`@moonproof/vm`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings (dual NAPI-RS + `./wasm` exports: `MoonVm`, `ContractStateHandle`, `ContractRuntimeState`, `Witnesses`) — strictly isolated from toolchain crates and kept under an **800 KiB gzipped** WASM budget. |
 | **`@moonproof/sdk`** | Node / Bun / Browser | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (`httpClientProofProvider`, `httpClientProvingProvider`, `localProofProvider`, `localProvingProvider`, `cliProofProvider`, `appProofProvider`, `FallbackProofProvider`, `LocalProofProvider`) plus `connectWallet`. |
 | **`@moonproof/midnight-js-provider`** | Browser / Node | CAIP-372 / `@midnight-ntwrk/dapp-connector-api` **v4.1.0** wallet shim (`API_VERSION`, `moonproofMidnightProvider()`, `connectedAPI()`, `installWindowMidnight()`) adapting Moonproof Wallet transports for existing Midnight.js apps. |
 | **`@moonproof/wallet`** | Universal (zero `node:*`) | Headless CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (9 built-in adapters by default), and `InjectedTransport` / `LoopbackTransport` / `DeepLinkTransport`. |
@@ -340,9 +340,9 @@ To scaffold a pre-configured React + Vite + Wallet + `@moonproof/wasm` project i
 moonproof init my-dapp --language typescript --template react
 ```
 
-### Compact Runtime Package (`@moonproof/runtime`)
+### Compact Runtime Package (`@moonproof/vm`)
 
-Generated TypeScript contract bindings import `@moonproof/runtime`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
+Generated TypeScript contract bindings import `@moonproof/vm`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `MoonVm`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
 
 ### Wallet Discovery, Shadow DOM UI & React Hooks (`@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react`)
 

@@ -16,12 +16,12 @@ use serde::{Deserialize, Serialize};
 
 // Re-export the wasm-friendly runtime-side types so host consumers can
 // use a single `crate::types::*` prefix.
-pub use moonproof_runtime::types::{
+pub use moonproof_vm::types::{
     BlockHash, CircuitId, CoinPublicKey, ContractAddress, EncPublicKey, PrivateStateId, ProverKey,
     TransactionHash, TransactionId, VerifierKey, ZkConfig, Zkir,
 };
 
-use moonproof_runtime::CompactZswapLocalState;
+use moonproof_vm::CompactZswapLocalState;
 
 // =====================================================================
 // Transaction status
@@ -165,7 +165,7 @@ pub enum ContractStateQueryAt {
 #[derive(Debug, Clone)]
 pub struct CallEvent {
     pub contract_address: ContractAddress,
-    pub event: moonproof_runtime::ir::interp::EmittedEvent,
+    pub event: moonproof_vm::ir::interp::EmittedEvent,
 }
 
 #[derive(Debug, Clone)]
@@ -195,7 +195,7 @@ pub struct CallResult {
     /// Every cross-contract call the circuit made, callees before their
     /// callers (midnight-js 5's `calls`, less the root's own entry,
     /// which `public` and `private` describe).
-    pub callees: Vec<moonproof_runtime::CalleeCall>,
+    pub callees: Vec<moonproof_vm::CalleeCall>,
 }
 
 pub type PartitionedTranscript = (

@@ -20,6 +20,7 @@ use moonproof_contracts::unproven_call_tx::{
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_contracts::{tx_model::UnsubmittedCallTxData, Result as ContractsResult};
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{
     ContractAction, ProofPreimageVersioned, Transaction, INITIAL_PARAMETERS,
@@ -28,10 +29,9 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::proofs::ProofPreimage;
 use moonproof_prover::ProverEngine;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, VerifierKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -83,22 +83,20 @@ fn vector_for(circuit: &str) -> serde_json::Value {
 }
 
 struct Deployed {
-    executable: IrExecutable<NoWitnesses>,
+    executable: MoonVm<NoWitnesses>,
     address: ContractAddress,
     state: ContractState<InMemoryDB>,
 }
 
-fn compiled_ir() -> IrExecutable<NoWitnesses> {
-    IrExecutable::from_path(
+fn compiled_ir() -> MoonVm<NoWitnesses> {
+    MoonVm::from_path(
         fixtures_dir().join(format!("{FIXTURE}.mpir")),
         Arc::new(NoWitnesses),
     )
     .expect("foreign_curves_provable IR loads")
 }
 
-async fn with_compiled_verifier_keys(
-    executable: IrExecutable<NoWitnesses>,
-) -> IrExecutable<NoWitnesses> {
+async fn with_compiled_verifier_keys(executable: MoonVm<NoWitnesses>) -> MoonVm<NoWitnesses> {
     let zk = zk_config();
     let mut keys: HashMap<String, VerifierKey> = HashMap::new();
     for id in executable.provable_circuit_ids() {
@@ -111,7 +109,7 @@ async fn with_compiled_verifier_keys(
     executable.with_verifier_keys(keys)
 }
 
-async fn executable() -> IrExecutable<NoWitnesses> {
+async fn executable() -> MoonVm<NoWitnesses> {
     with_compiled_verifier_keys(compiled_ir()).await
 }
 
@@ -327,7 +325,7 @@ mod proving {
     use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
     use moonproof_ledger::transient_crypto::proofs::Zkir as _;
     use moonproof_prover::{EngineProvingProvider, IrSourceV3};
-    use moonproof_runtime::types::{ProverKey, Zkir};
+    use moonproof_vm::types::{ProverKey, Zkir};
 
     /// compactc's ZKIR and verifier keys for the fixture, with prover
     /// keys regenerated from that ZKIR: compactc's are hundreds of
@@ -536,7 +534,7 @@ mod proving {
                 ))
                 .wallet(Arc::new(FacadeWalletProvider::new(
                     CoinPublicKey([0u8; 32]),
-                    moonproof_runtime::types::EncPublicKey([0u8; 32]),
+                    moonproof_vm::types::EncPublicKey([0u8; 32]),
                 )))
                 .midnight(Arc::new(NodeClientMidnightProvider::new(node_client)))
                 .build(),

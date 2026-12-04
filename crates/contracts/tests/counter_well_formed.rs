@@ -2,14 +2,14 @@
 //! deploy passes `Transaction::well_formed` against a fresh ledger
 //! state.
 //!
-//! Drives the constructor via [`IrExecutable`] + the committed
+//! Drives the constructor via [`MoonVm`] + the committed
 //! `counter.json` / `registry.json` runtime-ir fixture. If
 //! `well_formed` accepts the resulting transaction, the IR driver's
 //! constructor + initial-state-skeleton + register-operations
 //! machinery produces a wire-format-correct deploy.
 //!
 //! The test injects the vendored verifier key via the driver's
-//! [`IrExecutable::with_verifier_keys`] builder. Without VKs declared,
+//! [`MoonVm::with_verifier_keys`] builder. Without VKs declared,
 //! `well_formed` rejects deploys whose operations table has no
 //! verifier — that's a real ledger constraint, not a moonproof one.
 
@@ -17,21 +17,21 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, NoWitnesses, Witnesses};
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, NoWitnesses, Witnesses};
 
 fn fixture_ir_path(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -63,11 +63,7 @@ fn dummy_ctor_ctx() -> ConstructorContext {
     }
 }
 
-async fn deploy_passes<W: Witnesses + 'static>(
-    executable: IrExecutable<W>,
-    ctor_args: Value,
-    seed: u64,
-) {
+async fn deploy_passes<W: Witnesses + 'static>(executable: MoonVm<W>, ctor_args: Value, seed: u64) {
     let mut rng = StdRng::seed_from_u64(seed);
     let init = executable
         .initialize(dummy_ctor_ctx(), ctor_args)
@@ -104,7 +100,7 @@ async fn ir_driven_counter_deploy_composes_into_well_formed_transaction() {
         .expect("counter increment.verifier loads");
     let mut keys = HashMap::new();
     keys.insert("increment".to_string(), vk);
-    let exec = IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
+    let exec = MoonVm::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
         .expect("counter IR loads")
         .with_verifier_keys(keys);
     deploy_passes(exec, Value::Null, 0x00C0_FFEE).await;
@@ -122,8 +118,8 @@ impl Witnesses for RegistryNoopWitnesses {
         _name: &str,
         _args: &Value,
         ps: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
-        Ok(moonproof_runtime::witnesses::WitnessResult {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
+        Ok(moonproof_vm::witnesses::WitnessResult {
             observed: Value::Null,
             next_private_state: ps.clone(),
         })
@@ -139,9 +135,8 @@ async fn ir_driven_registry_deploy_composes_into_well_formed_transaction() {
         .expect("registry incrementBy.verifier loads");
     let mut keys = HashMap::new();
     keys.insert("incrementBy".to_string(), vk);
-    let exec =
-        IrExecutable::from_path(fixture_ir_path("registry"), Arc::new(RegistryNoopWitnesses))
-            .expect("registry IR loads")
-            .with_verifier_keys(keys);
+    let exec = MoonVm::from_path(fixture_ir_path("registry"), Arc::new(RegistryNoopWitnesses))
+        .expect("registry IR loads")
+        .with_verifier_keys(keys);
     deploy_passes(exec, Value::Null, 0x0BAD_C0DE).await;
 }

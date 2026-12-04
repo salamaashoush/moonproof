@@ -26,7 +26,7 @@ ethnum                 = { workspace = true }
 
 [dev-dependencies]
 insta            = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 serde_json       = { workspace = true }
 rand             = { workspace = true }
 tokio            = { workspace = true, features = ["full"] }

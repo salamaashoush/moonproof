@@ -24,15 +24,15 @@ use moonproof_contracts::TxStatus;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
 };
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::ir::TypeDescriptor;
-use moonproof_ir::RuntimeValue as Value;
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -56,8 +56,8 @@ fn fixture(name: &str) -> PathBuf {
 async fn executable(
     name: &str,
     zk_config: &FileSystemZkConfigProvider,
-) -> Arc<IrExecutable<NoWitnesses>> {
-    let exec = IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
+) -> Arc<MoonVm<NoWitnesses>> {
+    let exec = MoonVm::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
         .unwrap_or_else(|e| panic!("{name} contract.mpir loads: {e}"));
     let mut keys = HashMap::<String, VerifierKey>::new();
     for id in exec.provable_circuit_ids() {
@@ -81,9 +81,9 @@ fn field_at(
     state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db>,
     index: usize,
 ) -> u64 {
-    let cell = moonproof_runtime::ledger::field_at(state, index).unwrap();
-    let atoms = moonproof_runtime::ledger::cell_atoms(&cell).unwrap();
-    match moonproof_runtime::walker::walk_cell(&TypeDescriptor::Field, &atoms).unwrap() {
+    let cell = moonproof_vm::ledger::field_at(state, index).unwrap();
+    let atoms = moonproof_vm::ledger::cell_atoms(&cell).unwrap();
+    match moonproof_vm::walker::walk_cell(&TypeDescriptor::Field, &atoms).unwrap() {
         Value::Int(n) => u64::try_from(n).unwrap(),
         Value::Bytes(le) => {
             assert!(le[8..].iter().all(|b| *b == 0));
@@ -214,7 +214,7 @@ async fn cross_contract_call_reaches_in_block() {
     let adder_address = *deployed_adder.contract_address();
     eprintln!(
         "[2/4] adder deployed at {}",
-        moonproof_runtime::state::contract_address_to_hex(&adder_address)
+        moonproof_vm::state::contract_address_to_hex(&adder_address)
     );
 
     // The caller resolves `adder` from this registry when its circuit
@@ -244,7 +244,7 @@ async fn cross_contract_call_reaches_in_block() {
     );
     eprintln!(
         "[3/4] adder_caller deployed at {}",
-        moonproof_runtime::state::contract_address_to_hex(deployed_caller.contract_address())
+        moonproof_vm::state::contract_address_to_hex(deployed_caller.contract_address())
     );
 
     let (fees, now) = fresh_fee_balancing(&indexer_http, &sender).await;

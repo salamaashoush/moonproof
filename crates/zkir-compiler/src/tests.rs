@@ -5,6 +5,14 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ethnum::U256;
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
+    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Expression, FieldType, IntLit, MoonIr,
+    Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+};
+use moonproof_ir::layout::{
+    CURVE25519_SCALAR_MODULUS, ChunkOrder, SECP256R1_SCALAR_MODULUS, bytes_to_field_chunks,
+};
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::ops::{Key, Op};
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeVerify;
@@ -25,14 +33,6 @@ use moonproof_ledger::zkir_v3::ir_instructions::{
     from_coordinates::from_coordinates_offcircuit, to_bytes::to_bytes_offcircuit,
 };
 use moonproof_ledger::zkir_v3::ir_types::{IrType, IrValue};
-use moonproof_ir::RuntimeValue;
-use moonproof_ir::ir::{
-    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Expression, FieldType, IntLit, MoonIr,
-    Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
-};
-use moonproof_ir::layout::{
-    CURVE25519_SCALAR_MODULUS, ChunkOrder, SECP256R1_SCALAR_MODULUS, bytes_to_field_chunks,
-};
 use sha2::{Digest, Sha256, Sha512};
 
 use crate::{
@@ -1864,8 +1864,8 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
     use std::sync::Arc;
 
     use moonproof_ledger::base_crypto::time::Timestamp;
-    use moonproof_runtime::{CoinPublicKey, IrExecutable, NoWitnesses};
     use moonproof_simulator::CircuitSimulator;
+    use moonproof_vm::{CoinPublicKey, MoonVm, NoWitnesses};
 
     let b32_ty = TypeDescriptor::Bytes { length: 32 };
     let zswap_pk_ty = TypeDescriptor::Struct {
@@ -1966,7 +1966,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
     caller_bytes[31] = 0xFE;
     let caller_pk = CoinPublicKey(caller_bytes);
 
-    let exec = Arc::new(IrExecutable::new(Arc::new(ir), Arc::new(NoWitnesses)));
+    let exec = Arc::new(MoonVm::new(Arc::new(ir), Arc::new(NoWitnesses)));
     let mut sim = CircuitSimulator::deploy_as(
         exec,
         RuntimeValue::Array(vec![]),
@@ -1977,7 +1977,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
     .await
     .expect("deploy contract");
 
-    let to_preimage = |res: &moonproof_runtime::ExecuteCircuitResult| {
+    let to_preimage = |res: &moonproof_vm::ExecuteCircuitResult| {
         let mut inputs = Vec::new();
         ValueReprAlignedValue(res.input.clone()).field_repr(&mut inputs);
         let mut outputs = Vec::new();
@@ -1989,7 +1989,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
         build_preimage(inputs, &outputs, private_transcript, vec![], vec![])
     };
 
-    // 1. Unconditional ownPublicKey: IrExecutable transcript passes live IrSource::check.
+    // 1. Unconditional ownPublicKey: MoonVm transcript passes live IrSource::check.
     let who_res = sim
         .call("who_am_i", RuntimeValue::Array(vec![]))
         .await
@@ -1998,7 +1998,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
     assert_eq!(who_pre.private_transcript.len(), 2);
     who_pre
         .check(&who_ir)
-        .expect("ownPublicKey preimage from IrExecutable must pass IrSource::check");
+        .expect("ownPublicKey preimage from MoonVm must pass IrSource::check");
 
     // Tampering private_transcript must fail IrSource::check.
     who_pre.private_transcript[0] = who_pre.private_transcript[0] + Fr::from(1u64);
@@ -2096,11 +2096,11 @@ async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() 
     use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::transient_crypto::proofs::Zkir;
-    use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-    use moonproof_runtime::types::{CoinPublicKey, VerifierKey};
-    use moonproof_runtime::{
-        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession,
-        IrExecutable, NoWitnesses,
+    use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
+    use moonproof_vm::types::{CoinPublicKey, VerifierKey};
+    use moonproof_vm::{
+        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession, MoonVm,
+        NoWitnesses,
     };
     use rand::SeedableRng;
     use rand::rngs::StdRng;
@@ -2128,8 +2128,8 @@ async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() 
             .collect()
     };
 
-    let load_exec = |name: &str| -> IrExecutable<NoWitnesses> {
-        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
+    let load_exec = |name: &str| -> MoonVm<NoWitnesses> {
+        MoonVm::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
             .unwrap()
             .with_verifier_keys(verifier_keys(name))
     };
@@ -2160,7 +2160,7 @@ async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() 
         RuntimeValue::Object(obj)
     };
 
-    let deploy = |exec: &IrExecutable<NoWitnesses>, args: RuntimeValue| {
+    let deploy = |exec: &MoonVm<NoWitnesses>, args: RuntimeValue| {
         let exec_ir = Arc::new(exec.ir().clone());
         let vks = verifier_keys(if exec_ir.circuits.iter().any(|c| c.name == "addVia") {
             "adder_caller"
@@ -2168,7 +2168,7 @@ async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() 
             "adder"
         });
         async move {
-            IrExecutable::new(exec_ir, Arc::new(NoWitnesses))
+            MoonVm::new(exec_ir, Arc::new(NoWitnesses))
                 .with_verifier_keys(vks)
                 .initialize(
                     ConstructorContext {
@@ -2418,19 +2418,19 @@ async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() 
 async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
     use std::sync::Arc;
 
+    use moonproof_ir::ir::ContractCircuitSig;
     use moonproof_ledger::base_crypto::hash::HashOutput;
     use moonproof_ledger::base_crypto::time::Timestamp;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::transient_crypto::proofs::Zkir;
-    use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-    use moonproof_runtime::types::CoinPublicKey;
-    use moonproof_runtime::{
-        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession,
-        IrExecutable, NoWitnesses,
+    use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
+    use moonproof_vm::types::CoinPublicKey;
+    use moonproof_vm::{
+        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession, MoonVm,
+        NoWitnesses,
     };
-    use moonproof_ir::ir::ContractCircuitSig;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
@@ -2568,7 +2568,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
     addr_obj.insert("bytes".to_owned(), RuntimeValue::Bytes(vec![0xee; 32]));
     let target_val = RuntimeValue::Object(addr_obj);
 
-    let caller_exec = IrExecutable::new(Arc::new(caller_ir), Arc::new(NoWitnesses));
+    let caller_exec = MoonVm::new(Arc::new(caller_ir), Arc::new(NoWitnesses));
     let ctx = CircuitCallContext {
         contract_address: caller_addr,
         contract_state: ContractState::<InMemoryDB>::default(),
@@ -2578,7 +2578,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
         tblock: Timestamp::from_secs(0),
     };
 
-    let build_from_res = |res: &moonproof_runtime::ExecuteCircuitResult| {
+    let build_from_res = |res: &moonproof_vm::ExecuteCircuitResult| {
         let mut inputs = Vec::new();
         ValueReprAlignedValue(res.input.clone()).field_repr(&mut inputs);
         let mut outputs = Vec::new();
@@ -2604,7 +2604,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
 
     // Taken branch (flag = true): executes both `ping()` (0-arg, unit return) and `inc(10) -> 11`!
     let echo_ir = Arc::new(echo_ir);
-    let echo_state = IrExecutable::new(Arc::clone(&echo_ir), Arc::new(NoWitnesses))
+    let echo_state = MoonVm::new(Arc::clone(&echo_ir), Arc::new(NoWitnesses))
         .initialize(
             ConstructorContext {
                 initial_private_state: RuntimeValue::Null,
@@ -2690,8 +2690,8 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() {
-    use moonproof_ledger::transient_crypto::proofs::Zkir as _;
     use moonproof_ir::layout::SECP256K1_SCALAR_MODULUS;
+    use moonproof_ledger::transient_crypto::proofs::Zkir as _;
 
     // 1. P-256 ECDSA must emit only 1 `ec_mul_generator` (for `u1 * G`), using
     //    `load_constant` for `O` and `G` instead of 2 extra scalar multiplications.

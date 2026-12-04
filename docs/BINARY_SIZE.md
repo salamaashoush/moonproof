@@ -1,6 +1,6 @@
-# Binary size — `@moonproof/runtime` napi + wasm
+# Binary size — `@moonproof/vm` napi + wasm
 
-Measurements are for `packages/runtime` (the wasm-friendly contract
+Measurements are for `packages/vm` (the wasm-friendly contract
 runtime bindings every codegen-emitted `Contract<W>` consumes). Baseline
 is the cargo-default `[profile.release]` (no LTO, no strip, no panic
 abort).
@@ -42,7 +42,7 @@ The gzipped WASM budget (800 KB) is enforced automatically by `cargo xtask check
 
 ### 2. `wasm-opt -Oz` (binaryen)
 
-Configured per-package in `packages/runtime/Cargo.toml` so every
+Configured per-package in `packages/vm/Cargo.toml` so every
 `bun run build:wasm` runs through wasm-opt automatically (wasm-pack
 ships a bundled binaryen):
 
@@ -64,7 +64,7 @@ required because modern Rust emits the corresponding wasm ops by
 default; without them wasm-opt rejects the input as invalid.
 
 `-Oz` vs `-O`: `-O` prioritizes runtime speed (~5 % faster) but emits
-~10–20 % larger wasm. Default for `@moonproof/runtime` is `-Oz` since
+~10–20 % larger wasm. Default for `@moonproof/vm` is `-Oz` since
 the runtime sits behind an async boundary and wire-size dominates.
 
 ### 3. Distribution-side (downstream of these defaults)
@@ -85,7 +85,7 @@ the runtime sits behind an async boundary and wire-size dominates.
 cargo +nightly build -Z build-std=std,panic_abort \
   -Z build-std-features=panic_immediate_abort \
   --target wasm32-unknown-unknown --release \
-  -p moonproof-runtime-bindings --no-default-features \
+  -p moonproof-vm-bindings --no-default-features \
   --features backend-wasm
 ```
 
@@ -96,7 +96,7 @@ job rather than the default release pipeline.
 #### Audit midnight feature flags
 
 ```bash
-cargo tree -p moonproof-runtime-bindings \
+cargo tree -p moonproof-vm-bindings \
   --target wasm32-unknown-unknown --features backend-wasm
 ```
 
@@ -111,7 +111,7 @@ Major contributors to current size:
 
 If the runtime ever feature-gates per-storage-backend or
 per-curve-flavor, opting out of the unused ones in
-`packages/runtime/Cargo.toml` would shrink another 200–500 KB on wasm.
+`packages/vm/Cargo.toml` would shrink another 200–500 KB on wasm.
 Currently every midnight feature is on by default, so no easy wins
 here without upstream changes.
 
@@ -119,24 +119,24 @@ here without upstream changes.
 
 ```bash
 # napi (.so):
-cargo build --release -p moonproof-runtime-bindings
-ls -lh target/release/libmoonproof_runtime_bindings.so
-gzip -9 -c target/release/libmoonproof_runtime_bindings.so | wc -c
+cargo build --release -p moonproof-vm-bindings
+ls -lh target/release/libmoonproof_vm_bindings.so
+gzip -9 -c target/release/libmoonproof_vm_bindings.so | wc -c
 
 # raw wasm (no wasm-opt):
 RUSTFLAGS='--cfg getrandom_backend="wasm_js"' \
-  cargo build --release -p moonproof-runtime-bindings \
+  cargo build --release -p moonproof-vm-bindings \
   --target wasm32-unknown-unknown \
   --no-default-features --features backend-wasm
-ls -lh target/wasm32-unknown-unknown/release/moonproof_runtime_bindings.wasm
+ls -lh target/wasm32-unknown-unknown/release/moonproof_vm_bindings.wasm
 
 # fully optimized wasm (-Oz):
-cd packages/runtime
+cd packages/vm
 RUSTFLAGS='--cfg getrandom_backend="wasm_js"' \
   wasm-pack build --release --target bundler --out-dir wasm . \
   -- --no-default-features --features backend-wasm
-ls -lh wasm/moonproof_runtime_bindings_bg.wasm
-gzip -9 -c wasm/moonproof_runtime_bindings_bg.wasm | wc -c
+ls -lh wasm/moonproof_vm_bindings_bg.wasm
+gzip -9 -c wasm/moonproof_vm_bindings_bg.wasm | wc -c
 ```
 
 ## When sizes regress
@@ -145,7 +145,7 @@ If a future PR pushes the wasm above ~3 MB raw / 700 KB gzip, run:
 
 ```bash
 cargo install cargo-bloat
-cargo bloat --release -p moonproof-runtime-bindings \
+cargo bloat --release -p moonproof-vm-bindings \
   --target wasm32-unknown-unknown -n 30 \
   --no-default-features --features backend-wasm
 ```

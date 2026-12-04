@@ -1,6 +1,6 @@
 //! Offline vault-call pipeline integration tests — no harness needed.
 //!
-//! Drive the IR-driven `IrExecutable<VaultWitnesses>` through the
+//! Drive the IR-driven `MoonVm<VaultWitnesses>` through the
 //! call-tx pipeline for `deposit` and `withdraw`. Asserts:
 //!
 //! 1. `deposit` — the call-tx pipeline runs end-to-end, the resulting
@@ -21,11 +21,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -35,9 +35,9 @@ use moonproof_contracts::unproven_call_tx::{
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 
 #[derive(Debug, Default)]
 struct VaultWitnesses;
@@ -48,10 +48,10 @@ impl Witnesses for VaultWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "createZswapInput" | "createZswapOutput" => {
-                Ok(moonproof_runtime::witnesses::WitnessResult {
+                Ok(moonproof_vm::witnesses::WitnessResult {
                     observed: Value::Array(Vec::new()),
                     next_private_state: private_state.clone(),
                 })
@@ -77,7 +77,7 @@ fn vault_ir_path() -> PathBuf {
     p
 }
 
-async fn vault_executable_with_fixture_vks() -> IrExecutable<VaultWitnesses> {
+async fn vault_executable_with_fixture_vks() -> MoonVm<VaultWitnesses> {
     let zk_cfg = FileSystemZkConfigProvider::new(vault_fixture_root());
     let dep_vk = zk_cfg
         .get_verifier_key(&CircuitId::new("deposit"))
@@ -90,7 +90,7 @@ async fn vault_executable_with_fixture_vks() -> IrExecutable<VaultWitnesses> {
     let mut keys = std::collections::HashMap::new();
     keys.insert("deposit".to_string(), dep_vk);
     keys.insert("withdraw".to_string(), wit_vk);
-    IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses))
+    MoonVm::from_path(vault_ir_path(), Arc::new(VaultWitnesses))
         .expect("vault contract.mpir loads")
         .with_verifier_keys(keys)
 }

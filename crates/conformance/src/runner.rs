@@ -4,6 +4,8 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::MoonIr;
 use moonproof_ledger::Db;
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
@@ -12,11 +14,9 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::{CompactZswapLocalState, IrExecutable, TraceLevel};
-use moonproof_ir::RuntimeValue;
-use moonproof_ir::ir::MoonIr;
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
+use moonproof_vm::types::CoinPublicKey;
+use moonproof_vm::{CompactZswapLocalState, MoonVm, TraceLevel};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -143,7 +143,7 @@ pub fn run_contract(
             .filter(|n| !RUNTIME_WITNESSES.contains(&n.as_str()))
             .collect(),
         witness_queue,
-        exec: IrExecutable::new(
+        exec: MoonVm::new(
             Arc::new(ir.clone()),
             Arc::new(DefaultWitnesses(
                 ir.witnesses
@@ -175,7 +175,7 @@ struct Run<'a> {
     contract_js: String,
     witness_names: Vec<String>,
     witness_queue: serde_json::Map<String, Value>,
-    exec: IrExecutable<DefaultWitnesses>,
+    exec: MoonVm<DefaultWitnesses>,
     oracle: &'a mut Oracle,
     rt: &'a tokio::runtime::Runtime,
 }
@@ -423,7 +423,7 @@ fn atoms(av: &AlignedValue) -> Vec<String> {
     av.value.0.iter().map(|a| hex::encode(&a.0)).collect()
 }
 
-fn outcome(r: Result<moonproof_runtime::Result<ExecuteCircuitResult>, String>) -> Outcome {
+fn outcome(r: Result<moonproof_vm::Result<ExecuteCircuitResult>, String>) -> Outcome {
     match r {
         Err(panic) => Err(panic),
         Ok(Err(e)) => Err(e.to_string()),

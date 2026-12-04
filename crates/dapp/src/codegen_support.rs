@@ -4,21 +4,21 @@
 
 use std::sync::{Arc, OnceLock};
 
-use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_vm::{MoonVm, NoWitnesses};
 
 use crate::error::{SdkError, SdkResult};
 
-/// Load and cache a witness-free schema `IrExecutable` from embedded CBOR bytes.
+/// Load and cache a witness-free schema `MoonVm` from embedded CBOR bytes.
 pub fn load_cached_schema_executable(
-    cache: &'static OnceLock<Arc<IrExecutable<NoWitnesses>>>,
+    cache: &'static OnceLock<Arc<MoonVm<NoWitnesses>>>,
     contract_name: &str,
     cbor: &[u8],
-) -> SdkResult<Arc<IrExecutable<NoWitnesses>>> {
+) -> SdkResult<Arc<MoonVm<NoWitnesses>>> {
     if let Some(exec) = cache.get() {
         return Ok(Arc::clone(exec));
     }
     let exec = Arc::new(
-        IrExecutable::from_cbor_slice(cbor, Arc::new(NoWitnesses))
+        MoonVm::from_cbor_slice(cbor, Arc::new(NoWitnesses))
             .map_err(|e| SdkError::Chain(format!("load embedded IR for `{contract_name}`: {e}")))?,
     );
     Ok(Arc::clone(cache.get_or_init(|| exec)))
@@ -47,7 +47,7 @@ macro_rules! impl_typed_client_base {
         /// Owned, `'static` typed ledger view over a `ContractState`.
         pub struct $ledger_view {
             state: $crate::ContractState<$crate::InMemoryDB>,
-            executable: ::std::sync::Arc<$crate::IrExecutable<$default_w>>,
+            executable: ::std::sync::Arc<$crate::MoonVm<$default_w>>,
         }
 
         impl $ledger_view {
@@ -68,7 +68,7 @@ macro_rules! impl_typed_client_base {
         pub fn ledger_from_state(
             state: $crate::ContractState<$crate::InMemoryDB>,
         ) -> $crate::SdkResult<$ledger_view> {
-            static EXEC: ::std::sync::OnceLock<::std::sync::Arc<$crate::IrExecutable<$default_w>>> =
+            static EXEC: ::std::sync::OnceLock<::std::sync::Arc<$crate::MoonVm<$default_w>>> =
                 ::std::sync::OnceLock::new();
             let executable = $crate::codegen_support::load_cached_schema_executable(
                 &EXEC,

@@ -1,6 +1,6 @@
 //! Maintenance transactions and runtime utility helpers.
 //!
-//! Mirrors `moonproof_runtime::submit_insert_vk_tx`,
+//! Mirrors `moonproof_vm::submit_insert_vk_tx`,
 //! `submit_remove_vk_tx`, `submit_replace_authority_tx`, and the
 //! lighter free utilities that hosts use to assemble their own flows
 //! around the canonical pipelines.
@@ -241,7 +241,7 @@ pub fn ttl_one_hour_secs(current_time_secs: u64) -> u64 {
 
 /// Lower-case hex (no `0x` prefix, 64 chars) of a 32-byte tagged-
 /// serialized contract address. Mirrors
-/// [`moonproof_runtime::contract_address_to_hex`] but takes the FFI
+/// [`moonproof_vm::contract_address_to_hex`] but takes the FFI
 /// byte-wrapper shape.
 #[uniffi::export]
 pub fn contract_address_to_hex(
@@ -252,7 +252,7 @@ pub fn contract_address_to_hex(
     address: ContractAddressBytes,
 ) -> Result<String, RuntimeError> {
     let addr = address.into_rust().map_err(RuntimeError::from)?;
-    Ok(moonproof_runtime::contract_address_to_hex(&addr))
+    Ok(moonproof_vm::contract_address_to_hex(&addr))
 }
 
 /// Parse a 64-hex-char address into the raw 32 bytes. Inverse of

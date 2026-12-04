@@ -7,13 +7,13 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use js_sys::{Array, Function, Promise, Reflect};
-use moonproof_runtime::witnesses::Witnesses;
 use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_ir::ir::TypeDescriptor;
 use moonproof_ir::present::{self, Presented};
 use moonproof_testkit::{
     Account, Artifact, Batch, CallOutcome, Chain, ContractChain, ContractId, Holder, Project,
 };
+use moonproof_vm::witnesses::Witnesses;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 
@@ -165,7 +165,7 @@ fn options(value: &JsValue, artifact: &Artifact) -> Result<Options, JsValue> {
         args: from_js(&field("args")?)?,
         private_state: from_js(&field("privateState")?)?,
         witnesses: if table.is_undefined() {
-            Arc::new(moonproof_runtime::NoWitnesses)
+            Arc::new(moonproof_vm::NoWitnesses)
         } else {
             witnesses(&table, artifact)?
         },

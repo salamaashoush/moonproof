@@ -3,7 +3,7 @@
 //!
 //! Tracks transactions the wallet has submitted but the chain has not
 //! yet finalised. Survives restarts when paired with the redb-backed
-//! disk impl in [`moonproof_runtime::providers::DiskPendingTransactionsStorage`].
+//! disk impl in [`moonproof_vm::providers::DiskPendingTransactionsStorage`].
 //!
 //! # Lifecycle
 //!

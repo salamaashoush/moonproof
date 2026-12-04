@@ -35,12 +35,12 @@ use moonproof_contracts::{
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
 };
+use moonproof_ir::RuntimeValue;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue;
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -233,7 +233,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
     );
 
     // Executable + planned circuits — every circuit's verifier key.
-    let base_exec = IrExecutable::from_path(ir_path(), Arc::new(NoWitnesses))
+    let base_exec = MoonVm::from_path(ir_path(), Arc::new(NoWitnesses))
         .expect("predicate_registry contract.mpir loads");
     let ir_ops: Vec<String> = base_exec.ir().constructor.register_operations.clone();
     assert_eq!(
@@ -297,7 +297,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
     let address = *outcome.contract.contract_address();
     eprintln!(
         "[incremental] deployed at {} across {} tx(s): 1 deploy ({} circuit(s)) + {} maintenance pass(es)",
-        moonproof_runtime::state::contract_address_to_hex(&address),
+        moonproof_vm::state::contract_address_to_hex(&address),
         outcome.plan.total_transactions(),
         outcome.plan.deploy_batch.len(),
         outcome.maintenance_passes.len(),
@@ -399,7 +399,7 @@ async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
     let mut ir_path = foreign_curves_root();
     ir_path.set_extension("cbor");
     let base_exec =
-        IrExecutable::from_path(ir_path, Arc::new(NoWitnesses)).expect("foreign curves IR loads");
+        MoonVm::from_path(ir_path, Arc::new(NoWitnesses)).expect("foreign curves IR loads");
     let mut planned = Vec::new();
     let mut vk_map = std::collections::HashMap::new();
     for id in base_exec.provable_circuit_ids() {
@@ -451,7 +451,7 @@ async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
     let address = *outcome.contract.contract_address();
     eprintln!(
         "[foreign-curves] deployed at {} across {} tx(s): deploy carries {:?}, maintenance {:?}",
-        moonproof_runtime::state::contract_address_to_hex(&address),
+        moonproof_vm::state::contract_address_to_hex(&address),
         outcome.plan.total_transactions(),
         outcome.plan.deploy_batch,
         outcome.plan.maintenance_batches,

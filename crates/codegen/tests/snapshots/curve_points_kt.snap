@@ -23,10 +23,10 @@ import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.Curve25519Point
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
-import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.JubjubPoint
 import uniffi.moonproof.MapEntry
 import uniffi.moonproof.MerkleTreeSnapshot
+import uniffi.moonproof.MoonVm
 import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
@@ -113,7 +113,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
+    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: CurvePointsCircuits = CurvePointsCircuits(executable)
     val impureCircuits: CurvePointsCircuits = circuits
@@ -133,7 +133,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 }
 
-class CurvePointsCircuits(private val executable: IrExecutable) {
+class CurvePointsCircuits(private val executable: MoonVm) {
     suspend fun swapJubjub(ctx: CircuitContext, p: JubjubPoint): CircuitResults =
         executable.runCircuit("swapJubjub", ctx, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
     suspend fun swapK1(ctx: CircuitContext, p: Secp256k1Point): CircuitResults =

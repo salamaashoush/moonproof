@@ -1,6 +1,6 @@
 //! End-to-end cross-repo verification test:
 //! Pact 5 (`kda-pact-target-midnight`) -> `pact_secret_counter.mpir` (Moonproof IR v3)
-//! -> `moonproof-runtime` / `CircuitSimulator` (Midnight Ledger 9 Impact VM)
+//! -> `moonproof-vm` / `CircuitSimulator` (Midnight Ledger 9 Impact VM)
 //! -> `moonproof-zkir-compiler` -> live `midnight-zkir 3.2.1` `IrSource::check(&ProofPreimage)`
 //! -> `moonproof-privacy-audit` (`MP001`..`MP005`) -> `moonproof-codegen` (Rust & TypeScript).
 
@@ -9,6 +9,7 @@ use std::sync::Arc;
 use moonproof_codegen::{Lang, emit};
 use moonproof_codegen_core::ContentAddressedManifest;
 use moonproof_codegen_core::load::typed_contract_ir;
+use moonproof_ir::{FrontendLanguage, RuntimeValue, from_cbor_slice};
 use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::onchain_runtime::ops::Op;
@@ -19,9 +20,8 @@ use moonproof_ledger::transient_crypto::hash::{transient_commit, transient_hash}
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zkir};
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
 use moonproof_privacy_audit::{StaticAuditOptions, audit_ir};
-use moonproof_runtime::{ExecuteCircuitResult, IrExecutable, ScriptedWitnesses};
-use moonproof_ir::{FrontendLanguage, RuntimeValue, from_cbor_slice};
 use moonproof_simulator::CircuitSimulator;
+use moonproof_vm::{ExecuteCircuitResult, MoonVm, ScriptedWitnesses};
 use moonproof_zkir_compiler::{compile_contract_to_zkir, emit_contract_artifacts};
 
 const PACT_SECRET_COUNTER_MPIR: &[u8] = include_bytes!("fixtures/pact_secret_counter.mpir");
@@ -118,7 +118,7 @@ async fn pact_secret_counter_executes_checks_zkir_v32_audits_and_generates_sdks(
         RuntimeValue::Int(i128::from(secret)),
         RuntimeValue::Null,
     ));
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&ir), witnesses));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&ir), witnesses));
 
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Array(vec![]))
         .await
@@ -212,7 +212,7 @@ async fn pact_shielded_vault_constructor_guard_and_enum_e2e() {
         RuntimeValue::Bytes(owner_sk.to_vec()),
         RuntimeValue::Null,
     ));
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&ir), good_witnesses));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&ir), good_witnesses));
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Bytes(owner_id.to_vec()))
         .await
         .expect("deploy Pact shielded-vault with constructor arg on Ledger 9");
@@ -245,7 +245,7 @@ async fn pact_shielded_vault_constructor_guard_and_enum_e2e() {
         RuntimeValue::Bytes(vec![0x99u8; 32]),
         RuntimeValue::Null,
     ));
-    let bad_exec = Arc::new(IrExecutable::new(Arc::clone(&ir), bad_witnesses));
+    let bad_exec = Arc::new(MoonVm::new(Arc::clone(&ir), bad_witnesses));
     let mut bad_sim = CircuitSimulator::deploy(bad_exec, RuntimeValue::Bytes(owner_id.to_vec()))
         .await
         .expect("deploy with bad witness host");
@@ -340,7 +340,7 @@ async fn pact_owlid_suite_compiles_zkir_executes_and_generates_sdks() {
         RuntimeValue::Bytes(owner_sk.to_vec()),
         RuntimeValue::Null,
     ));
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&trust_ir), witnesses));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&trust_ir), witnesses));
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Bytes(owner_id.to_vec()))
         .await
         .expect("deploy Pact OwlID trust_registry on Ledger 9");

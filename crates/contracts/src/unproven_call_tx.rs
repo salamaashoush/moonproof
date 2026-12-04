@@ -49,13 +49,13 @@ use crate::utils::ledger_utils::{
     ContractCallParts,
 };
 use crate::utils::zswap_utils::{create_encryption_public_key_resolver, zswap_state_to_new_coins};
-use moonproof_runtime::executable::{CircuitCallContext, ExecuteCircuitResult};
-use moonproof_runtime::ir::interp::EmittedEvent;
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_runtime::zswap_local::CompactZswapLocalState;
-use moonproof_runtime::CalleeCall;
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::executable::{CircuitCallContext, ExecuteCircuitResult};
+use moonproof_vm::ir::interp::EmittedEvent;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
+use moonproof_vm::zswap_local::CompactZswapLocalState;
+use moonproof_vm::CalleeCall;
 
 /// Configuration for [`submit_call_tx`](crate::submit_call_tx) and
 /// the lower-level [`create_unproven_call_tx`] /
@@ -175,7 +175,7 @@ pub struct InitialStates {
 ///   `build_contract_call_prototype`, or serialization.
 pub async fn create_unproven_call_tx_from_initial_states<W, R>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     initial: InitialStates,
     options: BuildCallOptions,
     coin_public_key: CoinPublicKey,
@@ -370,7 +370,7 @@ fn assemble_unproven_tx<R: Rng + CryptoRng>(
 }
 
 fn ensure_circuit_declared<W: Witnesses + 'static>(
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     circuit_id: &CircuitId,
 ) -> Result<()> {
     let declared = executable.provable_circuit_ids();
@@ -384,7 +384,7 @@ fn ensure_circuit_declared<W: Witnesses + 'static>(
             circuit_id.as_str(),
             declared
                 .iter()
-                .map(moonproof_runtime::CircuitId::as_str)
+                .map(moonproof_vm::CircuitId::as_str)
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -406,7 +406,7 @@ type CallTreeRun = (
 
 async fn run_call_tree<W, R>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     circuit: &str,
     ctx: CircuitCallContext,
     args: RuntimeValue,
@@ -585,7 +585,7 @@ fn latest_call_per_callee(calls: &[CalleeCall]) -> Vec<&CalleeCall> {
 /// - Any error from state fetching or from the inner function.
 pub async fn create_unproven_call_tx<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     options: BuildCallOptions,
 ) -> Result<UnsubmittedCallTxData>
@@ -612,7 +612,7 @@ where
 /// As [`create_unproven_call_tx`], plus the identity mismatch.
 pub async fn create_unproven_call_tx_in_scope<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     options: BuildCallOptions,
     scope: Option<&TransactionContextImpl>,
@@ -802,17 +802,17 @@ mod tests {
     use super::*;
     use crate::test_helpers::counter_ir_executable;
     use moonproof_ledger::ledger::structure::Transaction;
-    use moonproof_runtime::ir::witnesses::NoWitnesses;
-    use moonproof_runtime::ir_executable::IrExecutable;
+    use moonproof_vm::ir::witnesses::NoWitnesses;
+    use moonproof_vm::moon_vm::MoonVm;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     async fn counter_executable_and_state() -> (
-        IrExecutable<NoWitnesses>,
+        MoonVm<NoWitnesses>,
         moonproof_ledger::onchain_runtime::state::ContractState<InMemoryDB>,
     ) {
         let executable = counter_ir_executable().await;
-        let ctor = moonproof_runtime::executable::ConstructorContext {
+        let ctor = moonproof_vm::executable::ConstructorContext {
             initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 CoinPublicKey([0u8; 32]),

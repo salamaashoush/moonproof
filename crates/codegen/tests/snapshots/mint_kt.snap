@@ -22,9 +22,9 @@ import io.moonproof.runCircuit
 import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
-import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.MapEntry
 import uniffi.moonproof.MerkleTreeSnapshot
+import uniffi.moonproof.MoonVm
 import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
@@ -86,7 +86,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
+    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: MintCircuits = MintCircuits(executable)
     val impureCircuits: MintCircuits = circuits
@@ -101,7 +101,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 }
 
-class MintCircuits(private val executable: IrExecutable) {
+class MintCircuits(private val executable: MoonVm) {
     suspend fun mint(ctx: CircuitContext, domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): CircuitResults =
         executable.runCircuit("mint", ctx, RuntimeValue.Array(listOf(RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())))
 }

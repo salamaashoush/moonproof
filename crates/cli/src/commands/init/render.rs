@@ -91,7 +91,7 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{language}}", &vars.language)
         .replace("{{moonproof_version}}", &vars.moonproof_version)
         .replace("{{dep_moonproof}}", &vars.deps.moonproof)
-        .replace("{{dep_runtime}}", &vars.deps.runtime)
+        .replace("{{dep_vm}}", &vars.deps.vm)
         .replace("{{dep_dapp}}", &vars.deps.dapp)
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
         .replace("{{dep_simulator}}", &vars.deps.simulator)
@@ -140,7 +140,7 @@ mod tests {
             moonproof_version: "0.1.0".into(),
             deps: ScaffoldDeps {
                 moonproof: "{ git = \"https://x/y\" }".into(),
-                runtime: "{ git = \"https://x/y\" }".into(),
+                vm: "{ git = \"https://x/y\" }".into(),
                 dapp: "{ git = \"https://x/y\" }".into(),
                 codegen_build: "{ git = \"https://x/y\" }".into(),
                 simulator: "{ git = \"https://x/y\" }".into(),

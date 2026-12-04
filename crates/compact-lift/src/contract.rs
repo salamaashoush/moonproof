@@ -516,10 +516,7 @@ fn rename_expr(expr: &mut Expression, map: &FxHashMap<String, String>) {
     }
 }
 
-fn rename_vm_ops(
-    vm_ops: &mut [moonproof_ir::ir::VmInstr],
-    map: &FxHashMap<String, String>,
-) {
+fn rename_vm_ops(vm_ops: &mut [moonproof_ir::ir::VmInstr], map: &FxHashMap<String, String>) {
     for op in vm_ops {
         for val in op.0.values_mut() {
             rename_rv(val, map);
@@ -527,10 +524,7 @@ fn rename_vm_ops(
     }
 }
 
-fn rename_adt_op(
-    inv: &mut moonproof_ir::ir::AdtOpInvocation,
-    map: &FxHashMap<String, String>,
-) {
+fn rename_adt_op(inv: &mut moonproof_ir::ir::AdtOpInvocation, map: &FxHashMap<String, String>) {
     for elt in &mut inv.field_path {
         if let PathElement::Expr { value, .. } = elt {
             rename_expr(value, map);

@@ -1,0 +1,27 @@
+{
+  "name": "@moonproof/vm-darwin-x64",
+  "version": "0.2.2",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-vm.darwin-x64.node",
+  "files": [
+    "moonproof-vm.darwin-x64.node"
+  ],
+  "description": "Wasm + NAPI bindings for moonproof-vm \u2014 IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/vm/npm/darwin-x64"
+  }
+}

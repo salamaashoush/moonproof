@@ -7,16 +7,16 @@
 //! The `witnessesCallback` is the synchronous JS function that
 //! codegen-emitted [`Contract`] builds in its constructor — this
 //! module wraps that callback as an `Arc<dyn Witnesses>` adapter the
-//! host's [`IrExecutable`] can drive.
+//! host's [`MoonVm`] can drive.
 //!
 //! Mirrors the runtime crate's witness adapter (see
-//! `packages/runtime/src/napi/witnesses.rs`); we keep our own copy so
+//! `packages/vm/src/napi/witnesses.rs`); we keep our own copy so
 //! the host cdylib doesn't depend on the runtime cdylib at link time.
 
 use std::sync::Arc;
 
-use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
-use moonproof_runtime::{IrDriverError, IrResult};
+use moonproof_vm::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
+use moonproof_vm::{IrDriverError, IrResult};
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
@@ -24,8 +24,8 @@ use napi_derive::napi;
 use crate::runtime_value::RuntimeValue;
 
 /// Witness invocation result returned by the JS callback. Mirrors
-/// `@moonproof/runtime`'s record shape so the same callback passed to
-/// `IrExecutable.fromCborSlice` works here too.
+/// `@moonproof/vm`'s record shape so the same callback passed to
+/// `MoonVm.fromCborSlice` works here too.
 #[napi(object)]
 pub struct WitnessInvocation {
     pub observed: RuntimeValue,

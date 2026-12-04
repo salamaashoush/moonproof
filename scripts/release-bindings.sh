@@ -5,7 +5,7 @@
 # Versioning lives in this script:
 #   1. Workspace Cargo.toml `[workspace.package].version` and internal
 #      `moonproof-*` dependency version pins in `[workspace.dependencies]`.
-#   2. Standalone Cargo.toml manifests (`packages/node`, `packages/runtime`,
+#   2. Standalone Cargo.toml manifests (`packages/node`, `packages/vm`,
 #      `editors/zed`).
 #   3. npm package.json manifests (`packages/{node,runtime,sdk,midnight-js-provider}`,
 #      all 12 per-platform NAPI-RS sub-packages under `packages/{node,runtime}/npm/*`,
@@ -22,7 +22,7 @@
 #   - release.yml          → GitHub Release (moonproof + moonproof-server +
 #                            bundled @moonproof/node, install.sh, install.ps1,
 #                            SHA256SUMS.txt, Homebrew moonproof.rb, VS Code .vsix)
-#   - publish-native.yml   → npm (@moonproof/node, @moonproof/runtime,
+#   - publish-native.yml   → npm (@moonproof/node, @moonproof/vm,
 #                            @moonproof/sdk, @moonproof/midnight-js-provider)
 #   - publish-crates.yml   → crates.io workspace crates
 #   - publish-ffi.yml      → PyPI, Maven Central, NuGet, RubyGems,
@@ -120,7 +120,7 @@ fi
 # ---------------------------------------------------------------------------
 # 2. Standalone Cargo.toml manifests (NAPI-RS crates + Zed extension)
 # ---------------------------------------------------------------------------
-for cargo_toml in packages/node/Cargo.toml packages/runtime/Cargo.toml editors/zed/Cargo.toml; do
+for cargo_toml in packages/node/Cargo.toml packages/vm/Cargo.toml editors/zed/Cargo.toml; do
   echo "==> $cargo_toml"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "  [dry-run] rewrite [package].version in $cargo_toml"
@@ -179,8 +179,8 @@ for pkg_json in \
   package.json \
   packages/node/package.json \
   packages/node/npm/*/package.json \
-  packages/runtime/package.json \
-  packages/runtime/npm/*/package.json \
+  packages/vm/package.json \
+  packages/vm/npm/*/package.json \
   packages/sdk/package.json \
   packages/midnight-js-provider/package.json \
   packages/wallet/package.json \
@@ -271,7 +271,7 @@ That single tag push fans out to every release workflow:
                                          moonproof-wallet-server,
                                          bundled @moonproof/node, installers,
                                          Homebrew formula, VS Code .vsix)
-  npm packages:  publish-native.yml     (@moonproof/node, @moonproof/runtime,
+  npm packages:  publish-native.yml     (@moonproof/node, @moonproof/vm,
                                          @moonproof/wasm, @moonproof/wallet,
                                          @moonproof/wallet-ui, @moonproof/react,
                                          @moonproof/test, @moonproof/sdk,

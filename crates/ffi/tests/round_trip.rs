@@ -99,12 +99,12 @@ proptest! {
 // tagged-serialised tx bytes through the FFI as an opaque
 // `Arc<uniffi::Object>`. Hosts construct one via `from_bytes` and
 // flatten back via `to_bytes`. The bytes ride the `OnceLock` cache in
-// `moonproof_runtime::tx_phase::*` so a round-trip through the FFI is
+// `moonproof_vm::tx_phase::*` so a round-trip through the FFI is
 // a single serialisation per handle.
 //
 // Constructing a real `Transaction<...>` value requires the full
 // ledger-crate test plumbing — covered by the integration tests in
-// `crates/runtime/src/{deploy,find_deployed,submit_tx,...}::tests`.
+// `crates/vm/src/{deploy,find_deployed,submit_tx,...}::tests`.
 // Here we just assert the public FFI surface rejects malformed bytes
 // with a structured `RuntimeError` rather than panicking or eating
 // the failure context.

@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::curve::Fr;
@@ -15,9 +17,7 @@ use moonproof_ledger::transient_crypto::hash::{
     HashOutput,
 };
 use moonproof_ledger::transient_crypto::merkle_tree::leaf_hash as ledger_leaf_hash;
-use moonproof_runtime::{ledger as rt_ledger, walker};
-use moonproof_ir::ir::TypeDescriptor;
-use moonproof_ir::RuntimeValue;
+use moonproof_vm::{ledger as rt_ledger, walker};
 use sha2::{Digest, Sha256};
 
 use crate::error::{SdkError, SdkResult};

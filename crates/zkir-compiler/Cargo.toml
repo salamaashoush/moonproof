@@ -19,7 +19,7 @@ ethnum = { workspace = true }
 rayon = { workspace = true }
 
 [dev-dependencies]
-moonproof-runtime = { path = "../runtime" }
+moonproof-vm = { path = "../vm" }
 moonproof-simulator = { path = "../simulator" }
 moonproof-privacy-audit = { path = "../privacy-audit" }
 moonproof-codegen-core = { path = "../codegen-core" }

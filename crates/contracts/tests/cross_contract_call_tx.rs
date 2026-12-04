@@ -14,6 +14,7 @@ use moonproof_contracts::unproven_call_tx::{
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_contracts::{ContractRuntimeError, UnsubmittedCallTxData};
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{
     ContractAction, ContractCall, LedgerState, ProofPreimageMarker, ProofPreimageVersioned,
@@ -24,10 +25,9 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_macros::async_trait;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
-use moonproof_runtime::{CalleeContract, IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
+use moonproof_vm::{CalleeContract, MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -54,8 +54,8 @@ fn verifier_keys(name: &str) -> HashMap<String, VerifierKey> {
         .collect()
 }
 
-fn executable(name: &str) -> IrExecutable<NoWitnesses> {
-    IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
+fn executable(name: &str) -> MoonVm<NoWitnesses> {
+    MoonVm::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
         .unwrap()
         .with_verifier_keys(verifier_keys(name))
 }

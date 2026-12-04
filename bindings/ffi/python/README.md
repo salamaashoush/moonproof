@@ -3,7 +3,7 @@
 UniFFI bindings of [`moonproof-ffi`](../../../crates/ffi) for Python.
 
 ```python
-from moonproof import ContractStateHandle, IrExecutable, RuntimeValue
+from moonproof import ContractStateHandle, MoonVm, RuntimeValue
 ```
 
 ## Install

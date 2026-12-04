@@ -17,11 +17,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::{from_cbor_slice, RuntimeValue};
 use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ir::{from_cbor_slice, RuntimeValue};
 use moonproof_simulator::{
     DynamicWitnesses, ExpectedRevert, FieldChange, InvariantConfig, InvariantSuite, LedgerValue,
     SimWorld,
@@ -601,8 +601,8 @@ fn stateful_invariant_fuzzer_passes_and_shrinks_counterexample() {
 async fn circuit_simulator_and_world_cheatcodes_work_end_to_end() {
     use moonproof_contracts::types::CoinPublicKey;
     use moonproof_ledger::coin_structure::coin::{ShieldedTokenType, TokenType};
-    use moonproof_runtime::IrExecutable;
     use moonproof_simulator::CircuitSimulator;
+    use moonproof_vm::MoonVm;
 
     let vault_ir =
         Arc::new(from_cbor_slice(PACT_SHIELDED_VAULT_MPIR).expect("decode shielded_vault .mpir"));
@@ -613,7 +613,7 @@ async fn circuit_simulator_and_world_cheatcodes_work_end_to_end() {
     //    assert_privacy_clean, skip, prank_once, profiler, with_zkir_check(true).
     let wits = DynamicWitnesses::new();
     wits.set_const("wit_guard_sk", RuntimeValue::Bytes(owner_sk.to_vec()));
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&vault_ir), Arc::new(wits)));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&vault_ir), Arc::new(wits)));
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Bytes(owner_id.to_vec()))
         .await
         .expect("deploy vault")

@@ -43,7 +43,7 @@ type MintLedger struct {
 type Mint struct {
     WitnessesCallback   runtimeffi.Witnesses
     MoonIrCborBytes  []byte
-    executable          *runtimeffi.IrExecutable
+    executable          *runtimeffi.MoonVm
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *MintCircuits
 }
@@ -51,7 +51,7 @@ type Mint struct {
 func NewMint(witnesses runtimeffi.Witnesses) (*Mint, error) {
     bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
-    exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
+    exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Mint{
@@ -75,7 +75,7 @@ func (c *Mint) Ledger(state []byte) (MintLedger, error) {
 }
 
 type MintCircuits struct {
-    executable *runtimeffi.IrExecutable
+    executable *runtimeffi.MoonVm
 }
 
 func (cs *MintCircuits) Mint(ctx runtimeffi.CircuitContext, DomainSep []byte, Value uint64, Nonce []byte, Recipient ZswapCoinPublicKey) (runtimeffi.CircuitResults, error) {

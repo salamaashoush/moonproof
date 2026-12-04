@@ -12,7 +12,7 @@
 //!
 //! What's intentionally **not** in here:
 //! - Persistence. Disk-backed snapshot save/load lives wherever the
-//!   host wants it (CLI uses `crates/runtime/src/providers/wallet_store.rs`
+//!   host wants it (CLI uses `crates/contracts/src/providers/wallet_store.rs`
 //!   + `crates/cli/src/wallet/private_state.rs`).
 //! - Host-config schemas. `NetworkConfig` is constructed by the host
 //!   from whatever config layer it has (TOML, env, JSON) — the

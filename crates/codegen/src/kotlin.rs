@@ -287,11 +287,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     write_contract_class(&mut s, &model, name, &cap)?;
 
     // Circuits class with per-circuit suspend funs.
-    writeln!(
-        s,
-        "class {cap}Circuits(private val executable: IrExecutable) {{"
-    )
-    .map_err(render_err)?;
+    writeln!(s, "class {cap}Circuits(private val executable: MoonVm) {{").map_err(render_err)?;
     for c in &model.circuits {
         emit_circuit_dispatcher(&mut s, c)?;
     }
@@ -338,7 +334,7 @@ fn write_preamble(
     let mut runtime_imports = vec![
         "ContractStateHandle",
         "HistoricMerkleTreeSnapshot",
-        "IrExecutable",
+        "MoonVm",
         "MapEntry",
         "MerkleTreeSnapshot",
         "Receipt",
@@ -503,7 +499,7 @@ fn write_contract_class(
              }}\n\n    \
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
-             private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
+             private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
              private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
              val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
              val impureCircuits: {cap}Circuits = circuits\n    \

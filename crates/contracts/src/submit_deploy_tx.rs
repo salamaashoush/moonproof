@@ -31,8 +31,8 @@ use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedDeployTxData, FinalizedDeployTxPublicData};
 use crate::unproven_deploy_tx::{create_unproven_deploy_tx, DeployOptions};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 
 /// Build, submit, and finalize a contract deploy transaction. On
 /// `SucceedEntirely`, the initial private state (if supplied via
@@ -41,7 +41,7 @@ use moonproof_runtime::ir_executable::IrExecutable;
 /// **no local state is persisted**.
 pub async fn submit_deploy_tx<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     options: DeployOptions,
 ) -> Result<FinalizedDeployTxData>
@@ -114,9 +114,9 @@ mod tests {
     use super::*;
     use crate::test_helpers::counter_ir_executable;
     use crate::types::{PrivateStateId, TxStatus};
+    use moonproof_ir::RuntimeValue as Value;
     use moonproof_ledger::base_crypto::time::Timestamp;
     use moonproof_ledger::signatures::SigningKey;
-    use moonproof_ir::RuntimeValue as Value;
     use rand::SeedableRng;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};

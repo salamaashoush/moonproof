@@ -76,7 +76,7 @@ Run simulator tests with `moonproof test` and sandbox integration tests with `mo
 
 ## Single-Import dApp Facade (`moonproof-dapp`)
 
-Native Rust dApps and backend services do not need to depend on internal workspace crates (`moonproof-runtime`, `moonproof-contracts`, `moonproof-wallet`, `moonproof-ledger`, or `moonproof-prover`) individually. Depend on `moonproof-dapp` and start from `use moonproof_dapp::prelude::*;`:
+Native Rust dApps and backend services do not need to depend on internal workspace crates (`moonproof-vm`, `moonproof-contracts`, `moonproof-wallet`, `moonproof-ledger`, or `moonproof-prover`) individually. Depend on `moonproof-dapp` and start from `use moonproof_dapp::prelude::*;`:
 
 - **Unified `Client` & `ContractHandle`:** One API across the in-process simulator and live Midnight networks (read-only indexer or signing wallet, local prover or HTTP proof server, state snapshots, and live `ContractStateStream` subscriptions).
 - **Off-chain Compact crypto & Merkle proofs:** Built-in helpers for `persistent_hash`, `transient_hash`, `build_merkle_path`, and `historic_merkle_path_from_state` so circuits receiving Merkle proofs stay in lockstep with ledger state.
@@ -110,7 +110,7 @@ Enable `set_zkir_check(true)` on a simulator chain to check every root call and 
 ```rust title="tests/zkir_check_test.rs"
 use std::path::Path;
 use std::sync::Arc;
-use moonproof_runtime::NoWitnesses;
+use moonproof_vm::NoWitnesses;
 use moonproof_testkit::{Account, Artifact, Chain, Holder, RuntimeValue};
 
 fn contract_ref(address: [u8; 32]) -> RuntimeValue {

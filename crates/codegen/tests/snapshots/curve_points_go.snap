@@ -65,7 +65,7 @@ type CurvePointsLedger struct {
 type CurvePoints struct {
     WitnessesCallback   runtimeffi.Witnesses
     MoonIrCborBytes  []byte
-    executable          *runtimeffi.IrExecutable
+    executable          *runtimeffi.MoonVm
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *CurvePointsCircuits
 }
@@ -73,7 +73,7 @@ type CurvePoints struct {
 func NewCurvePoints(witnesses runtimeffi.Witnesses) (*CurvePoints, error) {
     bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
-    exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
+    exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &CurvePoints{
@@ -110,7 +110,7 @@ func (c *CurvePoints) Ledger(state []byte) (CurvePointsLedger, error) {
 }
 
 type CurvePointsCircuits struct {
-    executable *runtimeffi.IrExecutable
+    executable *runtimeffi.MoonVm
 }
 
 func (cs *CurvePointsCircuits) SwapJubjub(ctx runtimeffi.CircuitContext, P runtimeffi.JubjubPoint) (runtimeffi.CircuitResults, error) {

@@ -22,9 +22,9 @@ import io.moonproof.runCircuit
 import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
-import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.MapEntry
 import uniffi.moonproof.MerkleTreeSnapshot
+import uniffi.moonproof.MoonVm
 import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
@@ -137,7 +137,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 
     val witnessesCallback: Witnesses = witnesses
     val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: IrExecutable = IrExecutable.fromCborSlice(runtimeIrCborBytes, witnesses)
+    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: VaultCircuits = VaultCircuits(executable)
     val impureCircuits: VaultCircuits = circuits
@@ -152,7 +152,7 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 }
 
-class VaultCircuits(private val executable: IrExecutable) {
+class VaultCircuits(private val executable: MoonVm) {
     suspend fun deposit(ctx: CircuitContext, coin: ShieldedCoinInfo): CircuitResults =
         executable.runCircuit("deposit", ctx, coin.toRuntimeValue())
     suspend fun withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): CircuitResults =

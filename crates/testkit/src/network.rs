@@ -27,8 +27,8 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::Db;
 use moonproof_macros::async_trait;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::IrExecutable;
 use moonproof_session::signer::Signer;
+use moonproof_vm::MoonVm;
 use rand::SeedableRng as _;
 use tokio::sync::Mutex;
 
@@ -423,7 +423,7 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable = IrExecutable::new(
+        let executable = MoonVm::new(
             Arc::clone(artifact.ir()),
             Arc::new(LayeredWitnesses::new(witnesses)),
         )
@@ -463,7 +463,7 @@ impl ContractChain for NetworkChain {
             },
         );
         if let Some(root) = &self.records_in {
-            let address = moonproof_runtime::contract_address_to_hex(contract.contract_address());
+            let address = moonproof_vm::contract_address_to_hex(contract.contract_address());
             let record = moonproof_session::deployments::Deployed {
                 network: &self.signer.network().name,
                 name: artifact.name(),
@@ -502,7 +502,7 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable = IrExecutable::new(
+        let executable = MoonVm::new(
             Arc::clone(artifact.ir()),
             Arc::new(LayeredWitnesses::new(witnesses)),
         )
@@ -747,7 +747,7 @@ impl ContractChain for NetworkChain {
     }
 
     async fn address(&self, id: ContractId) -> Result<String> {
-        Ok(moonproof_runtime::contract_address_to_hex(
+        Ok(moonproof_vm::contract_address_to_hex(
             &self.contract_address(id).await?,
         ))
     }

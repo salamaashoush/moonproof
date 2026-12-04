@@ -1,7 +1,7 @@
 //! Fluent constructor for [`WalletSession`] (and optionally an
 //! initial synced [`FacadeState`]).
 //!
-//! Mirror of `midnight-wallet/packages/runtime/src/WalletBuilder.ts`,
+//! Mirror of `midnight-wallet/packages/vm/src/WalletBuilder.ts`,
 //! collapsed to the moonproof shape:
 //!
 //! 1. pick a network (preset or full [`NetworkConfig`]),

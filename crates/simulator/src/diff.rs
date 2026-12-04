@@ -10,9 +10,9 @@ use std::fmt::Write as _;
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::contract_address_to_hex;
-use moonproof_runtime::ir::interp::EmittedEvent;
-use moonproof_runtime::ExecuteCircuitResult;
+use moonproof_vm::contract_address_to_hex;
+use moonproof_vm::ir::interp::EmittedEvent;
+use moonproof_vm::ExecuteCircuitResult;
 
 use crate::ledger_inspect::LedgerValue;
 
@@ -167,7 +167,7 @@ fn state_value_contains(sv: &StateValue<InMemoryDB>, needle: &str) -> bool {
             aligned_value_contains(k_sp, needle) || state_value_contains(v_sp, needle)
         }),
         StateValue::BoundedMerkleTree(tree) => {
-            let root_bytes = moonproof_runtime::ledger::merkle_root_bytes(&tree.rehash());
+            let root_bytes = moonproof_vm::ledger::merkle_root_bytes(&tree.rehash());
             let hex_root = hex::encode(&root_bytes);
             hex_root.contains(needle) || format!("0x{hex_root}").contains(needle)
         }
@@ -195,10 +195,10 @@ fn aligned_value_contains(av: &AlignedValue, needle: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moonproof_ir::RuntimeValue;
     use moonproof_ledger::base_crypto::hash::HashOutput;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::storage::arena::Sp;
-    use moonproof_ir::RuntimeValue;
 
     #[test]
     fn diff_ledger_reports_added_removed_and_modified_fields() {

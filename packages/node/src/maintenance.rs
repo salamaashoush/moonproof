@@ -312,5 +312,5 @@ pub fn contract_address_to_hex(
     address_bytes: Buffer,
 ) -> Result<String> {
     let addr = de_address(&address_bytes)?;
-    Ok(moonproof_runtime::contract_address_to_hex(&addr))
+    Ok(moonproof_vm::contract_address_to_hex(&addr))
 }

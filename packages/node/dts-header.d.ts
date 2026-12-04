@@ -38,10 +38,10 @@ import type {
  * `null` / `boolean` / `bigint` / `string` / `Uint8Array` /
  * `Array<RuntimeValue>` / `{ [k: string]: RuntimeValue }`.
  *
- * Structurally identical to `@moonproof/runtime`'s `RuntimeValue` —
+ * Structurally identical to `@moonproof/vm`'s `RuntimeValue` —
  * both mirror `moonproof_ir::RuntimeValue`. Declared locally
  * so this package stays standalone (it has no runtime dependency on
- * `@moonproof/runtime`), and structural typing keeps the two
+ * `@moonproof/vm`), and structural typing keeps the two
  * interchangeable at call sites that mix them.
  */
 export type RuntimeValue =

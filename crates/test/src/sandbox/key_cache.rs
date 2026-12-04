@@ -2,7 +2,7 @@
 //!
 //! The naive sandbox test loads every circuit's verifier key from
 //! disk on every test, then attaches it to the contract's
-//! `IrExecutable`. The disk read + tagged-deserialize is small but
+//! `MoonVm`. The disk read + tagged-deserialize is small but
 //! adds up across ~50 tests in a suite. Keys are content-addressed
 //! by their parent contract's name so the cache is keyed by
 //! `(contract_name)`, populated on first miss, reused for every

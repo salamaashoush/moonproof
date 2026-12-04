@@ -19,11 +19,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 use moonproof_prover::{parse_zkir_json, parse_zkir_tagged, VersionedIr};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue;
+use moonproof_vm::{MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use serde::{Deserialize, Serialize};
@@ -492,14 +492,12 @@ pub async fn profile_contract_dir(
 
     let ir_path = locate_runtime_ir(contract_dir);
     let executable = match &ir_path {
-        Some(path) => Some(
-            IrExecutable::from_path(path, Arc::new(NoWitnesses)).map_err(|e| {
-                ContractRuntimeError::Provider {
-                    provider: "profile_contract_dir",
-                    message: format!("loading {}: {e}", path.display()),
-                }
-            })?,
-        ),
+        Some(path) => Some(MoonVm::from_path(path, Arc::new(NoWitnesses)).map_err(|e| {
+            ContractRuntimeError::Provider {
+                provider: "profile_contract_dir",
+                message: format!("loading {}: {e}", path.display()),
+            }
+        })?),
         None => None,
     };
 
@@ -596,7 +594,7 @@ fn profile_circuits_parallel(
 }
 
 async fn load_planned_verifier_keys(
-    base_exec: &IrExecutable<NoWitnesses>,
+    base_exec: &MoonVm<NoWitnesses>,
     providers: &OfflineSizingProviders,
 ) -> std::result::Result<
     (
@@ -627,7 +625,7 @@ async fn load_planned_verifier_keys(
 
 async fn profile_deploy(
     contract_dir: &Path,
-    base_exec: IrExecutable<NoWitnesses>,
+    base_exec: MoonVm<NoWitnesses>,
     options: &ProfileOptions,
 ) -> Result<(Option<DeployProfile>, Option<String>)> {
     let ctor_args_decl = &base_exec.ir().constructor.arguments;
@@ -719,7 +717,7 @@ async fn profile_deploy(
 #[allow(clippy::type_complexity)]
 async fn plan_and_price_incremental<C: HasWallet + HasZkConfig + ?Sized>(
     rng: &mut StdRng,
-    executable: &IrExecutable<NoWitnesses>,
+    executable: &MoonVm<NoWitnesses>,
     providers: &C,
     deploy_opts: &DeployOptions,
     planned: &[PlannedCircuit],
@@ -836,7 +834,7 @@ fn assemble_deploy_profile(
 
 async fn build_sizing_deploy_tx<C: HasWallet + HasZkConfig + ?Sized>(
     rng: &mut StdRng,
-    executable: &IrExecutable<NoWitnesses>,
+    executable: &MoonVm<NoWitnesses>,
     providers: &C,
     base: &DeployOptions,
     register_circuits: Option<Vec<CircuitId>>,
@@ -879,7 +877,7 @@ fn tx_fee(
 
 async fn sum_incremental_fees<C: HasWallet + HasZkConfig + ?Sized>(
     rng: &mut StdRng,
-    executable: &IrExecutable<NoWitnesses>,
+    executable: &MoonVm<NoWitnesses>,
     providers: &C,
     deploy_opts: &DeployOptions,
     planned: &[PlannedCircuit],

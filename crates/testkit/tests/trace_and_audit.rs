@@ -4,12 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonproof_runtime::ir::error::Result as IrResult;
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_testkit::{
     Account, Artifact, Chain, Holder, PrivacyAudit, PrivacyAuditMode, RuntimeValue, TraceEvent,
     TraceLevel,
 };
+use moonproof_vm::ir::error::Result as IrResult;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses};
 
 fn fixture(name: &str) -> Artifact {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -188,7 +188,7 @@ fn contract_ref(address: [u8; 32]) -> RuntimeValue {
 async fn simulator_captures_partial_trace_on_assert_revert() {
     let timelock = fixture("timelock");
     let executable = Arc::new(
-        moonproof_runtime::IrExecutable::new(Arc::clone(timelock.ir()), Arc::new(NextNonce))
+        moonproof_vm::MoonVm::new(Arc::clone(timelock.ir()), Arc::new(NextNonce))
             .with_contract_name("timelock"),
     );
     let mut sim = moonproof_simulator::CircuitSimulator::deploy_as(
@@ -381,7 +381,7 @@ fn privacy_audit_write_read_merge_and_static_prefix_allowlist() {
     let dir = std::env::temp_dir().join(format!("moonproof-audit-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let a = PrivacyAudit::new();
-    let mut trace = moonproof_runtime::ExecutionTrace::new();
+    let mut trace = moonproof_vm::ExecutionTrace::new();
     trace.push(TraceEvent::WitnessCall {
         contract: "vault".into(),
         circuit: "withdraw".into(),

@@ -24,7 +24,7 @@ use moonproof_contracts::Contract as RtContract;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::signatures::SigningKey;
-use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_vm::moon_vm::MoonVm;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
@@ -239,7 +239,7 @@ fn project_finalized(data: host::tx_model::FinalizedCallTxData) -> Result<Finali
 /// already-converted threadsafe-function adapter is Send-friendly.
 #[napi]
 pub struct CompiledContract {
-    inner: Arc<IrExecutable<WitnessAdapter>>,
+    inner: Arc<MoonVm<WitnessAdapter>>,
 }
 
 #[napi]
@@ -262,8 +262,8 @@ impl CompiledContract {
         witnesses_callback: Function<'_, WitnessInvokeArgs, WitnessInvocation>,
     ) -> Result<Self> {
         let adapter = build_witness_adapter(&witnesses_callback)?;
-        let exec = IrExecutable::from_cbor_slice(runtime_ir_cbor_bytes.as_ref(), adapter)
-            .map_err(|e| Error::from_reason(format!("IrExecutable::from_cbor_slice: {e}")))?;
+        let exec = MoonVm::from_cbor_slice(runtime_ir_cbor_bytes.as_ref(), adapter)
+            .map_err(|e| Error::from_reason(format!("MoonVm::from_cbor_slice: {e}")))?;
         Ok(Self {
             inner: Arc::new(exec),
         })
@@ -320,7 +320,7 @@ impl DeployedContract {
 
     /// Tagged-serialized initial `ContractState` recorded at deploy
     /// time. Wrap with `ContractStateHandle.fromBytes(bytes)`
-    /// (`@moonproof/runtime`) to read ledger fields.
+    /// (`@moonproof/vm`) to read ledger fields.
     #[napi]
     pub fn initial_contract_state_bytes(&self) -> Result<Buffer> {
         ser_tagged(self.inner.initial_contract_state(), "ContractState")

@@ -30,7 +30,7 @@ public final class Counter {
 
     public let witnessesCallback: any Witnesses
     public let runtimeIrCborBytes: Data
-    private let executable: IrExecutable
+    private let executable: MoonVm
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: CounterCircuits
 
@@ -42,7 +42,7 @@ public final class Counter {
         self.witnessesCallback = witnesses
         let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
-        self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
+        self.executable = try MoonVm.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
         self.circuits = CounterCircuits(executable: self.executable)
     }
@@ -94,8 +94,8 @@ public final class Counter {
 }
 
 public final class CounterCircuits {
-    let executable: IrExecutable
-    init(executable: IrExecutable) { self.executable = executable }
+    let executable: MoonVm
+    init(executable: MoonVm) { self.executable = executable }
     public func increment(ctx: CircuitContext) async throws -> CircuitResults {
         try await executable.runCircuit("increment", ctx: ctx, args: RuntimeValue.null)
     }

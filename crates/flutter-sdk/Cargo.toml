@@ -29,7 +29,7 @@ moonproof-dapp = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-prover = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-testkit = { workspace = true, features = ["network"] }
 moonproof-wallet = { workspace = true }

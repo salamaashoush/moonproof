@@ -66,7 +66,7 @@ All `midnight-*` ledger crates are pinned in the root `Cargo.toml` and re-export
 | `wallet-sdk-capabilities/proving` | `crates/wallet/src/facade/capabilities.rs` (`ProvingCapability` + `LedgerProvingCapability` + `prove_batch`) |
 | `wallet-sdk-capabilities/submission` | `crates/wallet/src/facade/capabilities.rs` (`SubmissionCapability` + `NodeSubmissionCapability`) |
 | `wallet-sdk-capabilities/simulation` | `crates/simulator/` (Simulator state + transitions; genesis mints follow-up #15) |
-| `wallet-sdk-capabilities/pendingTransactions` | `crates/wallet/src/pending_tx.rs` (trait + `InMemoryPendingTransactionsStorage`) + disk impl in `crates/runtime/src/providers/disk_pending_tx.rs` |
+| `wallet-sdk-capabilities/pendingTransactions` | `crates/wallet/src/pending_tx.rs` (trait + `InMemoryPendingTransactionsStorage`) + disk impl in `crates/contracts/src/providers/disk_pending_tx.rs` |
 | `wallet-sdk-runtime/Runtime.ts` | `crates/wallet/src/runtime/mod.rs` (`WalletRuntime` perpetual state cell over `StateCell<FacadeState>`) |
 | `wallet-sdk-runtime/WalletBuilder.ts` | `crates/wallet/src/session/builder.rs` (`WalletSessionBuilder`) |
 | `wallet-sdk-indexer-client` | `crates/indexer-client/` |
@@ -78,17 +78,17 @@ All `midnight-*` ledger crates are pinned in the root `Cargo.toml` and re-export
 
 | Upstream package | moonproof crate / module |
 |---|---|
-| `midnight-js-types` (provider traits) | `crates/runtime/src/providers/{proof,private_state,public_data,zk_config,logger,wallet,midnight}.rs` |
-| `midnight-js-contracts` | `crates/runtime/src/{call,deploy_contract,find_deployed_contract,submit_*_tx,transaction,tx_phase,tx_interfaces,unproven_*}.rs` |
+| `midnight-js-types` (provider traits) | `crates/contracts/src/providers/{proof,private_state,public_data,zk_config,logger,wallet,midnight}.rs` |
+| `midnight-js-contracts` | `crates/contracts/src/{call,deploy_contract,find_deployed_contract,submit_*_tx,transaction,tx_phase,tx_interfaces,unproven_*}.rs` |
 | `midnight-js-network-id` | `crates/wallet/src/abstractions.rs::NetworkId` |
 | `midnight-js-utils` (hex/assertions) | `crates/utils/src/hex.rs` (`parse_hex`, `to_hex`, `is_hex`) |
 | `midnight-js-protocol` | (no direct equivalent — type protocol surfaced via runtime providers) |
-| `midnight-js-http-client-proof-provider` | `crates/proof-backend/src/remote.rs` (HTTP) + `crates/runtime/src/providers/proof.rs` (trait) |
-| `midnight-js-fetch-zk-config-provider` | `crates/runtime/src/providers/fs_zk_config.rs` |
-| `midnight-js-node-zk-config-provider` | `crates/runtime/src/providers/zk_config.rs` |
-| `midnight-js-indexer-public-data-provider` | `crates/runtime/src/providers/indexer_public_data.rs` + `crates/runtime/src/providers/public_data.rs` |
-| `midnight-js-level-private-state-provider` | `crates/runtime/src/providers/{disk_private_state,in_memory_private_state}.rs` |
-| `midnight-js-logger-provider` | `crates/runtime/src/providers/logger.rs` |
+| `midnight-js-http-client-proof-provider` | `crates/proof-backend/src/remote.rs` (HTTP) + `crates/contracts/src/providers/proof.rs` (trait) |
+| `midnight-js-fetch-zk-config-provider` | `crates/contracts/src/providers/fs_zk_config.rs` |
+| `midnight-js-node-zk-config-provider` | `crates/contracts/src/providers/zk_config.rs` |
+| `midnight-js-indexer-public-data-provider` | `crates/contracts/src/providers/indexer_public_data.rs` + `crates/contracts/src/providers/public_data.rs` |
+| `midnight-js-level-private-state-provider` | `crates/contracts/src/providers/{disk_private_state,in_memory_private_state}.rs` |
+| `midnight-js-logger-provider` | `crates/contracts/src/providers/logger.rs` |
 | `midnight-js-dapp-connector-proof-provider` | `crates/dapp-bridge/` |
 | `compact` (compactc fetcher) | `crates/cli/src/toolchain/install.rs` |
 | `testkit-js` (`compose.yml`, `proof-server.yml`) | `crates/harness/` (bollard orchestrator) + `crates/harness::Sandbox` (per-test isolated stack) |
@@ -116,7 +116,7 @@ All `midnight-*` ledger crates are pinned in the root `Cargo.toml` and re-export
 | `crates/proof-backend` | `ProverBackend` trait + Local/Remote impls |
 | `crates/proof-server` | Axum HTTP proof server (Midnight wire-compatible) |
 | `crates/ffi`, `crates/flutter-sdk` | UniFFI bindings (Python, Go, Kotlin, Swift, C#, Ruby) + Flutter/Dart wallet SDK |
-| `packages/node`, `packages/runtime`, `packages/sdk` | NAPI-RS + WASM bindings for Node, Bun, and browsers + `midnight-js` 5 proof provider |
+| `packages/node`, `packages/vm`, `packages/sdk` | NAPI-RS + WASM bindings for Node, Bun, and browsers + `midnight-js` 5 proof provider |
 
 ## Streaming/broadcasting topology
 

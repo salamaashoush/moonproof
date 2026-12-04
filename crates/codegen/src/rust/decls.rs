@@ -6,7 +6,7 @@
 //!
 //! Lives inside `pub mod types { ... }` in the generated module to
 //! sidestep collisions with crate-root types like
-//! `moonproof_runtime::ContractAddress`.
+//! `moonproof_vm::ContractAddress`.
 
 use std::collections::BTreeSet;
 
@@ -22,7 +22,7 @@ use crate::rust::error::Result;
 use crate::rust::naming::{field_ident, ident, ty_from_str, type_ident, variant_ident};
 use crate::rust::surface::{encode_expr_with, needs_custom_codec, project_expr_with};
 
-/// Return the canonical `moonproof_runtime::compact_types` item name if `decl`
+/// Return the canonical `moonproof_vm::compact_types` item name if `decl`
 /// matches a standard Compact stdlib struct layout exactly. Re-exporting these
 /// instead of re-declaring them avoids duplicating struct definitions and
 /// `From`/`TryFrom<RuntimeValue>` impls across every generated contract, AND

@@ -47,10 +47,10 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
             non_camel_case_types,
             dead_code,
             // The `use` block at the module top brings in every
-            // moonproof-runtime path the codegen *might* reference.
+            // moonproof-vm path the codegen *might* reference.
             // Contract fixtures without a Map/Set/List ledger field
             // don't touch `compact_rt`, those without provable
-            // circuits don't touch `IrExecutable`, etc. Suppress the
+            // circuits don't touch `MoonVm`, etc. Suppress the
             // resulting lint storm at the module boundary instead of
             // making each `use` conditional on the IR shape.
             unused_imports
@@ -68,7 +68,7 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
 /// generated module's top.
 pub fn emit_use_block() -> TokenStream {
     quote! {
-        use ::moonproof::__codegen::runtime::IrExecutable;
+        use ::moonproof::__codegen::runtime::MoonVm;
         use ::moonproof::__codegen::runtime::executable::CircuitCallContext;
         use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
         use ::moonproof::__codegen::runtime::ledger;

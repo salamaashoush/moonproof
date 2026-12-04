@@ -7,14 +7,14 @@
 // after compactc.
 
 import {
-  IrExecutable,
+  MoonVm,
   LedgerSchemas,
   Witnesses as WitnessesBridge,
   ContractStateHandle,
   type RuntimeValue,
   type WitnessInvokeArgs,
   type WitnessInvocation,
-} from "@moonproof/runtime";
+} from "@moonproof/vm";
 
 export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
@@ -123,7 +123,7 @@ export class Bboard<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   readonly runtimeIrCborBytes: Uint8Array;
   /** Dispatcher built from the user's `witnesses` map. */
   readonly witnessesCallback: WitnessCallback;
-  private readonly executable: IrExecutable;
+  private readonly executable: MoonVm;
   private readonly ledgerSchemas: LedgerSchemas;
 
   constructor(witnesses: W) {
@@ -143,7 +143,7 @@ export class Bboard<PS, W extends Witnesses<PS> = Witnesses<PS>> {
       return { observed, nextPrivateState };
     };
     const witnessBridge = new WitnessesBridge(this.witnessesCallback);
-    this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
+    this.executable = MoonVm.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
       post: (context: CircuitContext<PS>, newMessage: string): Promise<CircuitResults<PS, []>> =>
@@ -216,7 +216,7 @@ export class Bboard<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     };
   }
 
-  get rawExecutable(): IrExecutable { return this.executable; }
+  get rawExecutable(): MoonVm { return this.executable; }
 }
 
 export const pureCircuits: PureCircuits = {};

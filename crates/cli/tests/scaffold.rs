@@ -347,8 +347,8 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
     let cargo = std::fs::read_to_string(tmp.path().join("hello_local/Cargo.toml")).unwrap();
     assert!(cargo.contains("path = \""), "path = emitted: {cargo}");
     assert!(
-        cargo.contains("crates/runtime"),
-        "runtime path includes crates/runtime: {cargo}"
+        cargo.contains("crates/vm"),
+        "runtime path includes crates/vm: {cargo}"
     );
     assert!(
         cargo.contains("crates/harness"),
@@ -370,7 +370,7 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_crates/Cargo.toml")).unwrap();
     assert!(
-        cargo.contains("moonproof-runtime = \"0.5.2\""),
+        cargo.contains("moonproof-vm = \"0.5.2\""),
         "crates.io version emitted: {cargo}"
     );
     assert!(
@@ -489,7 +489,7 @@ fn typescript_react_scaffold_emits_expected_files() {
         "@moonproof/wallet",
         "@moonproof/wallet-ui",
         "@moonproof/wasm",
-        "@moonproof/runtime",
+        "@moonproof/vm",
     ] {
         assert_eq!(pkg["dependencies"][dep], format!("^{version}"));
     }
@@ -717,7 +717,7 @@ fn a_plain_init_scaffolds_what_the_binary_was_built_from() {
         .unwrap_or(&checkout_raw)
         .replace('\\', "/");
     assert!(
-        cargo.contains(&format!("path = \"{checkout_norm}/crates/runtime\"")),
+        cargo.contains(&format!("path = \"{checkout_norm}/crates/vm\"")),
         "{cargo}"
     );
     assert!(tmp.path().join("plain/contracts/counter.compact").is_file());

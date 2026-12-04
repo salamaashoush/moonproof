@@ -24,7 +24,7 @@ use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 use crate::strictness::StrictnessConfig;
 
 /// Sealed, wire-format transaction shape the simulator processes.
-/// Matches `moonproof_runtime::FinalizedTx`'s inner type.
+/// Matches `moonproof_vm::FinalizedTx`'s inner type.
 pub type SimTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>;
 
 /// Per-transaction execution outcome, paired with the tx for replay.

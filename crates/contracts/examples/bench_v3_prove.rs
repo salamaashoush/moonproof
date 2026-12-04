@@ -18,6 +18,7 @@ use moonproof_contracts::unproven_call_tx::{
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::{CompactZswapLocalState, BURN_ENCRYPTION_PUBLIC_KEY};
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::ledger::structure::{
     ContractAction, ProofPreimageVersioned, Transaction, INITIAL_PARAMETERS,
 };
@@ -25,10 +26,9 @@ use moonproof_ledger::transient_crypto::proofs::{
     KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver,
 };
 use moonproof_prover::{prove_versioned, MidnightDataProvider, ProverEngine};
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, VerifierKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -96,7 +96,7 @@ async fn async_main() {
     let mut vks = HashMap::<String, VerifierKey>::new();
     vks.insert("increment".to_owned(), vk);
 
-    let executable = IrExecutable::from_path(root.join("contract.mpir"), Arc::new(NoWitnesses))
+    let executable = MoonVm::from_path(root.join("contract.mpir"), Arc::new(NoWitnesses))
         .expect("load counter IR")
         .with_verifier_keys(vks);
     let init = executable

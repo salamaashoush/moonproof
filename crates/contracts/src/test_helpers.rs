@@ -500,16 +500,16 @@ pub fn counter_ir_path() -> std::path::PathBuf {
     p
 }
 
-/// Build an `IrExecutable<NoWitnesses>` for the counter fixture with
+/// Build an `MoonVm<NoWitnesses>` for the counter fixture with
 /// the vendored verifier key attached. Most in-source unit tests want
 /// this exact shape — the only off-chain executor in the post-Phase-4
 /// world.
 pub async fn counter_ir_executable(
-) -> moonproof_runtime::ir_executable::IrExecutable<moonproof_runtime::ir::witnesses::NoWitnesses> {
+) -> moonproof_vm::moon_vm::MoonVm<moonproof_vm::ir::witnesses::NoWitnesses> {
     let vk = counter_vk_bytes().await;
-    moonproof_runtime::ir_executable::IrExecutable::from_path(
+    moonproof_vm::moon_vm::MoonVm::from_path(
         counter_ir_path(),
-        Arc::new(moonproof_runtime::ir::witnesses::NoWitnesses),
+        Arc::new(moonproof_vm::ir::witnesses::NoWitnesses),
     )
     .expect("counter contract.mpir loads")
     .with_verifier_key("increment", vk)

@@ -15,7 +15,7 @@
 //      to itself), claims the coin receipt as well — so the contract's
 //      own balance reflects the mint.
 //
-// Used by the moonproof-runtime integration tests to:
+// Used by the moonproof-vm integration tests to:
 //   - bootstrap shielded coins on a fresh harness (genesis-wallet-as-
 //     recipient), unblocking the live-harness shielded-submission leg
 //     that previously skipped on empty-coin chains;

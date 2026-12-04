@@ -5,7 +5,7 @@
 //! `query_full` is the canonical "fetch the contract state once, decode
 //! many fields off it" entry point. The returned bytes are tagged-
 //! serialized `ContractState` — wrap with
-//! `ContractStateHandle.fromBytes(bytes)` (from `@moonproof/runtime`)
+//! `ContractStateHandle.fromBytes(bytes)` (from `@moonproof/vm`)
 //! to read individual ledger fields synchronously.
 
 use std::sync::Arc;
@@ -59,7 +59,7 @@ pub struct ContractStates {
 
 /// Fetch the contract's current on-chain `ContractState` in one async
 /// round-trip. Returns tagged-serialized bytes — wrap with
-/// `ContractStateHandle.fromBytes(bytes)` (`@moonproof/runtime`) to
+/// `ContractStateHandle.fromBytes(bytes)` (`@moonproof/vm`) to
 /// read individual ledger fields synchronously.
 ///
 /// Mirrors the host crate's [`moonproof_contracts::query_full`]; that fn
@@ -80,7 +80,7 @@ pub async fn query_full(public_data: &PublicDataProvider, address_bytes: Buffer)
             Error::from_reason(
                 ContractRuntimeError::NotFound(format!(
                     "no contract deployed at {}",
-                    moonproof_runtime::contract_address_to_hex(&address),
+                    moonproof_vm::contract_address_to_hex(&address),
                 ))
                 .to_string(),
             )

@@ -11,7 +11,7 @@ use crate::contract::Contract;
 use crate::error::{Result, TestError};
 use crate::signer::Signer;
 use crate::types::{ContractAddress, ContractState, InMemoryDB, RuntimeValue};
-use moonproof_runtime::IrExecutable;
+use moonproof_vm::MoonVm;
 
 /// Internal: type-erased per-contract operations the backend exposes.
 /// Each backend (`SandboxBackend`, `SimulatorBackend`) constructs its
@@ -51,7 +51,7 @@ pub(crate) trait ErasedHandle: Send + Sync {
 /// the call lands.
 pub struct Deployed<C: Contract> {
     inner: Arc<dyn ErasedHandle>,
-    executable: Arc<IrExecutable<C::Witnesses>>,
+    executable: Arc<MoonVm<C::Witnesses>>,
     state: ContractState<InMemoryDB>,
     active_signer: Signer,
     expect_revert_guard: Option<ExpectedRevert>,
@@ -62,7 +62,7 @@ impl<C: Contract> Deployed<C> {
     #[cfg_attr(not(feature = "sandbox"), allow(dead_code))]
     pub(crate) fn new(
         inner: Arc<dyn ErasedHandle>,
-        executable: Arc<IrExecutable<C::Witnesses>>,
+        executable: Arc<MoonVm<C::Witnesses>>,
         initial_state: ContractState<InMemoryDB>,
         signer: Signer,
     ) -> Self {

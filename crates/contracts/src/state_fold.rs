@@ -4,10 +4,10 @@
 //! [`moonproof_indexer_client::ContractActionTickRaw`] — pulling the
 //! indexer dep into the wasm-friendly runtime crate is what we want
 //! to avoid. The struct itself + the hex codecs live in
-//! [`moonproof_runtime::state`].
+//! [`moonproof_vm::state`].
 
 use moonproof_indexer_client::ContractActionTickRaw;
-use moonproof_runtime::state::{
+use moonproof_vm::state::{
     contract_address_to_hex, decode_contract_address, decode_contract_state, ContractRuntimeState,
 };
 
@@ -90,7 +90,7 @@ mod tests {
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::storage::db::InMemoryDB;
-    use moonproof_runtime::state::encode_contract_state;
+    use moonproof_vm::state::encode_contract_state;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
         use moonproof_ledger::onchain_runtime::state::{

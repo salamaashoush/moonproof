@@ -67,6 +67,7 @@ mod zkir_verifier {
     use std::borrow::Cow;
     use std::collections::BTreeMap;
 
+    use moonproof_ir::MoonIr;
     use moonproof_ledger::base_crypto::fab::AlignedValue;
     use moonproof_ledger::onchain_runtime::ops::Op;
     use moonproof_ledger::onchain_runtime::result_mode::{ResultModeGather, ResultModeVerify};
@@ -77,8 +78,7 @@ mod zkir_verifier {
     use moonproof_ledger::transient_crypto::repr::FieldRepr;
     use moonproof_ledger::zkir_v3::IrSource;
     use moonproof_ledger::Db;
-    use moonproof_runtime::{CalleeCall, ExecuteCircuitResult};
-    use moonproof_ir::MoonIr;
+    use moonproof_vm::{CalleeCall, ExecuteCircuitResult};
     use moonproof_zkir_compiler::compile_contract_to_zkir;
 
     use super::ZkirCheckReport;
@@ -584,10 +584,10 @@ mod tests {
     async fn live_zkir_verifier_accepts_valid_call_and_rejects_tampered_output() {
         use std::sync::Arc;
 
-        use moonproof_ledger::base_crypto::fab::AlignedValue;
-        use moonproof_runtime::{IrExecutable, NoWitnesses};
         use moonproof_ir::ir::IntLit;
         use moonproof_ir::RuntimeValue;
+        use moonproof_ledger::base_crypto::fab::AlignedValue;
+        use moonproof_vm::{MoonVm, NoWitnesses};
 
         use crate::CircuitSimulator;
 
@@ -639,7 +639,7 @@ mod tests {
         assert!(instrs > 0);
         assert!(halo2_k > 0);
 
-        let exec = Arc::new(IrExecutable::new(Arc::new(ir), Arc::new(NoWitnesses)));
+        let exec = Arc::new(MoonVm::new(Arc::new(ir), Arc::new(NoWitnesses)));
         let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Array(Vec::new()))
             .await
             .expect("deploy arithmetic contract");

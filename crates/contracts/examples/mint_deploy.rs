@@ -4,7 +4,7 @@
 //!
 //! This is the canonical "I want to use moonproof to deploy + call a
 //! Compact contract" demo — distilled from
-//! [`crates/runtime/tests/mint_then_shielded_transfer_reaches_in_block.rs`]
+//! [`crates/vm/tests/mint_then_shielded_transfer_reaches_in_block.rs`]
 //! to a single binary.
 //!
 //! # Usage
@@ -12,12 +12,12 @@
 //! ```bash
 //! # The harness must be up — see moonproof dev start.
 //! moonproof dev status
-//! cargo run -p moonproof-runtime --example mint_deploy
+//! cargo run -p moonproof-vm --example mint_deploy
 //!
 //! # Or against a custom harness URL set:
 //! INDEXER_HTTP=http://localhost:8088/api/v4/graphql \
 //!   NODE_WS=ws://localhost:9944 \
-//!   cargo run -p moonproof-runtime --example mint_deploy
+//!   cargo run -p moonproof-vm --example mint_deploy
 //! ```
 //!
 //! # What it prints
@@ -41,7 +41,7 @@
 //!
 //! # The IR-driven executor
 //!
-//! Contract execution goes through [`IrExecutable<W>`]: a single
+//! Contract execution goes through [`MoonVm<W>`]: a single
 //! generic executor that interprets the `contract.mpir` emitted by
 //! the patched compactc fork. Args are `serde_json::Value` — the IR's
 //! own argument descriptors handle the typing. There is no
@@ -50,7 +50,7 @@
 //!
 //! For contracts with witnesses (mint, vault, registry, etc.),
 //! implement the [`Witnesses`] trait once and pass `Arc<YourWitnesses>`
-//! into [`IrExecutable::from_path`]. The runtime invokes
+//! into [`MoonVm::from_path`]. The runtime invokes
 //! `witnesses.invoke(name, args, private_state)` whenever the IR's
 //! body calls a witness function.
 
@@ -65,11 +65,11 @@ use std::time::Duration as StdDuration;
 
 use anyhow::Context;
 use futures::StreamExt;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ledger::ledger::dust::DustSecretKey;
 use moonproof_ledger::serialize::Serializable;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use url::Url;
@@ -88,9 +88,9 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::state::contract_address_to_hex;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use moonproof_vm::state::contract_address_to_hex;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
@@ -118,9 +118,9 @@ impl Witnesses for MintWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "createZswapOutput" => Ok(moonproof_runtime::witnesses::WitnessResult {
+            "createZswapOutput" => Ok(moonproof_vm::witnesses::WitnessResult {
                 observed: Value::Array(Vec::new()),
                 next_private_state: private_state.clone(),
             }),
@@ -371,13 +371,13 @@ async fn build_providers(
 
 async fn load_mint(
     zk_config: &FileSystemZkConfigProvider,
-) -> anyhow::Result<Arc<IrExecutable<MintWitnesses>>> {
+) -> anyhow::Result<Arc<MoonVm<MintWitnesses>>> {
     let mint_vk = zk_config
         .get_verifier_key(&CircuitId::new("mint"))
         .await
         .context("load mint.verifier from fixture")?;
     let mint = Arc::new(
-        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
+        MoonVm::from_path(mint_ir_path(), Arc::new(MintWitnesses))
             .context("load mint contract.mpir")?
             .with_verifier_key("mint", mint_vk),
     );

@@ -1,5 +1,5 @@
 //! End-to-end check: emit Rust bindings for every fixture contract,
-//! drop them in a scratch crate that depends on `moonproof-runtime` via
+//! drop them in a scratch crate that depends on `moonproof-vm` via
 //! its workspace path, and run `cargo check`. Catches projection /
 //! walker integration regressions that the snapshot-style unit tests
 //! miss (those only assert string substrings).

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use moonproof_runtime::types::CoinPublicKey;
+use moonproof_vm::types::CoinPublicKey;
 use moonproof_wallet::{NetworkId, Wallet};
 use sha2::{Digest, Sha256};
 

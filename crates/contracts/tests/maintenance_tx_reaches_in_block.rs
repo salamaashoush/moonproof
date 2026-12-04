@@ -16,8 +16,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ir::RuntimeValue as Value;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
@@ -44,9 +44,9 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::{require_local_dev, LocalDevEndpoints};
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -267,7 +267,7 @@ impl Harness {
     async fn deploy_counter_with_dust_retry<R: Rng + rand::CryptoRng>(
         &mut self,
         rng: &mut R,
-        counter: Arc<IrExecutable<NoWitnesses>>,
+        counter: Arc<MoonVm<NoWitnesses>>,
     ) -> Contract<NoWitnesses> {
         const MAX_DEPLOY_ATTEMPTS: usize = 4;
         const DEPLOY_RETRY_DELAY_SECS: u64 = 30;
@@ -314,11 +314,9 @@ impl Harness {
     }
 }
 
-fn build_counter_executable(
-    vk: moonproof_runtime::types::VerifierKey,
-) -> Arc<IrExecutable<NoWitnesses>> {
+fn build_counter_executable(vk: moonproof_vm::types::VerifierKey) -> Arc<MoonVm<NoWitnesses>> {
     Arc::new(
-        IrExecutable::from_path(counter_ir_path(), Arc::new(NoWitnesses))
+        MoonVm::from_path(counter_ir_path(), Arc::new(NoWitnesses))
             .expect("counter contract.mpir loads")
             .with_verifier_key("increment", vk),
     )

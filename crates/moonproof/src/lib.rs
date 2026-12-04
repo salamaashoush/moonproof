@@ -32,7 +32,7 @@ pub mod test {
 pub mod __codegen {
     pub use anyhow;
     pub use moonproof_dapp as dapp;
-    pub use moonproof_runtime as runtime;
     pub use moonproof_test as test;
+    pub use moonproof_vm as runtime;
     pub use serde;
 }

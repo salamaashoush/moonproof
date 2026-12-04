@@ -1,7 +1,7 @@
 //! Build an unproven deploy transaction.
 //!
 //! Runs the contract's constructor via
-//! [`IrExecutable::initialize`], wraps the result in a
+//! [`MoonVm::initialize`], wraps the result in a
 //! [`ContractDeploy`](moonproof_ledger::ledger::structure::ContractDeploy),
 //! tagged-serializes into the [`UnsubmittedDeployTxData`] bundle the
 //! submit-tx pipeline consumes.
@@ -40,10 +40,10 @@ use crate::tx_model::{
 };
 use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 
 // =====================================================================
 // Options
@@ -118,7 +118,7 @@ pub struct DeployOptions {
 /// `createUnprovenDeployTx`.
 pub async fn create_unproven_deploy_tx<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     options: DeployOptions,
 ) -> Result<UnsubmittedDeployTxData>
@@ -155,7 +155,7 @@ where
 /// natural home.
 pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Sized>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     _zk_config: &Z,
     coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,

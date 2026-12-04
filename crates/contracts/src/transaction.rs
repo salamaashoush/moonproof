@@ -236,13 +236,13 @@ impl TransactionContextImpl {
             return Err(ContractRuntimeError::Contracts(
                 ContractsError::ScopedTransactionIdentityMismatch {
                     cached: ScopedTxIdentity {
-                        contract_address: moonproof_runtime::state::contract_address_to_hex(
+                        contract_address: moonproof_vm::state::contract_address_to_hex(
                             &cached_identity.contract_address,
                         ),
                         private_state_id: cached_identity.private_state_id.clone(),
                     },
                     requested: ScopedTxIdentity {
-                        contract_address: moonproof_runtime::state::contract_address_to_hex(
+                        contract_address: moonproof_vm::state::contract_address_to_hex(
                             &identity.contract_address,
                         ),
                         private_state_id: identity.private_state_id.clone(),
@@ -521,10 +521,10 @@ mod tests {
     use crate::types::{
         CallResult, CallResultPrivate, CallResultPublic, CircuitId, PrivateStateId, TxStatus,
     };
+    use moonproof_ir::RuntimeValue;
     use moonproof_ledger::base_crypto::fab::AlignedValue;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::storage::db::InMemoryDB;
-    use moonproof_ir::RuntimeValue;
 
     fn dummy_address_with_nonce(
         nonce: u8,
@@ -536,7 +536,7 @@ mod tests {
 
     async fn fresh_contract_state() -> ContractState<InMemoryDB> {
         let executable = counter_ir_executable().await;
-        let ctor = moonproof_runtime::executable::ConstructorContext {
+        let ctor = moonproof_vm::executable::ConstructorContext {
             initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
@@ -781,12 +781,12 @@ mod tests {
             ) => {
                 assert_eq!(
                     c.contract_address,
-                    moonproof_runtime::state::contract_address_to_hex(&cached.contract_address)
+                    moonproof_vm::state::contract_address_to_hex(&cached.contract_address)
                 );
                 assert_eq!(c.private_state_id.as_ref().unwrap().as_str(), "ps-id-1");
                 assert_eq!(
                     r.contract_address,
-                    moonproof_runtime::state::contract_address_to_hex(&requested.contract_address)
+                    moonproof_vm::state::contract_address_to_hex(&requested.contract_address)
                 );
                 assert_eq!(r.private_state_id.as_ref().unwrap().as_str(), "ps-id-2");
             }

@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use flutter_rust_bridge::frb;
-use moonproof_runtime::types::CoinPublicKey;
 use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_testkit::expect::Secret;
 use moonproof_testkit::{
@@ -24,6 +23,7 @@ use moonproof_testkit::{
     Token as TkToken, WitnessCall as TkWitnessCall, WitnessSnapshot as TkWitnessSnapshot,
     ZkirCheckReport as TkZkirCheckReport,
 };
+use moonproof_vm::types::CoinPublicKey;
 
 fn process_coverage() -> &'static Arc<Coverage> {
     static COV: OnceLock<Arc<Coverage>> = OnceLock::new();
@@ -872,14 +872,14 @@ impl InvariantSession {
 #[derive(Debug)]
 struct RejectingWitnesses;
 
-impl moonproof_runtime::witnesses::Witnesses for RejectingWitnesses {
+impl moonproof_vm::witnesses::Witnesses for RejectingWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
         _args: &IrValue,
         _private_state: &IrValue,
-    ) -> moonproof_runtime::IrResult<moonproof_runtime::witnesses::WitnessResult> {
-        Err(moonproof_runtime::IrDriverError::Witness(format!(
+    ) -> moonproof_vm::IrResult<moonproof_vm::witnesses::WitnessResult> {
+        Err(moonproof_vm::IrDriverError::Witness(format!(
             "contract invoked witness `{witness_name}` but no witnesses were supplied"
         )))
     }
@@ -895,22 +895,22 @@ struct SharedWitnessMap {
     values: std::sync::RwLock<HashMap<String, IrValue>>,
 }
 
-impl moonproof_runtime::witnesses::Witnesses for SharedWitnessMap {
+impl moonproof_vm::witnesses::Witnesses for SharedWitnessMap {
     fn invoke(
         &self,
         witness_name: &str,
         _args: &IrValue,
         private_state: &IrValue,
-    ) -> moonproof_runtime::IrResult<moonproof_runtime::witnesses::WitnessResult> {
+    ) -> moonproof_vm::IrResult<moonproof_vm::witnesses::WitnessResult> {
         let guard = self.values.read().map_err(|_| {
-            moonproof_runtime::IrDriverError::Witness("witness store lock poisoned".to_owned())
+            moonproof_vm::IrDriverError::Witness("witness store lock poisoned".to_owned())
         })?;
         let Some(value) = guard.get(witness_name) else {
-            return Err(moonproof_runtime::IrDriverError::Witness(format!(
+            return Err(moonproof_vm::IrDriverError::Witness(format!(
                 "witness `{witness_name}` not set in WitnessStore"
             )));
         };
-        Ok(moonproof_runtime::witnesses::WitnessResult {
+        Ok(moonproof_vm::witnesses::WitnessResult {
             observed: value.clone(),
             next_private_state: private_state.clone(),
         })

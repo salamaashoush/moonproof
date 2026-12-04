@@ -2,7 +2,7 @@
 //!
 //! Composes the foundation slices that have landed so far:
 //!
-//! 1. [`IrExecutable::initialize`] runs the counter's constructor IR
+//! 1. [`MoonVm::initialize`] runs the counter's constructor IR
 //!    and produces the initial [`ContractState`].
 //! 2. [`build_contract_deploy`] wraps it in a [`ContractDeploy`] and
 //!    derives the deterministic on-chain address.
@@ -21,20 +21,20 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 
 fn counter_fixture_root() -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -50,17 +50,17 @@ fn counter_ir_path() -> PathBuf {
     p
 }
 
-/// Build an [`IrExecutable`] for the counter with the verifier key
+/// Build an [`MoonVm`] for the counter with the verifier key
 /// loaded from the vendored fixture. Needed for `well_formed` to
 /// accept the deploy — the ledger rejects deploys whose declared
 /// operations have no verifier key.
-async fn counter_executable_with_fixture_vk() -> IrExecutable<NoWitnesses> {
+async fn counter_executable_with_fixture_vk() -> MoonVm<NoWitnesses> {
     let zk_cfg = FileSystemZkConfigProvider::new(counter_fixture_root());
     let vk = zk_cfg
         .get_verifier_key(&CircuitId::new("increment"))
         .await
         .expect("counter fixture's increment.verifier must load");
-    IrExecutable::from_path(counter_ir_path(), Arc::new(NoWitnesses))
+    MoonVm::from_path(counter_ir_path(), Arc::new(NoWitnesses))
         .expect("counter contract.mpir loads")
         .with_verifier_key("increment", vk)
 }

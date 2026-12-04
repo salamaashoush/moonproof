@@ -15,7 +15,7 @@ pub struct Event {
 }
 
 impl Event {
-    pub(crate) fn from_runtime(event: &moonproof_runtime::ir::interp::EmittedEvent) -> Self {
+    pub(crate) fn from_runtime(event: &moonproof_vm::ir::interp::EmittedEvent) -> Self {
         let data = match &event.value {
             StateValue::<Db>::Cell(value) => {
                 value.value.0.iter().map(|atom| atom.0.clone()).collect()

@@ -48,7 +48,7 @@ moonproof dev stop
 |---|---|---|
 | **CLI & Orchestration** | `crates/cli`, `crates/config`, `crates/session`, `crates/harness`, `crates/console` | Single-binary `moonproof` CLI (32 commands), layered `moonproof.toml`, sans-I/O `DeployMachine` + atomic journals, Bollard devnet harness, interactive console |
 | **Ledger Isolation** | `crates/ledger` | **Sole crate** permitted to depend on `midnight-*` crates (ledger 9); enforced by `cargo xtask check-ledger-boundary` |
-| **Runtime, IR & Compiler** | `crates/ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` | WASM-safe IR executor, zero-cost-when-off tracer & coverage, OXC `contract/index.js` lifter, pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation |
+| **Runtime, IR & Compiler** | `crates/ir`, `crates/vm`, `crates/compact-lift`, `crates/compactc-runner` | WASM-safe IR executor, zero-cost-when-off tracer & coverage, OXC `contract/index.js` lifter, pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation |
 | **Audit, Profile & Sim** | `crates/contracts`, `crates/simulator`, `crates/testkit`, `crates/test`, `crates/test-macros` | `MP001`–`MP005` static privacy auditor, 5D ZKIR/DUST profiler, offline simulator, multi-process coverage & audit aggregation, Rust test macros |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR prover with automatic ZSwap/DUST key & SRS resolution, local/remote backend, Midnight-compatible Axum HTTP server (`:6300`) |
 | **Wallet & Clients** | `crates/keystore`, `crates/wallet`, `crates/indexer-client`, `crates/node-client`, `crates/wallet-server`, `crates/dapp-bridge`, `crates/dapp` | Argon2id + AES-256-GCM keystore + OS keychain, HD/balancer/unshielded/shielded/DUST wallet facade, GraphQL v4 + 9 WS subscriptions, Substrate RPC client, dApp bridge |
@@ -121,7 +121,7 @@ just conformance
 
 # JS/TS NAPI, WASM & SDK packages
 cd packages/node && bun run build && bun test
-cd packages/runtime && bun run build && bun test
+cd packages/vm && bun run build && bun test
 cd packages/sdk && bun run build && bun test
 
 # Developer documentation site (generates CLI docs + llms.txt, validates drift, builds Rspress)

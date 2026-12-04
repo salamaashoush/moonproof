@@ -10,11 +10,11 @@ use moonproof_contracts::providers::{
     IndexerPublicDataProvider,
 };
 use moonproof_contracts::query_full;
+use moonproof_ir::ir::Storage;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::StateValue;
-use moonproof_runtime::ledger;
-use moonproof_ir::ir::Storage;
+use moonproof_vm::ledger;
 
 use crate::cli::ContractReadArgs;
 use crate::commands::deploy;

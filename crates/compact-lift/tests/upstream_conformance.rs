@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::fab::{AlignedValue, AlignmentAtom, AlignmentSegment};
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -35,11 +36,10 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime::{CompactZswapLocalState, IrDriverError, IrExecutable, Witnesses};
-use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
+use moonproof_vm::types::CoinPublicKey;
+use moonproof_vm::witnesses::WitnessResult;
+use moonproof_vm::{CompactZswapLocalState, IrDriverError, MoonVm, Witnesses};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::Deserialize;
@@ -463,7 +463,7 @@ impl Witnesses for SharedScriptedWitnesses {
         _args: &Value,
         private_state: &Value,
     ) -> Result<WitnessResult, IrDriverError> {
-        // Zswap built-in kernel witnesses are internal to `IrExecutable`
+        // Zswap built-in kernel witnesses are internal to `MoonVm`
         // (upstream handles zswap inside `@midnight-ntwrk/compact-runtime`
         // directly without calling user `witnesses`).
         if matches!(witness_name, "createZswapInput" | "createZswapOutput") {
@@ -632,9 +632,9 @@ struct ConformanceSession {
     fixture_name: String,
     contract_js: PathBuf,
     witness_names: Vec<String>,
-    built_exec: IrExecutable<SharedScriptedWitnesses>,
+    built_exec: MoonVm<SharedScriptedWitnesses>,
     built_wits: Arc<SharedScriptedWitnesses>,
-    lifted_exec: IrExecutable<SharedScriptedWitnesses>,
+    lifted_exec: MoonVm<SharedScriptedWitnesses>,
     lifted_wits: Arc<SharedScriptedWitnesses>,
     upstream_state_hex: String,
     built_state: ContractState<InMemoryDB>,
@@ -661,11 +661,11 @@ impl ConformanceSession {
 
         let built_wits = Arc::new(SharedScriptedWitnesses::default());
         let lifted_wits = Arc::new(SharedScriptedWitnesses::default());
-        let built_exec = IrExecutable::from_path(&built_ir_path, Arc::clone(&built_wits))
+        let built_exec = MoonVm::from_path(&built_ir_path, Arc::clone(&built_wits))
             .unwrap_or_else(|e| panic!("{fixture}: load built IR: {e}"));
         let lifted_ir = moonproof_compact_lift::lift_index_js(&dir)
             .unwrap_or_else(|e| panic!("{fixture}: lift index.js: {e}"));
-        let lifted_exec = IrExecutable::new(Arc::new(lifted_ir), Arc::clone(&lifted_wits));
+        let lifted_exec = MoonVm::new(Arc::new(lifted_ir), Arc::clone(&lifted_wits));
 
         // User-declared witnesses only (exclude internal zswap hooks).
         let witness_names: Vec<String> = built_exec
@@ -822,7 +822,7 @@ impl ConformanceSession {
                     tblock: Timestamp::from_secs(tblock_secs),
                 },
                 rust_args.clone(),
-                moonproof_runtime::TraceLevel::Calls,
+                moonproof_vm::TraceLevel::Calls,
                 None,
             )
             .await;

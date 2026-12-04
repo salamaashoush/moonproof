@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use js_sys::{Array, Function, Object, Reflect};
-use moonproof_runtime::IrDriverError;
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_ir::ir::TypeDescriptor;
 use moonproof_ir::present;
 use moonproof_testkit::Artifact;
+use moonproof_vm::IrDriverError;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::value::{error, from_js, to_js};

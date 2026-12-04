@@ -34,7 +34,7 @@ type RegistryLedger struct {
 type Registry struct {
     WitnessesCallback   runtimeffi.Witnesses
     MoonIrCborBytes  []byte
-    executable          *runtimeffi.IrExecutable
+    executable          *runtimeffi.MoonVm
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *RegistryCircuits
 }
@@ -42,7 +42,7 @@ type Registry struct {
 func NewRegistry(witnesses runtimeffi.Witnesses) (*Registry, error) {
     bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
-    exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
+    exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Registry{
@@ -75,7 +75,7 @@ func (c *Registry) Ledger(state []byte) (RegistryLedger, error) {
 }
 
 type RegistryCircuits struct {
-    executable *runtimeffi.IrExecutable
+    executable *runtimeffi.MoonVm
 }
 
 func (cs *RegistryCircuits) IncrementBy(ctx runtimeffi.CircuitContext, Amount uint64) (runtimeffi.CircuitResults, error) {

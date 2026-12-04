@@ -10,9 +10,9 @@
 //! deploy / call pipelines.
 //!
 //! The deeper runtime API surface — the 17 provider traits
-//! ([`ZkConfigProviderDelegate`](moonproof_runtime::ZkConfigProvider),
-//! [`ProofProviderDelegate`](moonproof_runtime::ProofProvider),
-//! [`PrivateStateProviderDelegate`](moonproof_runtime::PrivateStateProvider),
+//! ([`ZkConfigProviderDelegate`](moonproof_vm::ZkConfigProvider),
+//! [`ProofProviderDelegate`](moonproof_vm::ProofProvider),
+//! [`PrivateStateProviderDelegate`](moonproof_vm::PrivateStateProvider),
 //! `WalletProviderDelegate`, `MidnightProviderDelegate`, `LoggerProviderDelegate` etc.) — and
 //! the contract-execution entry points (`deploy_contract`,
 //! `find_deployed_contract`, `submit_call_tx`, `submit_deploy_tx`,
@@ -34,7 +34,7 @@ use moonproof_contracts::{
     TxStatus as RustTxStatus, UnshieldedBalance as RustUnshieldedBalance,
     UnshieldedUtxo as RustUnshieldedUtxo, UnshieldedUtxos as RustUnshieldedUtxos,
 };
-use moonproof_runtime::{
+use moonproof_vm::{
     BlockHash as RustBlockHash, CircuitId as RustCircuitId, PrivateStateId as RustPrivateStateId,
     ProverKey as RustProverKey, TransactionHash as RustTransactionHash,
     TransactionId as RustTransactionId, VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig,

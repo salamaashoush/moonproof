@@ -15,7 +15,7 @@ core.
 - Tests: `@moonproof/node/test` binds the contract fixtures and matchers
   to `bun:test`, or to vitest under Node.
 
-Code that `moonproof codegen` generates depends on `@moonproof/runtime`
+Code that `moonproof codegen` generates depends on `@moonproof/vm`
 alone; this package is the host side.
 
 ## Install

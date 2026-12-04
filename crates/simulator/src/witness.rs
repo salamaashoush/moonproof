@@ -1,9 +1,9 @@
 //! Thread-safe, mutable witness provider for offline circuit simulation.
 //!
-//! [`DynamicWitnesses`] implements [`moonproof_runtime::Witnesses`] behind an
+//! [`DynamicWitnesses`] implements [`moonproof_vm::Witnesses`] behind an
 //! [`Arc`]-wrapped [`RwLock`], allowing tests to reconfigure witness outputs,
 //! scripted sequences, and dynamic callbacks between circuit calls without
-//! reconstructing [`moonproof_runtime::IrExecutable`].
+//! reconstructing [`moonproof_vm::MoonVm`].
 //!
 //! Every invocation is recorded in an inspectable call log, and full witness
 //! configuration (including sequence cursors and call history) can be captured
@@ -13,9 +13,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-use moonproof_runtime::{IrDriverError, IrResult};
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses};
+use moonproof_vm::{IrDriverError, IrResult};
 
 /// Dynamic witness callback taking `(args, current_private_state)` and
 /// returning `(observed_value, next_private_state)` or an error message.
@@ -92,7 +92,7 @@ impl std::fmt::Debug for WitnessSnapshot {
 /// simulation and unit tests.
 ///
 /// Clones share the same underlying state via [`Arc`], so a test can pass one
-/// clone into [`moonproof_runtime::IrExecutable::new`] while retaining another
+/// clone into [`moonproof_vm::MoonVm::new`] while retaining another
 /// handle to mutate witness responses and assert on [`Self::call_log`] between
 /// circuit calls.
 ///

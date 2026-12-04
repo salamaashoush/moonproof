@@ -23,9 +23,9 @@ use std::sync::Arc;
 use anyhow::{anyhow, Context};
 use async_trait::async_trait;
 use moonproof_contracts::types::ContractAddress as MidnightContractAddress;
-use moonproof_runtime::runtime_ir::RuntimeValue;
-use moonproof_runtime::IrExecutable;
 use moonproof_simulator::CircuitSimulator;
+use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::MoonVm;
 use tokio::sync::Mutex;
 
 use crate::contract::Contract as TestContract;
@@ -46,7 +46,7 @@ impl SimulatorRuntime {
 
     pub async fn deploy<C: TestContract>(
         &self,
-        executable: Arc<IrExecutable<C::Witnesses>>,
+        executable: Arc<MoonVm<C::Witnesses>>,
         ctor_args: RuntimeValue,
         signer: &Signer,
     ) -> Result<(Arc<dyn ErasedHandle>, ContractState<InMemoryDB>)>

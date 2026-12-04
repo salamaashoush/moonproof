@@ -30,6 +30,7 @@ use moonproof_contracts::unproven_call_tx::{
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_contracts::TxStatus;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::{
     Info as CoinInfo, Nonce, ShieldedTokenType, TokenType as LedgerTokenType, NIGHT,
@@ -42,11 +43,10 @@ use moonproof_ledger::transient_crypto::hash::HashOutput;
 use moonproof_macros::async_trait;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use moonproof_ir::RuntimeValue as Value;
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::session::{ConnectedWallet, ProvingBackend};
 use moonproof_wallet::shielded::ShieldedState;
@@ -74,10 +74,10 @@ impl Witnesses for DepositWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "createZswapInput" | "createZswapOutput" => {
-                Ok(moonproof_runtime::witnesses::WitnessResult {
+                Ok(moonproof_vm::witnesses::WitnessResult {
                     observed: Value::Array(Vec::new()),
                     next_private_state: private_state.clone(),
                 })
@@ -97,13 +97,13 @@ fn fixture_root() -> PathBuf {
     p
 }
 
-async fn executable() -> Arc<IrExecutable<DepositWitnesses>> {
+async fn executable() -> Arc<MoonVm<DepositWitnesses>> {
     let vk = FileSystemZkConfigProvider::new(fixture_root())
         .get_verifier_key(&CircuitId::new("deposit"))
         .await
         .expect("token_deposit deposit.verifier loads");
     Arc::new(
-        IrExecutable::from_path(
+        MoonVm::from_path(
             fixture_root().join("contract.mpir"),
             Arc::new(DepositWitnesses),
         )

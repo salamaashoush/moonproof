@@ -201,7 +201,7 @@ impl WalletSnapshot {
     /// Serialize the snapshot as pretty-printed JSON bytes. Use this
     /// for human-readable storage (config files, debug dumps). For an
     /// at-rest persistence path, prefer wrapping the bytes in the
-    /// `moonproof-runtime` storage-encryption envelope.
+    /// `moonproof-vm` storage-encryption envelope.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         serde_json::to_vec_pretty(self)
             .map_err(|e| WalletError::Serialization(format!("encode wallet snapshot: {e}")))

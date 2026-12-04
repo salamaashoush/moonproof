@@ -11,12 +11,12 @@ Tracked, research-first log of shipped framework capabilities and remaining road
 | Capability | Primary Crates / Directories | Documentation |
 |---|---|---|
 | **9-language deduplicated codegen** + cross-language identifier clash detection | `crates/codegen-core`, `crates/codegen`, `crates/codegen-build` | [SDK Guides](../packages/docs-site/docs/sdks/rust.md) |
-| **Strict runtime & ledger boundaries** + WASM gzip budget (< 800 KB) + NAPI/WASM parity | `xtask/`, `crates/ledger`, `packages/runtime`, `packages/node` | [Architecture](../packages/docs-site/docs/reference/architecture.md), [`BINARY_SIZE.md`](BINARY_SIZE.md) |
+| **Strict runtime & ledger boundaries** + WASM gzip budget (< 800 KB) + NAPI/WASM parity | `xtask/`, `crates/ledger`, `packages/vm`, `packages/node` | [Architecture](../packages/docs-site/docs/reference/architecture.md), [`BINARY_SIZE.md`](BINARY_SIZE.md) |
 | **Circuit cost, block-budget & DUST profiler** (`moonproof profile`) | `crates/contracts/src/profile.rs`, `crates/cli/src/commands/profile.rs` | [Profiling Guide](../packages/docs-site/docs/guides/profiling.md) |
 | **Differential conformance harness** (Upstream `@midnight-ntwrk/compact-runtime` == Fork IR == Lifted IR across 14 fixtures) | `crates/compact-lift`, `scripts/conformance-worker.mjs`, `just conformance` | [Architecture](../packages/docs-site/docs/reference/architecture.md) |
 | **Non-Node Compact package manager** (`moonproof pkg`) | `crates/config`, `crates/compactc-runner`, `crates/cli/src/commands/pkg.rs` | [Package Manager Guide](../packages/docs-site/docs/guides/package-manager.md) |
 | **Canonical formatting, migration & compiler-backed LSP** (`moonproof fmt`, `fixup`, `lsp`) + **VS Code & Zed extensions** | `crates/compactc-runner`, `crates/lsp`, `editors/{vscode,zed}` | [Editor & LSP Guide](../packages/docs-site/docs/guides/editor-and-lsp.md) |
-| **IR execution tracer (`--trace`), deep coverage (`--coverage`), and static/dynamic privacy auditing (`MP001`–`MP005`)** | `crates/runtime`, `crates/contracts/src/audit.rs`, `crates/testkit`, `crates/cli/src/commands/{audit,test}.rs` | [Testing & Coverage](../packages/docs-site/docs/guides/testing-and-coverage.md), [Privacy Auditing](../packages/docs-site/docs/guides/privacy-auditing.md) |
+| **IR execution tracer (`--trace`), deep coverage (`--coverage`), and static/dynamic privacy auditing (`MP001`–`MP005`)** | `crates/vm`, `crates/contracts/src/audit.rs`, `crates/testkit`, `crates/cli/src/commands/{audit,test}.rs` | [Testing & Coverage](../packages/docs-site/docs/guides/testing-and-coverage.md), [Privacy Auditing](../packages/docs-site/docs/guides/privacy-auditing.md) |
 | **Sans-I/O deploy engine & crash-safe atomic journal** (`moonproof deploy`) | `crates/session`, `crates/config`, `crates/cli/src/commands/deploy.rs` | [Deployment & Contracts](../packages/docs-site/docs/guides/deployment-and-contracts.md) |
 | **Agentic Midnight platform** (`moonproof mcp`, `moonproof agent init`, error remediation) & **4-arm 9-task LLM eval suite** (55.6% → 100.0% `secure_pass@1`) | `crates/mcp`, `crates/compactc-runner/src/remediation.rs`, `evals/` | [AI Agents, MCP & Evals](../packages/docs-site/docs/reference/ai-agents.md), [`evals/README.md`](../evals/README.md) |
 | **Production Fat-LTO & PGO build workflow** + unified workspace gate (`just ready`) | `Cargo.toml`, `scripts/pgo-build.sh`, `justfile` | [`RULES.md`](RULES.md) |
@@ -31,9 +31,9 @@ Midnight dApps and wallets depend on both Substrate WebSocket RPC (`PolkadotNode
 - **Option B — Native process orchestrator:** Download and supervise native `midnight-node` + `midnight-indexer` (SQLite standalone mode) + `moonproof-server` with instant SQLite snapshot/reset.
 
 ### 2. Real Browser Playground (Zero Mocks)
-- Execute real compiled `contract.mpir` via `@moonproof/node` browser WASM (`ContractChain` simulator) and `@moonproof/runtime` WASM.
+- Execute real compiled `contract.mpir` via `@moonproof/node` browser WASM (`ContractChain` simulator) and `@moonproof/vm` WASM.
 - Run `moonproof-keystore` + `moonproof-wallet` inside an isolated Wallet Web Worker with Rust-enforced network guardrails (mainnet permanently refused, testnet opt-in).
 - Pair a real editor (`CodeMirror 6` + `tree-sitter-compact`) with schema-driven circuit call forms from `RuntimeIrHandle` and either a lightweight `moonproof compile-server` endpoint or precompiled IR bundles.
 
 ### 3. Ledger & Distribution Follow-Ups
-- **Publish `compactc` `0.36.1-runtime-ir.1` fork release** and publish `@moonproof/node` / `@moonproof/runtime` / `@moonproof/sdk` packages to npm with prebuilt NAPI platform binaries.
+- **Publish `compactc` `0.36.1-runtime-ir.1` fork release** and publish `@moonproof/node` / `@moonproof/vm` / `@moonproof/sdk` packages to npm with prebuilt NAPI platform binaries.

@@ -4,7 +4,7 @@
 //! Subscribes to the indexer's `contractActions(address, offset)`
 //! stream for a single contract and advances an in-memory
 //! [`ContractRuntimeState`] each tick via
-//! [`moonproof_runtime::state::fold_contract_actions`]. Exposes the latest state
+//! [`moonproof_vm::state::fold_contract_actions`]. Exposes the latest state
 //! to callers via a [`tokio::sync::watch::Receiver`] — the canonical
 //! "subscribe once, observe many" pattern.
 //!
@@ -29,7 +29,7 @@ use tokio::sync::watch;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::state_fold::fold_contract_actions;
-use moonproof_runtime::state::{contract_address_to_hex, ContractRuntimeState};
+use moonproof_vm::state::{contract_address_to_hex, ContractRuntimeState};
 
 /// Handle returned by [`spawn`] — consumers pull state updates via
 /// `watch()` and can abort the driver via `abort()`.

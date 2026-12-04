@@ -760,10 +760,7 @@ fn str_arg(call: &oxc_ast::ast::CallExpression<'_>, i: usize) -> Result<Option<S
 /// Resolve the target of a bytes-to-number cast from the type name
 /// compactc passes for its range-error message. Anything that is not one
 /// of the field names is a `Uint` bounded by the `maxval` argument.
-fn type_from_cast_name(
-    name: &str,
-    maxval: Option<u32>,
-) -> moonproof_ir::ir::TypeDescriptor {
+fn type_from_cast_name(name: &str, maxval: Option<u32>) -> moonproof_ir::ir::TypeDescriptor {
     use moonproof_ir::ir::{IntLit, TypeDescriptor};
     match name {
         "Field" => TypeDescriptor::Field,

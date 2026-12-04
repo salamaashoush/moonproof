@@ -279,9 +279,9 @@ pub enum ConfigPathScope {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "lowercase")]
 pub enum CodegenLang {
-    /// In-process Rust emitter targeting `moonproof_runtime` directly.
+    /// In-process Rust emitter targeting `moonproof_vm` directly.
     Rust,
-    /// TypeScript emitter targeting `@moonproof/runtime`.
+    /// TypeScript emitter targeting `@moonproof/vm`.
     Ts,
     /// Python emitter targeting the `UniFFI` bindgen output of
     /// `moonproof-ffi`.

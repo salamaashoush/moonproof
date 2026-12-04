@@ -1,14 +1,14 @@
 //! Enforces the runtime vs. toolchain dependency boundary and WASM gzip budget.
 //!
-//! Runtime crates (`moonproof-runtime`, `moonproof-ir`,
-//! `moonproof-runtime-bindings`) ship inside user dApps, Node addons, and
+//! Runtime crates (`moonproof-vm`, `moonproof-ir`,
+//! `moonproof-vm-bindings`) ship inside user dApps, Node addons, and
 //! browser WASM bundles. They must never transitively pull in toolchain-only
 //! crates (`moonproof-codegen*`, `moonproof-cli`, `moonproof-prover`,
 //! `moonproof-server`, `moonproof-harness`, `moonproof-simulator`, `bollard`,
 //! `clap`, `axum`, ...).
 //!
 //! In addition, when the built WASM artifact exists under
-//! `packages/runtime/wasm/moonproof_runtime_bindings_bg.wasm`, verifies its
+//! `packages/vm/wasm/moonproof_vm_bindings_bg.wasm`, verifies its
 //! gzipped size stays under the CI size budget (`DEFAULT_WASM_BUDGET_BYTES`,
 //! overridable via `MOONPROOF_WASM_BUDGET_BYTES`).
 
@@ -22,11 +22,7 @@ use flate2::Compression;
 
 /// Runtime crates whose normal dependency graph must stay strictly free of
 /// toolchain crates.
-const RUNTIME_CRATES: [&str; 3] = [
-    "moonproof-ir",
-    "moonproof-runtime",
-    "moonproof-runtime-bindings",
-];
+const RUNTIME_CRATES: [&str; 3] = ["moonproof-ir", "moonproof-vm", "moonproof-vm-bindings"];
 
 /// Toolchain-only crates that must never appear in a runtime crate's normal
 /// dependency tree.
@@ -52,7 +48,7 @@ const FORBIDDEN_TOOLCHAIN_CRATES: [&str; 19] = [
     "axum",
 ];
 
-/// Default gzipped WASM budget for `@moonproof/runtime`: 800 KiB.
+/// Default gzipped WASM budget for `@moonproof/vm`: 800 KiB.
 /// Current baseline is ~703 KiB (720,481 bytes), giving ~12% headroom while
 /// catching accidental multi-hundred-KB dependency leaks immediately.
 pub const DEFAULT_WASM_BUDGET_BYTES: usize = 819_200;
@@ -121,7 +117,7 @@ fn find_forbidden_deps(tree_stdout: &str) -> Vec<String> {
 }
 
 fn check_wasm_budget(root: &Path) -> Result<()> {
-    let wasm_path = root.join("packages/runtime/wasm/moonproof_runtime_bindings_bg.wasm");
+    let wasm_path = root.join("packages/vm/wasm/moonproof_vm_bindings_bg.wasm");
     if !wasm_path.exists() {
         println!(
             "wasm size budget skipped — {} not built yet",
@@ -165,7 +161,7 @@ mod tests {
     #[test]
     fn detects_forbidden_toolchain_crate_in_tree_output() {
         let sample = "\
-moonproof-runtime v0.1.0 (/ws/crates/runtime)
+moonproof-vm v0.1.0 (/ws/crates/vm)
 serde v1.0.229
 moonproof-codegen v0.1.0 (/ws/crates/codegen)
 clap v4.6.10
@@ -180,7 +176,7 @@ clap v4.6.10
     #[test]
     fn clean_tree_output_passes() {
         let sample = "\
-moonproof-runtime v0.1.0 (/ws/crates/runtime)
+moonproof-vm v0.1.0 (/ws/crates/vm)
 moonproof-ir v0.1.0 (/ws/crates/ir)
 moonproof-ledger v0.1.0 (/ws/crates/ledger)
 serde v1.0.229

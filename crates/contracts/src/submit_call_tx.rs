@@ -33,9 +33,9 @@ use crate::types::PrivateStateId;
 use crate::unproven_call_tx::{
     create_unproven_call_tx, create_unproven_call_tx_in_scope, BuildCallOptions,
 };
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 
 /// Serializer closure type — takes a reference to the circuit's
 /// next-private-state (always [`RuntimeValue`] at the host layer) and
@@ -95,7 +95,7 @@ pub struct CallTxOutcome {
 /// returned with `finalized = Some(...)`.
 pub async fn submit_call_tx<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     mut options: BuildCallOptions,
     tx_ctx: Option<&Arc<TransactionContextImpl>>,
@@ -176,7 +176,7 @@ where
 /// and persisting private state.
 pub async fn submit_call_tx_async<W, R, C>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     providers: &C,
     options: BuildCallOptions,
 ) -> Result<SubmittedCallTx>
@@ -235,7 +235,7 @@ mod tests {
         moonproof_ledger::storage::db::InMemoryDB,
     > {
         let executable = counter_ir_executable().await;
-        let ctor = moonproof_runtime::executable::ConstructorContext {
+        let ctor = moonproof_vm::executable::ConstructorContext {
             initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),

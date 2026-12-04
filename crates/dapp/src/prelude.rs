@@ -28,9 +28,9 @@ pub use moonproof_contracts::types::{
     CircuitId, ContractAddress, ContractStateStreamStart, TransactionId, TxStatus,
 };
 pub use moonproof_contracts::ProvenTx;
-pub use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-pub use moonproof_runtime::{
-    ContractRuntimeError, ContractState, InMemoryDB, IrDriverError, IrExecutable, IrResult,
-};
 pub use moonproof_ir::RuntimeValue;
 pub use moonproof_testkit::{Account, Artifact, Chain, ContractId};
+pub use moonproof_vm::witnesses::{WitnessResult, Witnesses};
+pub use moonproof_vm::{
+    ContractRuntimeError, ContractState, InMemoryDB, IrDriverError, IrResult, MoonVm,
+};

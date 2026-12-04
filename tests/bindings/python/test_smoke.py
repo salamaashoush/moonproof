@@ -120,7 +120,7 @@ class SignPayloadsTest(unittest.IsolatedAsyncioTestCase):
 class BuiltInProvidersTest(unittest.TestCase):
     """Sanity-check the built-in provider FFI Objects construct + expose
     their accessors. End-to-end pipeline use is covered by the
-    integration tests under `crates/runtime`; this just guards the FFI
+    integration tests under `crates/vm`; this just guards the FFI
     surface so binding consumers know the constructors are reachable.
     """
 

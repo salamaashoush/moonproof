@@ -2,7 +2,7 @@
 //! invoke `gatedBump(s)` through the full submit pipeline against a
 //! running local-dev harness.
 //!
-//! This is the e2e cousin of `crates/runtime/tests/schnorr_ir_executable.rs`.
+//! This is the e2e cousin of `crates/vm/tests/schnorr_ir_executable.rs`.
 //! Where that test confirms the seven `JubJub` native arms produce the
 //! right values off-chain, this one confirms the same circuit body
 //! flows through compactc's ZK pipeline, the local proof-server, and
@@ -23,8 +23,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ir::RuntimeValue as Value;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
@@ -42,9 +42,9 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -161,7 +161,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         .await
         .expect("schnorr_gate fixture gatedBump.verifier must load");
     let executable = Arc::new(
-        IrExecutable::from_path(schnorr_gate_ir_path(), Arc::new(NoWitnesses))
+        MoonVm::from_path(schnorr_gate_ir_path(), Arc::new(NoWitnesses))
             .expect("schnorr_gate contract.mpir loads")
             .with_verifier_key("gatedBump", gated_vk),
     );
@@ -204,7 +204,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     );
     eprintln!(
         "  schnorr_gate deployed at {} — deploy tx {}",
-        moonproof_runtime::state::contract_address_to_hex(deployed.contract_address()),
+        moonproof_vm::state::contract_address_to_hex(deployed.contract_address()),
         deployed.finalized_deploy_tx().tx_id
     );
 

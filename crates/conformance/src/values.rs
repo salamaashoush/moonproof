@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
-use moonproof_runtime::IrResult;
-use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_ir::RuntimeValue;
 use moonproof_ir::ir::{Argument, TypeDescriptor};
+use moonproof_vm::IrResult;
+use moonproof_vm::witnesses::WitnessResult;
 use serde_json::{Value, json};
 
 /// The zero value of `ty` as moonproof represents it.
@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 ///
 /// When moonproof cannot encode a default for `ty`.
 pub fn default_value(ty: &TypeDescriptor) -> Result<RuntimeValue, String> {
-    let av = moonproof_runtime::ir::descriptor::encode_default(ty).map_err(|e| e.to_string())?;
-    moonproof_runtime::decode_aligned_value_full(ty, &av).map_err(|e| e.to_string())
+    let av = moonproof_vm::ir::descriptor::encode_default(ty).map_err(|e| e.to_string())?;
+    moonproof_vm::decode_aligned_value_full(ty, &av).map_err(|e| e.to_string())
 }
 
 /// The zero value of `ty` in the worker's wire encoding (`$bi` bigints,
@@ -101,7 +101,7 @@ pub fn default_wire_args(args: &[Argument]) -> Result<Vec<Value>, String> {
 #[derive(Debug)]
 pub struct DefaultWitnesses(pub HashMap<String, TypeDescriptor>);
 
-impl moonproof_runtime::Witnesses for DefaultWitnesses {
+impl moonproof_vm::Witnesses for DefaultWitnesses {
     fn invoke(
         &self,
         name: &str,
@@ -109,10 +109,10 @@ impl moonproof_runtime::Witnesses for DefaultWitnesses {
         private_state: &RuntimeValue,
     ) -> IrResult<WitnessResult> {
         let ty = self.0.get(name).ok_or_else(|| {
-            moonproof_runtime::IrDriverError::Witness(format!("unknown witness {name}"))
+            moonproof_vm::IrDriverError::Witness(format!("unknown witness {name}"))
         })?;
         let observed = default_value(ty).map_err(|e| {
-            moonproof_runtime::IrDriverError::Witness(format!("default for witness {name}: {e}"))
+            moonproof_vm::IrDriverError::Witness(format!("default for witness {name}: {e}"))
         })?;
         Ok(WitnessResult {
             observed,

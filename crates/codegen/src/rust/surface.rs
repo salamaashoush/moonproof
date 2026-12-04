@@ -274,7 +274,7 @@ pub fn emit_witnesses_trait(typed: &TypedContractIR) -> TokenStream {
     }
 }
 
-/// Re-export [`moonproof_runtime::ScriptedWitnesses`] under the per-contract
+/// Re-export [`moonproof_vm::ScriptedWitnesses`] under the per-contract
 /// `Mock<Name>Witnesses` name (both type and value namespaces).
 pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
     let mock_name = ident(&typed.mock_witnesses_struct_name());
@@ -288,7 +288,7 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
     }
 }
 
-/// Re-export [`moonproof_runtime::NoWitnesses`] under the per-contract
+/// Re-export [`moonproof_vm::NoWitnesses`] under the per-contract
 /// `Default<Name>Witnesses` name (both type and value namespaces).
 pub fn emit_default_witnesses(typed: &TypedContractIR) -> TokenStream {
     let default_name = ident(&typed.default_witnesses_struct_name());
@@ -330,7 +330,7 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
 }
 
 // ---------------------------------------------------------------------------
-// Contract<W> — pure-compute typed wrapper around IrExecutable<W>.
+// Contract<W> — pure-compute typed wrapper around MoonVm<W>.
 // ---------------------------------------------------------------------------
 
 pub fn emit_contract_struct_and_methods(
@@ -341,7 +341,7 @@ pub fn emit_contract_struct_and_methods(
     let trait_name = ident(&typed.witnesses_trait_name());
 
     let zst_doc = format!(
-        "Typed off-chain front-end for the `{}` contract wrapping `IrExecutable<W>`.",
+        "Typed off-chain front-end for the `{}` contract wrapping `MoonVm<W>`.",
         typed.contract_name,
     );
 
@@ -500,7 +500,7 @@ pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
         #[doc = #doc]
         pub struct #ledger_name<'a, W: #trait_name> {
             state: &'a ContractState<InMemoryDB>,
-            executable: ::std::sync::Arc<IrExecutable<W>>,
+            executable: ::std::sync::Arc<MoonVm<W>>,
         }
 
         impl<'a, W: #trait_name> #ledger_name<'a, W> {
@@ -510,7 +510,7 @@ pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
         #[doc = #fn_doc]
         pub fn ledger<'a, W: #trait_name>(
             state: &'a ContractState<InMemoryDB>,
-            executable: ::std::sync::Arc<IrExecutable<W>>,
+            executable: ::std::sync::Arc<MoonVm<W>>,
         ) -> #ledger_name<'a, W> {
             #ledger_name { state, executable }
         }

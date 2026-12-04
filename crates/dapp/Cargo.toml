@@ -12,7 +12,7 @@ description = "Dapp-facing facade — single import surface for Rust dapps. Re-e
 # code should depend on `moonproof-dapp` only and never name these
 # directly — that keeps the dapp's Cargo.toml stable across
 # refactors of the moonproof crate split.
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-wallet = { workspace = true }

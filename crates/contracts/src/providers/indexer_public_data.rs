@@ -50,7 +50,7 @@ use crate::types::{
     FinalizedTxData, SegmentStatus, TransactionHash, TransactionId, TxStatus, UnshieldedBalance,
     UnshieldedBalances, UnshieldedUtxo, UnshieldedUtxos,
 };
-use moonproof_runtime::state::{contract_address_to_hex, decode_contract_state};
+use moonproof_vm::state::{contract_address_to_hex, decode_contract_state};
 
 /// Milliseconds between poll attempts in the `watch_for_*` methods.
 /// Matches the TS reference's `DEFAULT_POLL_INTERVAL`.
@@ -1152,7 +1152,7 @@ mod tests {
         ContractMaintenanceAuthority, ContractState, EntryPointBuf, StateValue,
     };
     use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-    use moonproof_runtime::state::{contract_address_to_hex, encode_contract_state};
+    use moonproof_vm::state::{contract_address_to_hex, encode_contract_state};
 
     fn dummy_address(byte: u8) -> ContractAddress {
         ContractAddress(HashOutput([byte; PERSISTENT_HASH_BYTES]))

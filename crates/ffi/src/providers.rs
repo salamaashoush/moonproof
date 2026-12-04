@@ -569,32 +569,32 @@ impl std::fmt::Debug for ZkConfigProviderAdapter {
 impl moonproof_contracts::providers::ZkConfigProvider for ZkConfigProviderAdapter {
     async fn get_zkir(
         &self,
-        circuit_id: &moonproof_runtime::CircuitId,
-    ) -> RuntimeResult<moonproof_runtime::Zkir> {
+        circuit_id: &moonproof_vm::CircuitId,
+    ) -> RuntimeResult<moonproof_vm::Zkir> {
         let z = into_runtime(self.inner.get_zkir(circuit_id.clone().into()).await)?;
         Ok(z.into())
     }
 
     async fn get_prover_key(
         &self,
-        circuit_id: &moonproof_runtime::CircuitId,
-    ) -> RuntimeResult<moonproof_runtime::ProverKey> {
+        circuit_id: &moonproof_vm::CircuitId,
+    ) -> RuntimeResult<moonproof_vm::ProverKey> {
         let z = into_runtime(self.inner.get_prover_key(circuit_id.clone().into()).await)?;
         Ok(z.into())
     }
 
     async fn get_verifier_key(
         &self,
-        circuit_id: &moonproof_runtime::CircuitId,
-    ) -> RuntimeResult<moonproof_runtime::VerifierKey> {
+        circuit_id: &moonproof_vm::CircuitId,
+    ) -> RuntimeResult<moonproof_vm::VerifierKey> {
         let z = into_runtime(self.inner.get_verifier_key(circuit_id.clone().into()).await)?;
         Ok(z.into())
     }
 
     async fn get(
         &self,
-        circuit_id: &moonproof_runtime::CircuitId,
-    ) -> RuntimeResult<moonproof_runtime::ZkConfig> {
+        circuit_id: &moonproof_vm::CircuitId,
+    ) -> RuntimeResult<moonproof_vm::ZkConfig> {
         let z = into_runtime(self.inner.get(circuit_id.clone().into()).await)?;
         Ok(z.into())
     }
@@ -676,7 +676,7 @@ impl moonproof_contracts::providers::MidnightProvider for MidnightProviderAdapte
     async fn submit_tx(
         &self,
         tx: moonproof_contracts::tx_phase::FinalizedTx,
-    ) -> RuntimeResult<moonproof_runtime::TransactionId> {
+    ) -> RuntimeResult<moonproof_vm::TransactionId> {
         let handle = FinalizedTx::from_runtime(tx);
         let id = into_runtime(self.inner.submit_tx(handle).await)?;
         Ok(id.into())
@@ -824,7 +824,7 @@ impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProvid
 
     async fn set(
         &self,
-        private_state_id: &moonproof_runtime::PrivateStateId,
+        private_state_id: &moonproof_vm::PrivateStateId,
         state: Vec<u8>,
     ) -> RuntimeResult<()> {
         into_runtime(self.inner.set(private_state_id.0.clone(), state).await)
@@ -832,15 +832,12 @@ impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProvid
 
     async fn get(
         &self,
-        private_state_id: &moonproof_runtime::PrivateStateId,
+        private_state_id: &moonproof_vm::PrivateStateId,
     ) -> RuntimeResult<Option<Vec<u8>>> {
         into_runtime(self.inner.get(private_state_id.0.clone()).await)
     }
 
-    async fn remove(
-        &self,
-        private_state_id: &moonproof_runtime::PrivateStateId,
-    ) -> RuntimeResult<()> {
+    async fn remove(&self, private_state_id: &moonproof_vm::PrivateStateId) -> RuntimeResult<()> {
         into_runtime(self.inner.remove(private_state_id.0.clone()).await)
     }
 
@@ -1194,7 +1191,7 @@ impl moonproof_contracts::providers::PublicDataProvider for PublicDataProviderAd
 
     async fn watch_for_tx_data(
         &self,
-        tx_id: &moonproof_runtime::TransactionId,
+        tx_id: &moonproof_vm::TransactionId,
     ) -> RuntimeResult<moonproof_contracts::FinalizedTxData> {
         let res = into_runtime(self.inner.watch_for_tx_data(tx_id.clone().into()).await)?;
         finalized_to_rust(res)
@@ -1597,7 +1594,7 @@ impl LoggerProvider {
 // =============================================================================
 
 /// Set of providers needed for transaction construction and
-/// submission. Mirrors [`moonproof_runtime::ContractProviders`]; the
+/// submission. Mirrors [`moonproof_vm::ContractProviders`]; the
 /// FFI form holds the bundle constructed once at
 /// build time so the entry-point free functions can accept it cheaply.
 #[derive(uniffi::Object)]

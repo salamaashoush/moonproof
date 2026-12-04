@@ -1,5 +1,5 @@
-//! Bindings for [`moonproof_runtime::CompactZswapLocalState`] +
-//! [`moonproof_runtime::CompactZswapOutput`] — the per-circuit-execution
+//! Bindings for [`moonproof_vm::CompactZswapLocalState`] +
+//! [`moonproof_vm::CompactZswapOutput`] — the per-circuit-execution
 //! zswap view.
 //!
 //! `CoinInfo` / `QualifiedCoinInfo` / `Recipient` come from the upstream
@@ -13,8 +13,8 @@ use moonproof_ledger::coin_structure::coin::{
 };
 use moonproof_ledger::coin_structure::transfer::Recipient;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;
-use moonproof_runtime::zswap_local as rt_zswap;
+use moonproof_vm::types::CoinPublicKey as RtCoinPublicKey;
+use moonproof_vm::zswap_local as rt_zswap;
 
 use crate::error::RuntimeError;
 

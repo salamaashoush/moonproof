@@ -260,8 +260,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(
         s,
         "public sealed class {cap}Circuits {{\n    \
-             private readonly IrExecutable _executable;\n    \
-             public {cap}Circuits(IrExecutable executable) {{ _executable = executable; }}"
+             private readonly MoonVm _executable;\n    \
+             public {cap}Circuits(MoonVm executable) {{ _executable = executable; }}"
     )
     .map_err(render_err)?;
     for c in &model.circuits {
@@ -408,13 +408,13 @@ fn write_contract_class(
              public const string MoonIrCborBase64 = \"{cbor_b64}\";\n\n    \
              public Witnesses WitnessesCallback {{ get; }}\n    \
              public byte[] MoonIrCborBytes {{ get; }}\n    \
-             private readonly IrExecutable _executable;\n    \
+             private readonly MoonVm _executable;\n    \
              private readonly LedgerSchemasHandle _ledgerSchemas;\n    \
              public {cap}Circuits Circuits {{ get; }}\n\n    \
              public {cap}(Witnesses witnesses) {{\n        \
                  WitnessesCallback = witnesses;\n        \
                  MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);\n        \
-                 _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);\n        \
+                 _executable = MoonVm.FromCborSlice(MoonIrCborBytes, witnesses);\n        \
                  _ledgerSchemas = _executable.LedgerSchemas();\n        \
                  Circuits = new {cap}Circuits(_executable);\n    \
              }}\n\n    \

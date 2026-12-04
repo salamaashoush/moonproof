@@ -24,7 +24,7 @@ moonproof-server = { workspace = true }
 moonproof-wallet-server = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-dapp = { workspace = true }
 moonproof-ir = { workspace = true }

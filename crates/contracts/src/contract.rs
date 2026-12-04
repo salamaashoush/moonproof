@@ -20,14 +20,14 @@
 
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::coin_structure::coin::Info as ShieldedCoinInfo;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::{ContractState, EntryPointBuf};
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -262,7 +262,7 @@ impl<W: Witnesses + 'static> Contract<W> {
 /// executable instance.
 pub async fn deploy_contract<W, R>(
     rng: &mut R,
-    executable: Arc<IrExecutable<W>>,
+    executable: Arc<MoonVm<W>>,
     providers: Arc<ErasedProviders>,
     options: DeployOptions,
 ) -> Result<Contract<W>>
@@ -458,7 +458,7 @@ pub struct FindDeployedContractOptions {
 /// pattern of embedding `compiledContract` in the callTx interface.
 pub async fn find_deployed_contract<W, R>(
     rng: &mut R,
-    executable: Arc<IrExecutable<W>>,
+    executable: Arc<MoonVm<W>>,
     providers: Arc<ErasedProviders>,
     options: FindDeployedContractOptions,
 ) -> Result<Contract<W>>
@@ -486,7 +486,7 @@ where
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "No contract deployed at contract address {}",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ))
         })?;
 
@@ -499,7 +499,7 @@ where
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "No contract deployed at contract address {}",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ))
         })?;
 
@@ -598,11 +598,11 @@ mod tests {
     use super::*;
     use crate::test_helpers::{counter_ir_executable, counter_vk_bytes, scripted_providers};
     use crate::types::{CircuitId, PrivateStateId, TxStatus, VerifierKey};
+    use moonproof_ir::RuntimeValue as Value;
     use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, ContractOperation, StateValue,
     };
     use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-    use moonproof_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
     // --- deploy_contract ---------------------------------------------

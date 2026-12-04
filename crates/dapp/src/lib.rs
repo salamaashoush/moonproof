@@ -62,11 +62,11 @@ pub use moonproof_contracts::{
 /// underlying crates.
 pub use moonproof_contracts::types;
 
-/// Runtime execution & witness types re-exported so dapps never need a direct
-/// `moonproof-runtime` or `moonproof-ir` import in application code.
-pub use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-pub use moonproof_runtime::{ContractState, InMemoryDB, IrDriverError, IrExecutable, IrResult};
 pub use moonproof_ir::RuntimeValue;
+/// Runtime execution & witness types re-exported so dapps never need a direct
+/// `moonproof-vm` or `moonproof-ir` import in application code.
+pub use moonproof_vm::witnesses::{WitnessResult, Witnesses};
+pub use moonproof_vm::{ContractState, InMemoryDB, IrDriverError, IrResult, MoonVm};
 
 /// Simulator & artifact primitives re-exported from `moonproof-testkit`.
 pub use moonproof_testkit::{Account, Artifact, Chain, ContractId};

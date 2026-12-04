@@ -58,7 +58,7 @@ fn sanitize_account_id(account_id: &str) -> String {
 
 /// Build a [`PrivateStateProvider`] for `session` according to `cfg`.
 /// Returns the provider as `Arc<dyn PrivateStateProvider>` so call
-/// sites can shove it directly into [`moonproof_runtime::ErasedProviders`].
+/// sites can shove it directly into [`moonproof_vm::ErasedProviders`].
 pub fn build(
     project_root: &std::path::Path,
     cfg: Option<&PrivateStateSection>,

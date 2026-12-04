@@ -18,7 +18,7 @@ use moonproof_contracts::{
 };
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_runtime::{IrExecutable, NoWitnesses};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 use rand::RngCore;
 
@@ -307,12 +307,12 @@ async fn load_call_executable(
     typed: &moonproof_codegen_core::TypedContractIR,
     providers: &ErasedProviders,
     witnesses: &Arc<CliWitnesses>,
-) -> Result<Arc<IrExecutable<CliWitnesses>>> {
-    let mut exec = IrExecutable::from_path(
+) -> Result<Arc<MoonVm<CliWitnesses>>> {
+    let mut exec = MoonVm::from_path(
         contract_dir.join("compiler/contract.mpir"),
         witnesses.clone(),
     )
-    .or_else(|_| IrExecutable::from_path(contract_dir.join("contract.mpir"), witnesses.clone()))
+    .or_else(|_| MoonVm::from_path(contract_dir.join("contract.mpir"), witnesses.clone()))
     .with_context(|| format!("loading IR executable for `{name}`"))?;
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());
@@ -327,7 +327,7 @@ async fn load_call_executable(
 }
 
 async fn find_call_contract(
-    exec: Arc<IrExecutable<CliWitnesses>>,
+    exec: Arc<MoonVm<CliWitnesses>>,
     providers: Arc<ErasedProviders>,
     address: ContractAddress,
 ) -> Result<Contract<CliWitnesses>> {
@@ -354,9 +354,7 @@ async fn find_call_contract(
 /// "no prior state" value; the witness backend gets it as-is and
 /// can return its own `next_private_state` from the script /
 /// constant table.
-fn initial_private_state(
-    args: &ContractCallArgs,
-) -> Result<Option<moonproof_ir::RuntimeValue>> {
+fn initial_private_state(args: &ContractCallArgs) -> Result<Option<moonproof_ir::RuntimeValue>> {
     Ok(match args.private_state.as_deref() {
         Some(raw) => Some(
             serde_json::from_str::<serde_json::Value>(raw)
@@ -702,10 +700,7 @@ fn apply_coin_overrides(
                 "color".to_owned(),
                 moonproof_ir::RuntimeValue::String(color),
             ),
-            (
-                "value".to_owned(),
-                moonproof_ir::RuntimeValue::Int(value),
-            ),
+            ("value".to_owned(), moonproof_ir::RuntimeValue::Int(value)),
         ]));
         options
             .struct_overrides

@@ -33,14 +33,14 @@ use moonproof_contracts::TxStatus;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
 };
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue as Value;
 use moonproof_test_fixtures::{require_local_dev, LocalDevEndpoints};
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -155,8 +155,8 @@ async fn providers(
 async fn executable_with_keys(
     zk_config: &FileSystemZkConfigProvider,
     ir: PathBuf,
-) -> Arc<IrExecutable<NoWitnesses>> {
-    let base = IrExecutable::from_path(ir, Arc::new(NoWitnesses)).expect("runtime IR loads");
+) -> Arc<MoonVm<NoWitnesses>> {
+    let base = MoonVm::from_path(ir, Arc::new(NoWitnesses)).expect("runtime IR loads");
     let mut keys: std::collections::HashMap<String, VerifierKey> = std::collections::HashMap::new();
     for id in base.provable_circuit_ids() {
         let vk = zk_config
@@ -172,7 +172,7 @@ async fn executable_with_keys(
 async fn deploy(
     indexer_http: &str,
     rng: &mut StdRng,
-    executable: Arc<IrExecutable<NoWitnesses>>,
+    executable: Arc<MoonVm<NoWitnesses>>,
     providers: Arc<ErasedProviders>,
 ) -> Contract<NoWitnesses> {
     let mut last = None;
@@ -243,7 +243,7 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
     let address = *counter.contract_address();
     eprintln!(
         "[scoped] counter deployed at {}",
-        moonproof_runtime::state::contract_address_to_hex(&address)
+        moonproof_vm::state::contract_address_to_hex(&address)
     );
 
     let mut last = None;

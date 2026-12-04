@@ -60,13 +60,13 @@ macro_rules! impl_contract {
             const PROVABLE_CIRCUITS: &'static [&'static str] = $provable;
 
             fn build_executable(
-            ) -> $crate::Result<::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>> {
+            ) -> $crate::Result<::std::sync::Arc<$crate::ir::MoonVm<Self::Witnesses>>> {
                 Self::build_executable_with_witnesses($default_w)
             }
 
             fn build_executable_with_witnesses(
                 w: Self::Witnesses,
-            ) -> $crate::Result<::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>> {
+            ) -> $crate::Result<::std::sync::Arc<$crate::ir::MoonVm<Self::Witnesses>>> {
                 let contract =
                     $contract::new(w).map_err(|e| $crate::TestError::BuildExecutable {
                         contract: $name,
@@ -83,7 +83,7 @@ macro_rules! impl_contract {
 
             fn ledger<'a>(
                 state: &'a $crate::chain::ContractState<$crate::chain::InMemoryDB>,
-                executable: ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
+                executable: ::std::sync::Arc<$crate::ir::MoonVm<Self::Witnesses>>,
             ) -> Self::Ledger<'a> {
                 $ledger_fn(state, executable)
             }

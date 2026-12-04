@@ -37,11 +37,11 @@
 
 use std::fmt::Write as _;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
@@ -257,7 +257,7 @@ impl FuzzConfig {
 // ---------------------------------------------------------------------------
 // Coverage tracker — circuit-level for v1. Statement-level coverage
 // over the contract.mpir body needs runtime interpretation hooks
-// inside [`moonproof_runtime::ir::interp`] which the simulator does
+// inside [`moonproof_vm::ir::interp`] which the simulator does
 // not currently expose. Tracked separately from Foundry's
 // `forge coverage` because a Compact circuit either runs end-to-end
 // or reverts — partial-line coverage isn't a thing here. What
@@ -331,7 +331,7 @@ impl Coverage {
     }
 
     /// Compute coverage against the contract's circuit roster (e.g.
-    /// `IrExecutable::provable_circuit_ids()`). Reports
+    /// `MoonVm::provable_circuit_ids()`). Reports
     /// covered / uncovered names so a test suite can fail when a
     /// declared circuit was never exercised.
     #[must_use]

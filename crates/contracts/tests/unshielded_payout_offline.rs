@@ -17,6 +17,7 @@ use moonproof_contracts::unproven_call_tx::{
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::{TokenType, UserAddress};
@@ -24,10 +25,9 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{Transaction, UtxoOutput, INITIAL_PARAMETERS};
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, VerifierKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -41,9 +41,9 @@ fn fixture_root() -> PathBuf {
     p
 }
 
-async fn executable() -> IrExecutable<NoWitnesses> {
+async fn executable() -> MoonVm<NoWitnesses> {
     let zk = FileSystemZkConfigProvider::new(fixture_root());
-    let base = IrExecutable::from_path(fixture_root().join("contract.mpir"), Arc::new(NoWitnesses))
+    let base = MoonVm::from_path(fixture_root().join("contract.mpir"), Arc::new(NoWitnesses))
         .expect("unshielded_payout contract.mpir loads");
     let mut keys: std::collections::HashMap<String, VerifierKey> = std::collections::HashMap::new();
     for id in base.provable_circuit_ids() {
@@ -57,7 +57,7 @@ async fn executable() -> IrExecutable<NoWitnesses> {
 }
 
 async fn deployed(
-    executable: &IrExecutable<NoWitnesses>,
+    executable: &MoonVm<NoWitnesses>,
 ) -> (ContractAddress, ContractState<InMemoryDB>) {
     let init = executable
         .initialize(

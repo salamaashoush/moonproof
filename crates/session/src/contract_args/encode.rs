@@ -4,7 +4,7 @@
 //! JSON, so a caller can write `1.5M` for a Uint, `true`/`1`/`false`/
 //! `0` for a Boolean, hex with or without a `0x` prefix for `Bytes`,
 //! `--field name=value` repeats for a struct, etc. Output JSON is
-//! shaped 1:1 against `moonproof_runtime::ir::descriptor::encode_literal`.
+//! shaped 1:1 against `moonproof_vm::ir::descriptor::encode_literal`.
 //!
 //! `--field name=value` and `--entry k=v` extras are folded in via
 //! [`EncodeOptions::field_overrides`] and [`EncodeOptions::map_entries`]
@@ -77,7 +77,7 @@ pub struct EncodeOptions {
 /// - The single arg's value when the circuit takes one arg.
 /// - `Value::Array(values)` when the circuit takes multiple args.
 ///
-/// This mirrors what `IrExecutable::call` expects on the wire.
+/// This mirrors what `MoonVm::call` expects on the wire.
 pub fn encode_arguments(
     descriptors: &[Argument],
     raw: &[String],

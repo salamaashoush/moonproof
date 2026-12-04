@@ -27,7 +27,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ledger = { workspace = true, features = ["test-utilities"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 hex = { workspace = true }

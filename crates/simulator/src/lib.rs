@@ -24,7 +24,7 @@
 //! `example-bboard/contract/src/test/bboard-simulator.ts`). Wraps a
 //! single contract instance's `(contract_state, private_state,
 //! zswap_local_state, address, coin_pk)` tuple and executes named
-//! circuits in place via [`moonproof_runtime::IrExecutable::execute_circuit`].
+//! circuits in place via [`moonproof_vm::MoonVm::execute_circuit`].
 //! Used for:
 //!
 //! - unit-testing circuit logic without building any ledger tx;

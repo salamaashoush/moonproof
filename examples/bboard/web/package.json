@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@moonproof/wasm": "file:../../../packages/wasm",
-    "@moonproof/runtime": "file:../../../packages/runtime"
+    "@moonproof/vm": "file:../../../packages/vm"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

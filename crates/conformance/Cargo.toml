@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 moonproof-compactc-runner = { workspace = true }
 moonproof-compact-lift = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-ledger = { workspace = true }
 anyhow = { workspace = true }

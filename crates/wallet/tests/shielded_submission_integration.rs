@@ -117,13 +117,13 @@ async fn shielded_transfer_reaches_in_block() {
              \n\
              A bootstrap path now exists: deploy the mint contract +\n\
              call mint() — see\n\
-             `crates/runtime/tests/mint_then_shielded_transfer_reaches_in_block.rs`.\n\
+             `crates/vm/tests/mint_then_shielded_transfer_reaches_in_block.rs`.\n\
              That test proves the moonproof pipeline emits a real\n\
              shielded coin commitment on chain (load-bearing assertion:\n\
              zswap-tree advances by exactly one slot per mint call).\n\
              \n\
              This test stays in the wallet crate's test suite and can't\n\
-             cross-import moonproof-runtime (would create a dep cycle:\n\
+             cross-import moonproof-vm (would create a dep cycle:\n\
              runtime depends on wallet, wallet's tests can't depend on\n\
              runtime). The mint-then-spend live test instead lives next\n\
              to the contract-runtime integration tests.\n\
@@ -136,7 +136,7 @@ async fn shielded_transfer_reaches_in_block() {
                - `fold_shielded_ticks` consumes those ticks without errors.\n\
              \n\
              To run the full bootstrap-+-spend flow, run\n\
-             `cargo test -p moonproof-runtime --test \
+             `cargo test -p moonproof-vm --test \
              mint_then_shielded_transfer_reaches_in_block -- --ignored`.\n"
         );
         return;

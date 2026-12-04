@@ -295,7 +295,7 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
              def initialize(witnesses)\n      \
                  @witnesses_callback = witnesses\n      \
                  @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)\n      \
-                 @executable = Moonproof::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n      \
+                 @executable = Moonproof::MoonVm.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)\n      \
                  @ledger_schemas = @executable.ledger_schemas\n      \
                  @circuits = Circuits.new(@executable)\n      \
                  @impure_circuits = @circuits\n      \

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::Mutex;
 
-use moonproof_runtime::{IrCoverageMap, IrCoverageSnapshot, IrCoverageTotals};
+use moonproof_vm::{IrCoverageMap, IrCoverageSnapshot, IrCoverageTotals};
 use serde::{Deserialize, Serialize};
 
 use crate::artifact::Artifact;

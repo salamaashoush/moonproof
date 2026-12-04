@@ -176,7 +176,7 @@ layout: default
 flowchart LR
   SRC["Stock compactc 0.36\ncontract/index.js"] --> OXC["moonproof-compact-lift\nOXC Zero-Clone AST"]
   OXC --> IR["Canonical\ncontract.mpir"]
-  IR --> EXEC["IrExecutable\nRust Interpreter"]
+  IR --> EXEC["MoonVm\nRust Interpreter"]
   UP["Upstream\ncompact-runtime@0.21"] --> DIFF{"3-Way Oracle\n14 Contracts · 0.6s"}
   EXEC --> DIFF
   FORK["Optional Fork IR"] --> DIFF
@@ -521,7 +521,7 @@ layout: default
 <div class="card t-teal">
   <div class="card-h h-teal">Zero-Mock Playground</div>
   <ul class="tight-list">
-    <li>Real 532 KB <code>@moonproof/runtime</code> WASM</li>
+    <li>Real 532 KB <code>@moonproof/vm</code> WASM</li>
     <li>Isolated Wallet Worker (mainnet safe)</li>
     <li>CodeMirror 6 + live IR execution</li>
     <li>Auto-generated <code>CallForm</code> UI</li>

@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime::types::VerifierKey;
 use moonproof_ir::ir::{CircuitBody, Constructor, LedgerField, MoonIr, Witness};
 use moonproof_simulator::ContractAuditReport;
+use moonproof_vm::types::VerifierKey;
 
 use crate::error::{Error, Result};
 
@@ -140,8 +140,7 @@ impl Artifact {
             name: name.to_owned(),
             message,
         };
-        let ir =
-            moonproof_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
+        let ir = moonproof_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
         let manifest =
             moonproof_codegen_core::manifest::ContentAddressedManifest::from_verifier_keys(
                 verifier_keys

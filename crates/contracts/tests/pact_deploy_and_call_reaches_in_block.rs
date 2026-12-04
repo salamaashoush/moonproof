@@ -25,16 +25,16 @@ use moonproof_contracts::TxStatus;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
 };
+use moonproof_ir::{FrontendLanguage, MoonIr, RuntimeValue as Value};
 use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::ledger_read;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, ScriptedWitnesses};
-use moonproof_ir::{FrontendLanguage, MoonIr, RuntimeValue as Value};
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::ledger_read;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, ScriptedWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -249,9 +249,8 @@ async fn pact_deploy_and_call_reaches_in_block() {
         Value::Bytes(owner_sk.to_vec()),
         Value::Null,
     ));
-    let vault = Arc::new(
-        IrExecutable::new(Arc::clone(&ir), witnesses).with_verifier_key("deposit", deposit_vk),
-    );
+    let vault =
+        Arc::new(MoonVm::new(Arc::clone(&ir), witnesses).with_verifier_key("deposit", deposit_vk));
 
     let ttl = block_ts + Duration::from_secs(3_600);
     let fee_balancing = FeeBalancingConfig::new(
@@ -293,7 +292,7 @@ async fn pact_deploy_and_call_reaches_in_block() {
     );
     eprintln!(
         "[7/10] Pact shielded-vault deployed at {} — tx {} (block {}, height {})",
-        moonproof_runtime::state::contract_address_to_hex(deployed.contract_address()),
+        moonproof_vm::state::contract_address_to_hex(deployed.contract_address()),
         deployed.finalized_deploy_tx().tx_id,
         deployed.finalized_deploy_tx().block_hash.as_str(),
         deployed.finalized_deploy_tx().block_height,

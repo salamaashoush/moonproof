@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime::ir::error::{IrDriverError, Result};
-use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses};
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::error::{IrDriverError, Result};
+use moonproof_vm::ir::witnesses::{WitnessResult, Witnesses};
 
 /// In-process witness backend that returns a fixed value for each
 /// named witness.  Private state passes through unchanged.

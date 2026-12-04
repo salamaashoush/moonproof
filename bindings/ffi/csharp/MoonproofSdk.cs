@@ -972,7 +972,7 @@ public static class MoonproofExtensions {
     }
 
     public static async Task<ConstructorResult> RunInitializeAsync(
-        this IrExecutable executable,
+        this MoonVm executable,
         ConstructorContext ctx,
         RuntimeValue args
     ) {
@@ -986,7 +986,7 @@ public static class MoonproofExtensions {
     }
 
     public static async Task<CircuitResults> RunCircuitAsync(
-        this IrExecutable executable,
+        this MoonVm executable,
         string circuitName,
         CircuitContext ctx,
         RuntimeValue args

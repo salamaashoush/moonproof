@@ -11,8 +11,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Cursor;
 
 use ethnum::{I256, U256};
-use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
-use moonproof_ledger::transient_crypto::curve::Fr;
 use moonproof_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, ContractCircuitSig, Expression, FieldType, IntLit,
     MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
@@ -22,6 +20,8 @@ use moonproof_ir::layout::{
     reorder_chunks, split_foreign_limbs, uint_byte_width,
 };
 use moonproof_ir::{RuntimeValue, canonical_intrinsic_name};
+use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
+use moonproof_ledger::transient_crypto::curve::Fr;
 use rayon::prelude::*;
 use serde_json::Value as JsonValue;
 

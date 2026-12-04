@@ -15,7 +15,7 @@ source: crates/codegen/tests/golden.rs
     unused_imports
 )]
 mod registry_impl {
-    use ::moonproof::__codegen::runtime::IrExecutable;
+    use ::moonproof::__codegen::runtime::MoonVm;
     use ::moonproof::__codegen::runtime::executable::CircuitCallContext;
     use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof::__codegen::runtime::ledger;
@@ -54,7 +54,7 @@ mod registry_impl {
     pub use ::moonproof::__codegen::runtime::ScriptedWitnesses as MockRegistryWitnesses;
     ::moonproof::__codegen::runtime::define_contract_wrapper! {
         #[doc =
-        "Typed off-chain front-end for the `registry` contract wrapping `IrExecutable<W>`."]
+        "Typed off-chain front-end for the `registry` contract wrapping `MoonVm<W>`."]
         pub struct Registry < W : RegistryWitnesses >, cbor = RUNTIME_IR_CBOR
     }
     impl<W: RegistryWitnesses + Clone + 'static> Registry<W> {
@@ -75,7 +75,7 @@ mod registry_impl {
     ///Typed read-only view over the `registry` contract's ledger fields.
     pub struct RegistryLedger<'a, W: RegistryWitnesses> {
         state: &'a ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+        executable: ::std::sync::Arc<MoonVm<W>>,
     }
     impl<'a, W: RegistryWitnesses> RegistryLedger<'a, W> {
         ///Read the `round` ledger field (`Counter`).
@@ -86,7 +86,7 @@ mod registry_impl {
     ///Decode the on-chain `ContractState` of `registry` into a typed read-only view.
     pub fn ledger<'a, W: RegistryWitnesses>(
         state: &'a ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+        executable: ::std::sync::Arc<MoonVm<W>>,
     ) -> RegistryLedger<'a, W> {
         RegistryLedger {
             state,
@@ -133,9 +133,7 @@ mod registry_impl {
         const NAME: &'static str = "registry";
         const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
         fn build_executable() -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
+            ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
         > {
             let mut default_w = ::core::option::Option::Some(DefaultRegistryWitnesses);
             if let ::core::option::Option::Some(slot) = (&mut default_w
@@ -157,9 +155,7 @@ mod registry_impl {
         fn build_executable_with_witnesses(
             w: Self::Witnesses,
         ) -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
+            ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
         > {
             let contract = Registry::new(w)
                 .map_err(|e| {
@@ -182,7 +178,7 @@ mod registry_impl {
                 ::moonproof::__codegen::test::chain::InMemoryDB,
             >,
             executable: ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
+                ::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>,
             >,
         ) -> Self::Ledger<'a> {
             ledger(state, executable)

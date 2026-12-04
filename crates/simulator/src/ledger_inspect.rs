@@ -9,14 +9,14 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use moonproof_ir::ir::{LedgerField, MoonIr, Storage, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::merkle_tree::MerkleTree;
-use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime::walker;
-use moonproof_ir::ir::{LedgerField, MoonIr, Storage, TypeDescriptor};
-use moonproof_ir::RuntimeValue;
+use moonproof_vm::ledger as rt_ledger;
+use moonproof_vm::walker;
 
 use crate::error::{Result, SimulatorError};
 
@@ -184,7 +184,7 @@ impl std::fmt::Display for LedgerValue {
 
 /// Decode an [`AlignedValue`] into a [`RuntimeValue`] guided by `desc`.
 ///
-/// Delegates to [`moonproof_runtime::decode_aligned_value_full`] for all
+/// Delegates to [`moonproof_vm::decode_aligned_value_full`] for all
 /// supported descriptors (`Boolean`, `Uint`, `Counter`, `Bytes`, `Field`,
 /// curve scalars and points, `Struct`, `Tuple`, `Vector`, `Enum`, `Opaque`,
 /// `Alias`, `Cell`, and `Contract`). If descriptor decoding fails (for
@@ -195,7 +195,7 @@ pub fn decode_aligned_value_by_descriptor(
     av: &AlignedValue,
     desc: &TypeDescriptor,
 ) -> RuntimeValue {
-    if let Ok(decoded) = moonproof_runtime::decode_aligned_value_full(desc, av) {
+    if let Ok(decoded) = moonproof_vm::decode_aligned_value_full(desc, av) {
         return decoded;
     }
     fallback_raw_aligned_value(av)
@@ -656,10 +656,10 @@ fn cmp_runtime_value(a: &RuntimeValue, b: &RuntimeValue) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moonproof_ir::ir::{IntLit, StructField};
     use moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority;
     use moonproof_ledger::storage::arena::Sp;
     use moonproof_ledger::storage::storage::{Array as StorageArray, HashMap as StorageMap};
-    use moonproof_ir::ir::{IntLit, StructField};
 
     fn state_with_slots(slots: Vec<StateValue<InMemoryDB>>) -> ContractState<InMemoryDB> {
         ContractState::<InMemoryDB>::new(

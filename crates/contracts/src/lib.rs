@@ -2,7 +2,7 @@
 //! Node-side host orchestration — providers, deploy/call/maintenance
 //! lifecycle, submission, indexer-driven sync, fee balancing.
 //!
-//! Sits on top of [`moonproof_runtime`] (the wasm-friendly contract
+//! Sits on top of [`moonproof_vm`] (the wasm-friendly contract
 //! execution core) and adds the network/disk/proving surface needed
 //! to drive an end-to-end contract deploy or call from a Node-side
 //! environment.

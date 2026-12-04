@@ -26,9 +26,9 @@ from moonproof import (
     ContractHandle,
     ContractStateHandle,
     HistoricMerkleTreeSnapshot,
-    IrExecutable,
     MapEntry,
     MerkleTreeSnapshot,
+    MoonVm,
     Receipt,
     RuntimeValue,
     Witnesses,
@@ -88,7 +88,7 @@ class Counter:
     def __init__(self, witnesses: Witnesses) -> None:
         self.witnesses_callback: Witnesses = witnesses
         self.runtime_ir_cbor_bytes: bytes = base64.b64decode(self.RUNTIME_IR_CBOR_BASE64)
-        self._executable: IrExecutable = IrExecutable.from_cbor_slice(
+        self._executable: MoonVm = MoonVm.from_cbor_slice(
             self.runtime_ir_cbor_bytes, witnesses
         )
         self._ledger_schemas = self._executable.ledger_schemas()
@@ -148,7 +148,7 @@ class Counter:
         )
 
 class _CounterCircuits:
-    def __init__(self, executable: IrExecutable) -> None:
+    def __init__(self, executable: MoonVm) -> None:
         self._executable = executable
 
     async def increment(self, ctx: CircuitContext) -> CircuitResults:

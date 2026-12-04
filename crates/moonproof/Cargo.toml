@@ -17,7 +17,7 @@ test-sandbox = ["moonproof-test/sandbox"]
 
 [dependencies]
 moonproof-dapp = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-test = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 serde = { workspace = true }

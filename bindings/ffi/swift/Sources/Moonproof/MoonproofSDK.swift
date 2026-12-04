@@ -208,7 +208,7 @@ public func artifactFromBase64(name: String, base64: String) throws -> Artifact 
     try artifactFromBytes(name: name, runtimeIr: try decodeEmbeddedIr(base64), verifierKeys: [:])
 }
 
-public extension IrExecutable {
+public extension MoonVm {
     func runInitialize(ctx: ConstructorContext, args: RuntimeValue) async throws -> ConstructorResult {
         let record = ConstructorContextRecord(
             initialPrivateState: ctx.initialPrivateState as! RuntimeValue,

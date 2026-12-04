@@ -23,8 +23,8 @@ use crate::types::{ContractStateQueryAt, PrivateStateId};
 ///
 /// ```ignore
 /// let state = query_full(&providers, &address).await?;
-/// let cell = moonproof_runtime::ledger::field_at(&state, 0)?;
-/// let buf  = moonproof_runtime::ledger::counter_atoms(&cell)?;
+/// let cell = moonproof_vm::ledger::field_at(&state, 0)?;
+/// let buf  = moonproof_vm::ledger::counter_atoms(&cell)?;
 /// ```
 ///
 /// # Errors
@@ -43,7 +43,7 @@ pub async fn query_full<C: HasPublicData + ?Sized>(
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "no contract deployed at {}",
-                moonproof_runtime::contract_address_to_hex(address),
+                moonproof_vm::contract_address_to_hex(address),
             ))
         })
 }
@@ -104,7 +104,7 @@ pub async fn query_public_at<D: PublicDataProvider + ?Sized>(
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "No public state found at contract address {}",
-                moonproof_runtime::state::contract_address_to_hex(contract_address),
+                moonproof_vm::state::contract_address_to_hex(contract_address),
             ))
         })?;
     Ok(PublicContractStates {

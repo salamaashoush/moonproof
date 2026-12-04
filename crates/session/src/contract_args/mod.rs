@@ -3,7 +3,7 @@
 //!
 //! The encoder walks each `TypeDescriptor` from the runtime IR and
 //! produces a `serde_json::Value` shaped exactly like
-//! `moonproof_runtime::ir::interp::encode_literal` accepts. The
+//! `moonproof_vm::ir::interp::encode_literal` accepts. The
 //! reverse direction is handled by `decode_aligned_value_full`.
 //!
 //! User-facing string forms accepted per descriptor variant — see the

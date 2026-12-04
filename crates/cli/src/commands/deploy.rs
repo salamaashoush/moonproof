@@ -21,7 +21,6 @@ use moonproof_contracts::{
 };
 use moonproof_node_client::SubmissionStage;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::IrExecutable;
 use moonproof_session::deploy::{
     build_deploy_plan, resolve_targets, toml_to_runtime, DeployAction, DeployMachine,
     DeployMachineConfig, DeployPlan, DeployTargetPlan, SkipReason, DEFAULT_MAX_DUST_RETRIES,
@@ -29,6 +28,7 @@ use moonproof_session::deploy::{
 pub(crate) use moonproof_session::deployments::{
     deployment_cache_path, read_cache, update_cache, write_journal, DeploymentCache,
 };
+use moonproof_vm::MoonVm;
 use moonproof_wallet::TokenType;
 use url::Url;
 
@@ -336,12 +336,9 @@ async fn execute_deploy_attempt(
         .map_err(|e| AttemptError::fatal("build-sentinels", e))?;
     let constructor_args = build_constructor_args(section, &typed, &sentinels)
         .map_err(|e| AttemptError::fatal("encode-constructor-args", e))?;
-    let executable = IrExecutable::from_path(
-        &plan.runtime_ir_path,
-        Arc::new(moonproof_runtime::NoWitnesses),
-    )
-    .with_context(|| format!("loading IrExecutable for `{name}`"))
-    .map_err(|e| AttemptError::fatal("load-executable", e))?;
+    let executable = MoonVm::from_path(&plan.runtime_ir_path, Arc::new(moonproof_vm::NoWitnesses))
+        .with_context(|| format!("loading MoonVm for `{name}`"))
+        .map_err(|e| AttemptError::fatal("load-executable", e))?;
     let planned = load_planned_circuits(&typed, &providers)
         .await
         .map_err(|e| AttemptError::fatal("load-verifier-keys", e))?;
@@ -403,7 +400,7 @@ async fn execute_deploy_attempt(
     .await
     {
         Ok(deployed) => Ok(ContractOutcome::Deployed {
-            address: moonproof_runtime::state::contract_address_to_hex(deployed.contract_address()),
+            address: moonproof_vm::state::contract_address_to_hex(deployed.contract_address()),
             tx_hash: deployed.finalized_deploy_tx().tx_hash.0.clone(),
         }),
         Err(e) => {
@@ -421,7 +418,7 @@ async fn execute_deploy_attempt(
 async fn submit_incremental(
     name: &str,
     session: &chain::WalletSession,
-    executable: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+    executable: Arc<MoonVm<moonproof_vm::NoWitnesses>>,
     providers: Arc<ErasedProviders>,
     deploy: DeployOptions,
     circuits: Vec<PlannedCircuit>,
@@ -445,7 +442,7 @@ async fn submit_incremental(
     .await
     {
         Ok(outcome) => Ok(ContractOutcome::DeployedIncremental {
-            address: moonproof_runtime::state::contract_address_to_hex(
+            address: moonproof_vm::state::contract_address_to_hex(
                 outcome.contract.contract_address(),
             ),
             tx_hash: outcome.contract.finalized_deploy_tx().tx_hash.0.clone(),
@@ -705,7 +702,7 @@ fn emit_failure_line(name: &str, err: &anyhow::Error, json: bool) {
 
 async fn ensure_single_shot_fits(
     name: &str,
-    executable: &Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+    executable: &Arc<MoonVm<moonproof_vm::NoWitnesses>>,
     providers: &Arc<ErasedProviders>,
     deploy_opts: &DeployOptions,
     planned: &[PlannedCircuit],
@@ -853,9 +850,9 @@ async fn load_planned_circuits(
 }
 
 fn attach_verifier_keys(
-    exec: IrExecutable<moonproof_runtime::NoWitnesses>,
+    exec: MoonVm<moonproof_vm::NoWitnesses>,
     planned: &[PlannedCircuit],
-) -> IrExecutable<moonproof_runtime::NoWitnesses> {
+) -> MoonVm<moonproof_vm::NoWitnesses> {
     let keys: std::collections::HashMap<String, VerifierKey> = planned
         .iter()
         .map(|c| (c.id.as_str().to_owned(), c.vk.clone()))
@@ -1045,10 +1042,7 @@ fn new_entropy_rng() -> rand::rngs::StdRng {
 mod tests {
     use super::*;
 
-    fn typed_with_args(
-        name: &str,
-        args: Vec<moonproof_ir::ir::Argument>,
-    ) -> TypedContractIR {
+    fn typed_with_args(name: &str, args: Vec<moonproof_ir::ir::Argument>) -> TypedContractIR {
         use moonproof_codegen_core::ContentAddressedManifest;
         use moonproof_ir::ir::{Constructor, MoonIr, StateValue, Statement};
         let runtime_ir = MoonIr {

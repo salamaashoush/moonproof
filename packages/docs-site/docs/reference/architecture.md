@@ -27,7 +27,7 @@ flowchart TB
 
   subgraph Engines ["Core Moonproof Engines"]
     direction LR
-    VM["MoonVM Executor\ncrates/runtime"]
+    VM["MoonVM Executor\ncrates/vm"]
     ZKIR["Direct ZKIR v3.2\ncrates/zkir-compiler"]
     AUD["Privacy Auditor\ncrates/privacy-audit"]
     CG["9-Language Codegen\ncrates/codegen"]
@@ -48,7 +48,7 @@ flowchart TB
 
 ### MoonVM register bytecode executor
 
-`moonproof-runtime` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/runtime/src/ir/bytecode.rs`):
+`moonproof-vm` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/vm/src/ir/bytecode.rs`):
 
 - **Lazy register compilation:** On first invocation, each circuit and constructor body compiles into a dense slice of fixed-size register instructions executing over a thread-local pooled `Vec<VmVal>` stack, removing AST recursion and per-variable hash map lookups on hot paths.
 - **Compact inline `VmVal`:** Common Compact scalar shapes (`Null`, `Bool`, `Int`, and 32-byte `Field` / `Bytes<32>` values) stay inline with zero heap allocation, while vectors and structs use `Arc<[T]>` slices for `O(1)` cloning and indexed field access.
@@ -109,7 +109,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
 | **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
-| **Runtime & MoonVM** | `crates/ir`, `crates/runtime`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
+| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR proving engine, SRS and ZSwap/DUST key resolution, local/remote backend trait, and Axum HTTP proof server (11 routes). |
@@ -125,7 +125,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 Every pull request and pre-merge gate (`just ready`) enforces automated structural boundaries alongside workspace build orchestration via `cargo xtask`:
 
 1. **Zero-Ledger Isolation Boundary (`cargo xtask check-ledger-boundary`):** No crate outside `crates/ledger` may import any upstream `midnight-*` crate directly. Pure-analysis crates such as `crates/privacy-audit` stay completely free of ledger dependencies so they compile rapidly in CLI, LSP, and `crates/playground-wasm` browser targets.
-2. **Runtime & WASM Budget Boundary (`cargo xtask check-runtime-boundary`):** Runtime crates (`moonproof-ir`, `moonproof-runtime`, `moonproof-runtime-bindings`) may never pull in toolchain or host-only crates (`moonproof-compactc-runner`, `bollard`, `clap`, `axum`, `moonproof-codegen*`, etc.), and the gzipped `@moonproof/runtime` WASM bundle must stay under **`800 KiB`** (`819,200` bytes, overridable via `MOONPROOF_WASM_BUDGET_BYTES`).
+2. **Runtime & WASM Budget Boundary (`cargo xtask check-runtime-boundary`):** Runtime crates (`moonproof-ir`, `moonproof-vm`, `moonproof-vm-bindings`) may never pull in toolchain or host-only crates (`moonproof-compactc-runner`, `bollard`, `clap`, `axum`, `moonproof-codegen*`, etc.), and the gzipped `@moonproof/vm` WASM bundle must stay under **`800 KiB`** (`819,200` bytes, overridable via `MOONPROOF_WASM_BUDGET_BYTES`).
 3. **Secret Redaction Gate (`cargo xtask check-debug-secrets`):** No public type holding `Secret<T>` in binding-facing crates may derive `Debug`, preventing accidental mnemonic, seed, or private-key leakage into logs or panics.
 4. **Additional `cargo xtask` automation:** `audit-surface` / `audit-surface-list` verify FFI export documentation parity, `gen-bindings` / `test-bindings` regenerate and exercise all UniFFI language packages, and `pgo` builds profile-guided optimized production binaries (`moonproof`, `moonproof-server`).
 
@@ -139,7 +139,7 @@ Moonproof verifies semantic fidelity across **16 compiled Compact contract fixtu
 ```mermaid
 flowchart LR
   UP["Upstream\n@midnight-ntwrk/compact-runtime (JS)"]
-  MP["MoonIr (contract.mpir)\nRust MoonVM / IrExecutable"]
+  MP["MoonIr (contract.mpir)\nRust MoonVM / MoonVm"]
   LF["Lifted contract/index.js\nRust moonproof-compact-lift"]
   EQ{"Byte-for-Byte Equivalence\nState · AlignedValue I/O · Transcripts · ZSwap · Reverts"}
 

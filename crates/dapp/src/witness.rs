@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-use moonproof_runtime::{IrDriverError, IrResult};
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses};
+use moonproof_vm::{IrDriverError, IrResult};
 
 use crate::crypto::CompactMerklePath;
 
@@ -32,7 +32,7 @@ impl Witnesses for NoWitnesses {
 }
 
 /// Object-safe wrapper around `Arc<dyn Witnesses>` implementing [`Witnesses`],
-/// allowing dynamic witness providers to be passed into typed `IrExecutable<W>`
+/// allowing dynamic witness providers to be passed into typed `MoonVm<W>`
 /// APIs cleanly.
 #[derive(Clone)]
 pub struct DynWitnesses(Arc<dyn Witnesses>);

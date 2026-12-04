@@ -42,19 +42,19 @@ use std::sync::Arc;
 
 use web_time::Instant;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::{
-    ExecutionTrace, IrCoverageCollector, IrCoverageSnapshot, IrExecutable, TraceLevel, Witnesses,
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
+use moonproof_vm::{
+    ExecutionTrace, IrCoverageCollector, IrCoverageSnapshot, MoonVm, TraceLevel, Witnesses,
 };
 
 use crate::error::{Result, SimulatorError};
@@ -68,11 +68,11 @@ use crate::verify::{assert_privacy_clean, audit_contract, AuditReport, ZkirCheck
 /// in-memory state. Offline — no ledger, no proving.
 ///
 /// `Witnesses` impls run synchronously inside circuit execution; pass
-/// a real witness adapter or a [`moonproof_runtime::NoWitnesses`]
+/// a real witness adapter or a [`moonproof_vm::NoWitnesses`]
 /// (for witness-free contracts) at construction time via the
-/// supplied [`IrExecutable`].
+/// supplied [`MoonVm`].
 pub struct CircuitSimulator<W: Witnesses + 'static> {
-    executable: Arc<IrExecutable<W>>,
+    executable: Arc<MoonVm<W>>,
     contract_state: ContractState<InMemoryDB>,
     private_state: Value,
     zswap_local_state: CompactZswapLocalState,
@@ -106,7 +106,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// the resulting state. The contract address is a deterministic
     /// dummy — pass via [`Self::with_address`] if a specific value
     /// matters.
-    pub async fn deploy(executable: Arc<IrExecutable<W>>, ctor_args: Value) -> Result<Self> {
+    pub async fn deploy(executable: Arc<MoonVm<W>>, ctor_args: Value) -> Result<Self> {
         Self::deploy_as(
             executable,
             ctor_args,
@@ -121,7 +121,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// (what its `ownPublicKey()` returns) at `block_time`, starting from
     /// `initial_private_state`. The simulator's clock starts there too.
     pub async fn deploy_as(
-        executable: Arc<IrExecutable<W>>,
+        executable: Arc<MoonVm<W>>,
         ctor_args: Value,
         coin_public_key: CoinPublicKey,
         initial_private_state: Value,
@@ -168,7 +168,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// already produced a `ContractState` (e.g. from a layer-1
     /// deploy via [`crate::Simulator::apply_unverified_tx`]).
     pub fn from_state(
-        executable: Arc<IrExecutable<W>>,
+        executable: Arc<MoonVm<W>>,
         contract_state: ContractState<InMemoryDB>,
         contract_address: ContractAddress,
         private_state: Value,
@@ -368,7 +368,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     }
 
     fn contract_label(&self) -> String {
-        moonproof_runtime::contract_address_to_hex(&self.contract_address)
+        moonproof_vm::contract_address_to_hex(&self.contract_address)
     }
 
     #[cfg(feature = "zkir-check")]
@@ -490,8 +490,8 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         &mut self,
         circuit_name: &str,
         args: Value,
-        resolve: &(dyn Fn(&ContractAddress) -> Option<moonproof_runtime::CalleeContract> + Sync),
-    ) -> Result<moonproof_runtime::CallTreeResult> {
+        resolve: &(dyn Fn(&ContractAddress) -> Option<moonproof_vm::CalleeContract> + Sync),
+    ) -> Result<moonproof_vm::CallTreeResult> {
         use rand::SeedableRng as _;
         let caller_pk = self.one_shot_prank.take().unwrap_or(self.coin_public_key);
         let ctx = CircuitCallContext {
@@ -505,7 +505,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         // The commitment randomness of each claimed call: seeded by the
         // clock, so a test replays the same transcript.
         let mut rng = rand::rngs::StdRng::seed_from_u64(self.block_time.to_secs());
-        let mut session = moonproof_runtime::CrossContractSession::new();
+        let mut session = moonproof_vm::CrossContractSession::new();
         let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
         let mut ir_cov = self
             .ir_coverage_enabled
@@ -526,12 +526,12 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                 )
                 .await
             {
-                Ok(moonproof_runtime::CallTreeOutcome::Executed(mut tree)) => {
+                Ok(moonproof_vm::CallTreeOutcome::Executed(mut tree)) => {
                     tree.root.trace.clone_from(&trace);
                     break Ok(*tree);
                 }
-                Ok(moonproof_runtime::CallTreeOutcome::CalleeRequired(address)) => {
-                    let hex = moonproof_runtime::contract_address_to_hex(&address);
+                Ok(moonproof_vm::CallTreeOutcome::CalleeRequired(address)) => {
+                    let hex = moonproof_vm::contract_address_to_hex(&address);
                     if session.callee(&address).is_some() {
                         break Err(SimulatorError::Apply(format!(
                             "circuit {circuit_name}: the callee {hex} was bound and asked for again"
@@ -758,14 +758,12 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
 }
 
 /// A circuit's failure: a revert when its `assert` did not hold.
-fn circuit_error(circuit: &str, error: moonproof_runtime::ContractRuntimeError) -> SimulatorError {
+fn circuit_error(circuit: &str, error: moonproof_vm::ContractRuntimeError) -> SimulatorError {
     match error {
-        moonproof_runtime::ContractRuntimeError::AssertionFailed(reason) => {
-            SimulatorError::Reverted {
-                circuit: circuit.to_owned(),
-                reason,
-            }
-        }
+        moonproof_vm::ContractRuntimeError::AssertionFailed(reason) => SimulatorError::Reverted {
+            circuit: circuit.to_owned(),
+            reason,
+        },
         other => SimulatorError::Apply(format!("circuit {circuit}: {other}")),
     }
 }

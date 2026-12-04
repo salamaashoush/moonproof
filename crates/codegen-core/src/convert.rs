@@ -7,7 +7,7 @@
 //! once, so every language performs the same one.
 //!
 //! The target shapes are not a choice made here — they are what
-//! `moonproof_runtime::ir::descriptor::encode_literal` accepts when it
+//! `moonproof_vm::ir::descriptor::encode_literal` accepts when it
 //! turns a `RuntimeValue` back into an `AlignedValue`. An emitter that
 //! disagrees with this table produces bindings that type-check and then
 //! fail at the boundary, so the table follows that decoder:

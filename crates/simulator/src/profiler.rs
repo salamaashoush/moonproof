@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use moonproof_ledger::base_crypto::cost_model::RunningCost;
-use moonproof_runtime::executable::ExecuteCircuitResult;
+use moonproof_vm::executable::ExecuteCircuitResult;
 use serde::{Deserialize, Serialize};
 
 /// Raw telemetry captured for a single simulated circuit invocation.
@@ -574,6 +574,7 @@ fn u128_to_json(value: u128) -> serde_json::Value {
 mod tests {
     use super::*;
 
+    use moonproof_ir::RuntimeValue;
     use moonproof_ledger::base_crypto::cost_model::CostDuration;
     use moonproof_ledger::base_crypto::fab::AlignedValue;
     use moonproof_ledger::base_crypto::hash::HashOutput;
@@ -581,10 +582,9 @@ mod tests {
     use moonproof_ledger::onchain_runtime::context::Effects;
     use moonproof_ledger::onchain_runtime::ops::Op;
     use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
-    use moonproof_runtime::ir::interp::EmittedEvent;
-    use moonproof_runtime::types::CoinPublicKey;
-    use moonproof_runtime::zswap_local::CompactZswapLocalState;
-    use moonproof_ir::RuntimeValue;
+    use moonproof_vm::ir::interp::EmittedEvent;
+    use moonproof_vm::types::CoinPublicKey;
+    use moonproof_vm::zswap_local::CompactZswapLocalState;
 
     fn empty_aligned() -> AlignedValue {
         AlignedValue::concat(std::iter::empty())

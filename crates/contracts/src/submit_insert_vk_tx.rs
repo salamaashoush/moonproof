@@ -122,7 +122,7 @@ where
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "No contract state found on chain for contract address {}",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ))
         })?;
 
@@ -146,7 +146,7 @@ where
                     "Circuit '{}' is already defined for contract at address {} — use \
                      replace-verifier-key, not insert",
                     circuit_id.as_str(),
-                    moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                    moonproof_vm::state::contract_address_to_hex(&options.contract_address),
                 ),
             });
         }
@@ -175,7 +175,7 @@ where
             message: format!(
                 "Signing key for contract address {} not found — the caller is not \
                  the maintenance authority for this contract",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ),
         })?;
 

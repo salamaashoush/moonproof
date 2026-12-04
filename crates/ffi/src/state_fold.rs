@@ -1,7 +1,7 @@
 //! Per-contract client-side state — [`ContractRuntimeState`] +
 //! [`fold_contract_actions`].
 //!
-//! Mirrors `moonproof_runtime::state`. The runtime state holds the
+//! Mirrors `moonproof_vm::state`. The runtime state holds the
 //! address + the latest observed [`ContractState<InMemoryDB>`] +
 //! tick-watermark fields. Hosts use it to track a deployed contract's
 //! current state without re-querying the indexer for every read.
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use moonproof_contracts::fold_contract_actions as rust_fold;
 use moonproof_indexer_client::ContractActionTickRaw as RustTick;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_runtime::state::{
+use moonproof_vm::state::{
     contract_address_to_hex as rust_contract_address_to_hex,
     ContractRuntimeState as RustContractRuntimeState,
 };
@@ -220,7 +220,7 @@ pub fn fold_contract_actions(
 }
 
 // =============================================================================
-// Hex codec helpers — mirror moonproof_runtime::state's free fns.
+// Hex codec helpers — mirror moonproof_vm::state's free fns.
 // =============================================================================
 
 /// Decode a hex-encoded tagged `ContractState` blob (as the indexer's

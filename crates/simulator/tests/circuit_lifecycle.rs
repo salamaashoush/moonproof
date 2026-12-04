@@ -12,8 +12,8 @@ use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_contracts::types::CircuitId;
-use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_simulator::{CircuitSimulator, ExpectedRevert, FuzzConfig};
+use moonproof_vm::{MoonVm, NoWitnesses};
 
 fn fixture_ir_path(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -40,8 +40,8 @@ async fn counter_increment_advances_contract_state() {
         .expect("counter increment.verifier loads");
     let mut keys = std::collections::HashMap::new();
     keys.insert("increment".to_string(), vk);
-    let exec: Arc<IrExecutable<NoWitnesses>> = Arc::new(
-        IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
+    let exec: Arc<MoonVm<NoWitnesses>> = Arc::new(
+        MoonVm::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
             .expect("counter IR loads")
             .with_verifier_keys(keys),
     );
@@ -83,8 +83,8 @@ async fn counter_increment_twice_keeps_advancing() {
         .expect("counter increment.verifier loads");
     let mut keys = std::collections::HashMap::new();
     keys.insert("increment".to_string(), vk);
-    let exec: Arc<IrExecutable<NoWitnesses>> = Arc::new(
-        IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
+    let exec: Arc<MoonVm<NoWitnesses>> = Arc::new(
+        MoonVm::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
             .expect("counter IR loads")
             .with_verifier_keys(keys),
     );
@@ -109,8 +109,8 @@ async fn fresh_counter_sim() -> CircuitSimulator<NoWitnesses> {
         .expect("counter increment.verifier loads");
     let mut keys = std::collections::HashMap::new();
     keys.insert("increment".to_string(), vk);
-    let exec: Arc<IrExecutable<NoWitnesses>> = Arc::new(
-        IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
+    let exec: Arc<MoonVm<NoWitnesses>> = Arc::new(
+        MoonVm::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
             .expect("counter IR loads")
             .with_verifier_keys(keys),
     );

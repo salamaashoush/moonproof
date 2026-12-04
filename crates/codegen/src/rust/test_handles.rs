@@ -63,7 +63,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
             const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
 
             fn build_executable() -> ::moonproof::__codegen::test::Result<
-                ::std::sync::Arc<::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>>,
+                ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
             > {
                 let mut default_w = ::core::option::Option::Some(#default_w);
                 if let ::core::option::Option::Some(slot) =
@@ -88,7 +88,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
             fn build_executable_with_witnesses(
                 w: Self::Witnesses,
             ) -> ::moonproof::__codegen::test::Result<
-                ::std::sync::Arc<::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>>,
+                ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
             > {
                 let contract = #zst::new(w).map_err(|e| {
                     ::moonproof::__codegen::test::TestError::BuildExecutable {
@@ -112,7 +112,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
                     ::moonproof::__codegen::test::chain::InMemoryDB,
                 >,
                 executable: ::std::sync::Arc<
-                    ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
+                    ::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>,
                 >,
             ) -> Self::Ledger<'a> {
                 ledger(state, executable)

@@ -10,7 +10,7 @@ members = [
     "crates/node-client",
     "crates/wallet",
     "crates/ledger",
-    "crates/runtime",
+    "crates/vm",
     "crates/ir",
     "crates/zkir-compiler",
     "crates/privacy-audit",
@@ -43,7 +43,7 @@ members = [
     "crates/utils",
     "crates/macros",
     "packages/node",
-    "packages/runtime",
+    "packages/vm",
     "xtask",
 ]
 
@@ -63,7 +63,7 @@ moonproof-indexer-client = { version = "0.2.2", path = "crates/indexer-client" }
 moonproof-node-client = { version = "0.2.2", path = "crates/node-client" }
 moonproof-wallet = { version = "0.2.2", path = "crates/wallet" }
 moonproof-ledger = { version = "0.2.2", path = "crates/ledger" }
-moonproof-runtime = { version = "0.2.2", path = "crates/runtime" }
+moonproof-vm = { version = "0.2.2", path = "crates/vm" }
 moonproof-ir = { version = "0.2.2", path = "crates/ir" }
 moonproof-zkir-compiler = { version = "0.2.2", path = "crates/zkir-compiler" }
 moonproof-privacy-audit = { version = "0.2.2", path = "crates/privacy-audit" }
@@ -300,7 +300,7 @@ midnight-zkir-v3 = { version = "=3.2.1", package = "midnight-zkir" }
 # =============================================================================
 # Release profile — size-optimized for distribution.
 #
-# Targets: `packages/runtime` (napi + wasm) ship as user-installable
+# Targets: `packages/vm` (napi + wasm) ship as user-installable
 # binaries, so binary size matters more than micro-second compile-time
 # speed-ups. Settings:
 #
@@ -367,7 +367,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.midnight-onchain-runtime]
 opt-level = 3
-[profile.release.package.moonproof-runtime]
+[profile.release.package.moonproof-vm]
 opt-level = 3
 [profile.release.package.moonproof-ir]
 opt-level = 3
@@ -432,7 +432,7 @@ debug = "line-tables-only"
 strip = "none"
 incremental = false
 
-# Size-focused profile for wasm32 browser bundles (`packages/runtime`,
+# Size-focused profile for wasm32 browser bundles (`packages/vm`,
 # `packages/node`). Strips symbol tables too (safe for WASM — unlike
 # UniFFI cdylibs which need `.symtab` for bindgen discovery).
 [profile.wasm]

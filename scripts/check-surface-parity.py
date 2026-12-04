@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Diff the runtime API surface between the two FFI stacks.
 
-The napi stack (packages/runtime -> index.d.ts) and the uniffi stack
+The napi stack (packages/vm -> index.d.ts) and the uniffi stack
 (crates/ffi -> bindings/ffi/python/moonproof/_native.py) hand-maintain the
 same runtime surface. This check turns drift (a method added or removed
 on one side only) into a test failure instead of an archaeology session.
@@ -28,7 +28,7 @@ UNIFFI_PY = os.path.join(REPO_ROOT, "bindings", "ffi", "python", "moonproof", "_
 PAIRS = [
     ("ContractRuntimeState", "ContractRuntimeState"),
     ("ContractStateHandle", "ContractStateHandle"),
-    ("IrExecutable", "IrExecutable"),
+    ("MoonVm", "MoonVm"),
     ("LedgerSchemas", "LedgerSchemasHandle"),
     ("RuntimeIrHandle", "MoonIrHandle"),
     ("StateValueHandle", "StateValueHandle"),
@@ -37,15 +37,15 @@ PAIRS = [
 # Documented, intentional asymmetries: (class, snake_case method, side) -> reason.
 ALLOWED = {
     # Sync variants exist for hosts whose bindgen lacks async (Ruby).
-    ("IrExecutable", "initialize_blocking", "uniffi"): "ruby has no async bindgen",
-    ("IrExecutable", "execute_circuit_blocking", "uniffi"): "ruby has no async bindgen",
+    ("MoonVm", "initialize_blocking", "uniffi"): "ruby has no async bindgen",
+    ("MoonVm", "execute_circuit_blocking", "uniffi"): "ruby has no async bindgen",
     # uniffi Objects are Arc-shared and immutable; verifier keys attach
     # via the free fn `ir_executable_with_verifier_keys` instead.
-    ("IrExecutable", "set_verifier_keys", "napi"): "uniffi uses ir_executable_with_verifier_keys free fn",
+    ("MoonVm", "set_verifier_keys", "napi"): "uniffi uses ir_executable_with_verifier_keys free fn",
     # Indexer-layer constructor (takes a ContractActionTickRaw):
-    # packages/runtime deliberately has no indexer types — JS hosts
+    # packages/vm deliberately has no indexer types — JS hosts
     # build from ticks via @moonproof/node.
-    ("ContractRuntimeState", "from_observed", "uniffi"): "indexer-layer ctor; wrong layer for packages/runtime",
+    ("ContractRuntimeState", "from_observed", "uniffi"): "indexer-layer ctor; wrong layer for packages/vm",
     # Byte-record accessors: napi reads bytes through
     # ContractStateHandle / addressBytes; uniffi additionally exposes
     # the tagged-record forms its SDK records expect.
@@ -110,13 +110,13 @@ def main() -> int:
             if (napi_cls, method, "napi") in ALLOWED:
                 continue
             failures.append(
-                f"{napi_cls}.{method}: present in napi (packages/runtime), missing in uniffi (crates/ffi)"
+                f"{napi_cls}.{method}: present in napi (packages/vm), missing in uniffi (crates/ffi)"
             )
         for method in sorted(u - n):
             if (napi_cls, method, "uniffi") in ALLOWED:
                 continue
             failures.append(
-                f"{uniffi_cls}.{method}: present in uniffi (crates/ffi), missing in napi (packages/runtime)"
+                f"{uniffi_cls}.{method}: present in uniffi (crates/ffi), missing in napi (packages/vm)"
             )
 
     if failures:

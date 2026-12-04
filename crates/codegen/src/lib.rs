@@ -22,7 +22,7 @@
 //!   descriptor as a sibling Rust item.
 //! - `pub struct <Name>;` — typed front-end ZST.
 //! - `pub struct <Name>Args` — constructor arguments.
-//! - `pub trait <Name>Witnesses: moonproof_runtime::Witnesses + 'static`
+//! - `pub trait <Name>Witnesses: moonproof_vm::Witnesses + 'static`
 //!   — host-supplied witness scope.
 //! - `pub struct Default<Name>Witnesses` — witness-free ZST.
 //! - `pub struct Mock<Name>Witnesses` — scripted-witnesses test helper.
@@ -47,7 +47,7 @@
 //! - `pureCircuits` const + `contractReferenceLocations` const.
 //! - Inlined runtime-ir CBOR (base64) so the generated module is
 //!   self-contained.
-//! - Imports come ONLY from `@moonproof/runtime`. Lifecycle (deploy /
+//! - Imports come ONLY from `@moonproof/vm`. Lifecycle (deploy /
 //!   call / find / submit) lives in `@moonproof/sdk` + `@moonproof/node`
 //!   and is invoked by users against `contract.rawExecutable`.
 //!
@@ -72,10 +72,10 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     /// Rust — typed deploy / join / call surface targeting
-    /// `moonproof_runtime` directly. The flagship emitter.
+    /// `moonproof_vm` directly. The flagship emitter.
     Rust,
     /// TypeScript — pure-compute `Contract<PS, W>` matching upstream
-    /// compactc's emit shape; depends only on `@moonproof/runtime`.
+    /// compactc's emit shape; depends only on `@moonproof/vm`.
     Ts,
     /// Python — pure-compute `Contract` class targeting
     /// `moonproof-ffi`. `Snake_case` fields/methods.
@@ -187,10 +187,7 @@ pub fn snake_case(s: &str) -> String {
 /// struct shape so codegen emitters can attach `.coinPublicKey` / `.contract`
 /// convenience factories.
 #[must_use]
-pub(crate) fn is_oz_either_struct(
-    name: &str,
-    elements: &[moonproof_ir::ir::StructField],
-) -> bool {
+pub(crate) fn is_oz_either_struct(name: &str, elements: &[moonproof_ir::ir::StructField]) -> bool {
     use moonproof_ir::ir::TypeDescriptor;
     if name != "Either" || elements.len() != 3 {
         return false;
@@ -637,12 +634,12 @@ mod tests {
         assert!(out
             .source
             .contains("static readonly RUNTIME_IR_CBOR_BASE64"));
-        // Imports come from @moonproof/runtime ONLY — no
+        // Imports come from @moonproof/vm ONLY — no
         // @moonproof/sdk / @moonproof/node coupling in generated code.
         // Check `from "..."` import-target strings rather than arbitrary
         // substring matches so doc comments referencing host packages
         // for guidance don't trip the test.
-        assert!(out.source.contains("from \"@moonproof/runtime\""));
+        assert!(out.source.contains("from \"@moonproof/vm\""));
         assert!(!out.source.contains("from \"@moonproof/sdk\""));
         assert!(!out.source.contains("from \"@moonproof/node\""));
         assert!(!out.source.contains("from \"@moonproof/native-runtime\""));
@@ -757,9 +754,7 @@ mod tests {
     )]
     fn ts_csharp_kotlin_codegen_collection_ledgers_and_typed_args_deploy() {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_ir::ir::{
-            Argument, IntLit, LedgerField, MoonIr, Storage, TypeDescriptor,
-        };
+        use moonproof_ir::ir::{Argument, IntLit, LedgerField, MoonIr, Storage, TypeDescriptor};
 
         let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
         ir.constructor.arguments = vec![

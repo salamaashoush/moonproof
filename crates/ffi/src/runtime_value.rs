@@ -1,6 +1,6 @@
 //! `UniFFI` bridge for [`moonproof_ir::RuntimeValue`].
 //!
-//! Mirrors the napi-side `RuntimeValue` (`packages/runtime/src/napi/
+//! Mirrors the napi-side `RuntimeValue` (`packages/vm/src/napi/
 //! runtime_value.rs`) but as a `UniFFI` typed sum — host bindings get a
 //! Python `Union` / Kotlin sealed class / Swift enum / etc. rather than
 //! the napi side's "ride as native JS values" trick (which has no

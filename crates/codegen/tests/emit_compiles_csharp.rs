@@ -85,8 +85,8 @@ public sealed record CircuitCallContextRecord(
 public sealed record InitializeResultRecord(byte[] InitialContractStateBytes, RuntimeValue InitialPrivateState);
 public sealed record ExecuteCircuitResultRecord(byte[] NextContractStateBytes, RuntimeValue NextPrivateState, RuntimeValue Result, byte[] InputBytes, byte[] OutputBytes);
 
-public sealed class IrExecutable {
-    public static IrExecutable FromCborSlice(byte[] cbor, Witnesses witnesses) => new IrExecutable();
+public sealed class MoonVm {
+    public static MoonVm FromCborSlice(byte[] cbor, Witnesses witnesses) => new MoonVm();
     public LedgerSchemasHandle LedgerSchemas() => new LedgerSchemasHandle();
     public Task<InitializeResultRecord> Initialize(ConstructorContextRecord ctx, RuntimeValue args)
         => Task.FromResult(new InitializeResultRecord(System.Array.Empty<byte>(), new RuntimeValue.Null()));
@@ -164,9 +164,9 @@ public abstract class ContractHandleBase : IDisposable {
 }
 
 public static class MoonproofExtensions {
-    public static Task<ConstructorResult> RunInitializeAsync(this IrExecutable exec, ConstructorContext ctx, RuntimeValue args)
+    public static Task<ConstructorResult> RunInitializeAsync(this MoonVm exec, ConstructorContext ctx, RuntimeValue args)
         => Task.FromResult(new ConstructorResult(System.Array.Empty<byte>(), new RuntimeValue.Null()));
-    public static Task<CircuitResults> RunCircuitAsync(this IrExecutable exec, string circuitName, CircuitContext ctx, RuntimeValue args)
+    public static Task<CircuitResults> RunCircuitAsync(this MoonVm exec, string circuitName, CircuitContext ctx, RuntimeValue args)
         => Task.FromResult(new CircuitResults(new RuntimeValue.Null(), ctx, System.Array.Empty<byte>(), System.Array.Empty<byte>()));
 }
 }

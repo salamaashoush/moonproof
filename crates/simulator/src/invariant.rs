@@ -186,7 +186,7 @@ impl InvariantReport {
                 if !fail.state_diffs.is_empty() {
                     let _ = writeln!(out, "  State diffs:");
                     for (addr, diff) in &fail.state_diffs {
-                        let hex = moonproof_runtime::contract_address_to_hex(addr);
+                        let hex = moonproof_vm::contract_address_to_hex(addr);
                         let _ = writeln!(out, "    contract {hex}:");
                         for line in diff.pretty().lines() {
                             let _ = writeln!(out, "      {line}");

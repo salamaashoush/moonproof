@@ -350,14 +350,14 @@ fn write_contract_struct(
         "type {cap} struct {{\n    \
              WitnessesCallback   runtimeffi.Witnesses\n    \
              MoonIrCborBytes  []byte\n    \
-             executable          *runtimeffi.IrExecutable\n    \
+             executable          *runtimeffi.MoonVm\n    \
              ledgerSchemas       *runtimeffi.LedgerSchemasHandle\n    \
              Circuits            *{cap}Circuits\n\
          }}\n\n\
          func New{cap}(witnesses runtimeffi.Witnesses) (*{cap}, error) {{\n    \
              bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)\n    \
              if err != nil {{ return nil, err }}\n    \
-             exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)\n    \
+             exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)\n    \
              if err != nil {{ return nil, err }}\n    \
              schemas := exec.LedgerSchemas()\n    \
              return &{cap}{{\n        \
@@ -377,7 +377,7 @@ fn write_contract_struct(
              _ = handle\n{ledger_body}\
          }}\n\n\
          type {cap}Circuits struct {{\n    \
-             executable *runtimeffi.IrExecutable\n\
+             executable *runtimeffi.MoonVm\n\
          }}\n"
     )
     .map_err(render_err)

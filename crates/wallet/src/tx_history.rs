@@ -12,7 +12,7 @@
 //!
 //! - [`InMemoryTransactionHistoryStorage`] — `IndexMap`-backed,
 //!   ordered by insertion. Default for tests + ephemeral CLIs.
-//! - On-disk impls (e.g. `moonproof-runtime`'s redb-backed store) live
+//! - On-disk impls (e.g. `moonproof-vm`'s redb-backed store) live
 //!   in the runtime crate so this crate doesn't pick up storage deps.
 //!
 //! # `upsert` semantics

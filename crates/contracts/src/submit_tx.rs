@@ -111,7 +111,7 @@ where
             || "deploy".to_owned(),
             |ids| {
                 ids.iter()
-                    .map(moonproof_runtime::CircuitId::as_str)
+                    .map(moonproof_vm::CircuitId::as_str)
                     .collect::<Vec<_>>()
                     .join(",")
             },

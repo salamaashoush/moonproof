@@ -1,6 +1,6 @@
 //! Host-side error types.
 //!
-//! Mirror of the runtime's [`moonproof_runtime::ContractRuntimeError`]
+//! Mirror of the runtime's [`moonproof_vm::ContractRuntimeError`]
 //! plus the heavy variants (wallet / proving / indexer / contracts)
 //! that the lifecycle layer needs to surface.
 
@@ -28,7 +28,7 @@ fn format_segment_status_map(
 }
 
 /// Host-side error — the wasm-friendly runtime returns
-/// [`moonproof_runtime::ContractRuntimeError`]; we mirror its shape
+/// [`moonproof_vm::ContractRuntimeError`]; we mirror its shape
 /// and add the heavy variants the lifecycle layer needs (wallet,
 /// proving, indexer, the structured TS-port [`ContractsError`]).
 #[derive(Debug, Error)]
@@ -99,9 +99,9 @@ pub type Result<T> = std::result::Result<T, ContractRuntimeError>;
 
 /// Bridge errors bubbled from the runtime crate up into the host's
 /// error type. Maps each runtime variant onto its host counterpart.
-impl From<moonproof_runtime::ContractRuntimeError> for ContractRuntimeError {
-    fn from(e: moonproof_runtime::ContractRuntimeError) -> Self {
-        use moonproof_runtime::ContractRuntimeError as RE;
+impl From<moonproof_vm::ContractRuntimeError> for ContractRuntimeError {
+    fn from(e: moonproof_vm::ContractRuntimeError) -> Self {
+        use moonproof_vm::ContractRuntimeError as RE;
         match e {
             RE::HexDecode(e) => Self::HexDecode(e),
             RE::Deserialize { context, source } => Self::Deserialize { context, source },

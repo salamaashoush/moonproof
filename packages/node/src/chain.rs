@@ -16,8 +16,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
-use moonproof_runtime::{IrDriverError, IrResult};
 use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_ir::ir::{Storage, TypeDescriptor};
 use moonproof_ir::present::{self, Presented};
@@ -25,6 +23,8 @@ use moonproof_testkit::{
     Account, Artifact, Batch, CallOutcome, ChainInvariantSession, ContractChain, ContractId,
     Holder, Project, Snapshot, Token, WitnessSnapshot,
 };
+use moonproof_vm::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
+use moonproof_vm::{IrDriverError, IrResult};
 use napi::bindgen_prelude::*;
 use napi::sys;
 use napi::threadsafe_function::{ThreadsafeCallContext, ThreadsafeFunction};
@@ -325,7 +325,7 @@ impl Options {
     fn witnesses(&self) -> Arc<dyn RtWitnesses> {
         self.witnesses
             .clone()
-            .unwrap_or_else(|| Arc::new(moonproof_runtime::NoWitnesses))
+            .unwrap_or_else(|| Arc::new(moonproof_vm::NoWitnesses))
     }
 }
 

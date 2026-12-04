@@ -11,7 +11,7 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::PublicDataProvider;
 use crate::types::UnshieldedBalances;
-use moonproof_runtime::state::contract_address_to_hex;
+use moonproof_vm::state::contract_address_to_hex;
 
 /// Fetch the unshielded balances for `contract_address`. Port of TS
 /// `getUnshieldedBalances`.
@@ -153,7 +153,7 @@ mod tests {
         // found at contract address \'<addr>\'')`. We do the same so
         // diagnostic logs name the offending address.
         assert!(
-            msg.contains(&moonproof_runtime::state::contract_address_to_hex(
+            msg.contains(&moonproof_vm::state::contract_address_to_hex(
                 &dummy_address()
             )),
             "{msg}",
@@ -181,5 +181,5 @@ mod tests {
     // no string parsing at this layer, so the corresponding negative
     // test would have to be placed at the call site that does the hex
     // decode. The behaviour itself is exercised in
-    // `moonproof_runtime::state::tests::address_hex_roundtrip_is_byte_stable`.
+    // `moonproof_vm::state::tests::address_hex_roundtrip_is_byte_stable`.
 }

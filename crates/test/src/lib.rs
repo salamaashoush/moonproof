@@ -59,11 +59,11 @@ pub use context::{Layer, TestContext};
 pub mod ir {
     //! Runtime-IR + execution surfaces a codegen-emitted `Contract`
     //! impl reaches for. Re-exported here so generated code names
-    //! `moonproof_test::ir::IrExecutable` rather than the underlying
+    //! `moonproof_test::ir::MoonVm` rather than the underlying
     //! crate paths — keeps generated code stable across moonproof
     //! workspace refactors.
-    pub use moonproof_runtime::runtime_ir::RuntimeValue;
-    pub use moonproof_runtime::IrExecutable;
+    pub use moonproof_vm::runtime_ir::RuntimeValue;
+    pub use moonproof_vm::MoonVm;
 }
 
 pub mod chain {

@@ -23,17 +23,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::ir::{CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness};
 use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
-use moonproof_runtime::ir::error::Result as IrResult;
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-use moonproof_ir::ir::{
-    CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness,
-};
 use moonproof_testkit::{
     Account, Artifact, AuditRule, Chain, ChainInvariantSession, ContractChain, FieldChange, Holder,
     HostInvariantStep, InvariantConfig, LedgerValue, RuntimeValue, Token,
 };
+use moonproof_vm::ir::error::Result as IrResult;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses};
 
 const PACT_SHIELDED_VAULT_MPIR: &[u8] =
     include_bytes!("../../zkir-compiler/tests/fixtures/pact_shielded_vault.mpir");

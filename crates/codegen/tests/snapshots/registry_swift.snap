@@ -30,7 +30,7 @@ public final class Registry {
 
     public let witnessesCallback: any Witnesses
     public let runtimeIrCborBytes: Data
-    private let executable: IrExecutable
+    private let executable: MoonVm
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: RegistryCircuits
 
@@ -42,7 +42,7 @@ public final class Registry {
         self.witnessesCallback = witnesses
         let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
-        self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
+        self.executable = try MoonVm.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
         self.circuits = RegistryCircuits(executable: self.executable)
     }
@@ -94,8 +94,8 @@ public final class Registry {
 }
 
 public final class RegistryCircuits {
-    let executable: IrExecutable
-    init(executable: IrExecutable) { self.executable = executable }
+    let executable: MoonVm
+    init(executable: MoonVm) { self.executable = executable }
     public func incrementBy(ctx: CircuitContext, amount: UInt64) async throws -> CircuitResults {
         try await executable.runCircuit("incrementBy", ctx: ctx, args: RuntimeValue.int(value: String(amount)))
     }

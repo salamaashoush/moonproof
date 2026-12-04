@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use moonproof_contracts::types::ContractAddress;
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::onchain_runtime::state::{
@@ -13,11 +14,6 @@ use moonproof_ledger::onchain_runtime::state::{
 };
 use moonproof_ledger::signatures::{self, SigningKey};
 use moonproof_ledger::Db;
-use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime::{
-    CalleeContract, ExecutionTrace, IrCoverageSnapshot, IrExecutable, TraceLevel,
-};
-use moonproof_ir::RuntimeValue;
 #[cfg(feature = "zkir-check")]
 use moonproof_simulator::ZkirVerifier;
 use moonproof_simulator::{
@@ -25,6 +21,8 @@ use moonproof_simulator::{
     DynamicWitnesses, LedgerValue, SimProfiler, StateDiff, WitnessCall, WitnessSnapshot,
     ZkirCheckReport,
 };
+use moonproof_vm::witnesses::WitnessResult;
+use moonproof_vm::{CalleeContract, ExecutionTrace, IrCoverageSnapshot, MoonVm, TraceLevel};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
@@ -41,7 +39,7 @@ use crate::invariant::ChainInvariantSuite;
 
 /// The witnesses a contract's circuits call into, supplied by the host
 /// (a JavaScript object of functions, a Rust implementation).
-pub type Witnesses = Arc<dyn moonproof_runtime::witnesses::Witnesses>;
+pub type Witnesses = Arc<dyn moonproof_vm::witnesses::Witnesses>;
 
 /// The block time a chain starts at: fixed, so a test that reads the
 /// clock sees the same value on every run.
@@ -77,13 +75,13 @@ impl std::fmt::Debug for LayeredWitnesses {
     }
 }
 
-impl moonproof_runtime::witnesses::Witnesses for LayeredWitnesses {
+impl moonproof_vm::witnesses::Witnesses for LayeredWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
         args: &RuntimeValue,
         private_state: &RuntimeValue,
-    ) -> moonproof_runtime::ir::error::Result<WitnessResult> {
+    ) -> moonproof_vm::ir::error::Result<WitnessResult> {
         if let Some(res) = self.overrides.try_invoke(witness_name, args, private_state) {
             return res;
         }
@@ -543,7 +541,7 @@ impl Chain {
         };
         let layered = LayeredWitnesses::new(witnesses);
         let dynamic_witnesses = layered.overrides().clone();
-        let executable = IrExecutable::new(Arc::clone(artifact.ir()), Arc::new(layered))
+        let executable = MoonVm::new(Arc::clone(artifact.ir()), Arc::new(layered))
             .with_contract_name(artifact.name())
             .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
@@ -617,7 +615,7 @@ impl Chain {
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
         let layered = LayeredWitnesses::new(witnesses);
         let dynamic_witnesses = layered.overrides().clone();
-        let executable = IrExecutable::new(Arc::clone(artifact.ir()), Arc::new(layered))
+        let executable = MoonVm::new(Arc::clone(artifact.ir()), Arc::new(layered))
             .with_contract_name(artifact.name())
             .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
@@ -983,7 +981,7 @@ fn verify_call_tree(
     contracts: &mut [Deployed],
     root_on: usize,
     root_circuit: &str,
-    tree: &moonproof_runtime::CallTreeResult,
+    tree: &moonproof_vm::CallTreeResult,
     callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
     zkir_check: bool,
 ) -> Result<VerifiedCallTree> {
@@ -1058,7 +1056,7 @@ fn verify_call_tree(
     _contracts: &mut [Deployed],
     _root_on: usize,
     _root_circuit: &str,
-    tree: &moonproof_runtime::CallTreeResult,
+    tree: &moonproof_vm::CallTreeResult,
     _callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
     _zkir_check: bool,
 ) -> Result<VerifiedCallTree> {
@@ -1269,7 +1267,7 @@ async fn call_tree(
         if !diff.is_empty() {
             state_diffs.push(ContractStateDiff {
                 contract_name: deployed.artifact.name().to_owned(),
-                contract_address: moonproof_runtime::contract_address_to_hex(
+                contract_address: moonproof_vm::contract_address_to_hex(
                     deployed.sim.contract_address(),
                 ),
                 diff,
@@ -1288,7 +1286,7 @@ async fn call_tree(
     );
     for (idx, call) in tree.callees.iter().enumerate() {
         let callee_name = callees.get(&call.contract_address).map_or_else(
-            || moonproof_runtime::contract_address_to_hex(&call.contract_address),
+            || moonproof_vm::contract_address_to_hex(&call.contract_address),
             |(i, _)| contracts[*i].artifact.name().to_owned(),
         );
         let zkir_stats = verified.callee_stats.get(idx).copied().flatten();
@@ -1331,7 +1329,7 @@ async fn call_tree(
 
 fn build_call_names(
     root: String,
-    calls: &[moonproof_runtime::CalleeCall],
+    calls: &[moonproof_vm::CalleeCall],
     callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
     contracts: &[Deployed],
 ) -> CallNames {
@@ -1352,7 +1350,7 @@ fn build_call_names(
 
 /// What a call tree did, as the call's receipt reports it.
 fn outcome_of(
-    tree: moonproof_runtime::CallTreeResult,
+    tree: moonproof_vm::CallTreeResult,
     effects: CallEffects,
     callee_effects: Vec<([u8; 32], CallEffects)>,
     balance_changes: Vec<BalanceChange>,
@@ -1727,7 +1725,7 @@ impl Chain {
     pub async fn address(&self, id: ContractId) -> Result<String> {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
-        Ok(moonproof_runtime::contract_address_to_hex(
+        Ok(moonproof_vm::contract_address_to_hex(
             deployed.sim.contract_address(),
         ))
     }
@@ -1998,8 +1996,7 @@ impl Chain {
                 continue;
             }
             let name = deployed.artifact.name().to_owned();
-            let address =
-                moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address());
+            let address = moonproof_vm::contract_address_to_hex(deployed.sim.contract_address());
             let fields = inspect_ledger(deployed.artifact.ir(), deployed.sim.contract_state())
                 .map_err(|e| Error::Ledger {
                     contract: name.clone(),
@@ -2047,7 +2044,7 @@ impl Chain {
             if deployed.on != i {
                 continue;
             }
-            let addr = moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address());
+            let addr = moonproof_vm::contract_address_to_hex(deployed.sim.contract_address());
             let name = deployed.artifact.name().to_owned();
             let fields = inspect_ledger(deployed.artifact.ir(), deployed.sim.contract_state())
                 .map_err(|e| Error::Ledger {
@@ -2126,7 +2123,7 @@ impl Chain {
                     witnesses: d.witnesses.snapshot(),
                     authority: d.authority.clone(),
                     artifact: d.artifact.clone(),
-                    address: moonproof_runtime::contract_address_to_hex(d.sim.contract_address()),
+                    address: moonproof_vm::contract_address_to_hex(d.sim.contract_address()),
                     on: d.on,
                 })
                 .collect(),
@@ -2317,7 +2314,7 @@ fn settle_tree(
 
 /// The bytes a call tree puts on chain: each call's transcript ops, the
 /// values it read and its effects.
-fn public_data(tree: &moonproof_runtime::CallTreeResult) -> std::io::Result<Vec<u8>> {
+fn public_data(tree: &moonproof_vm::CallTreeResult) -> std::io::Result<Vec<u8>> {
     use moonproof_ledger::serialize::tagged_serialize;
     let mut out = Vec::new();
     let calls = std::iter::once((

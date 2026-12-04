@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ir::RuntimeValue as Value;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
@@ -33,10 +33,10 @@ use moonproof_indexer_client::{
 };
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::state::ContractRuntimeState;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::state::ContractRuntimeState;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
@@ -143,7 +143,7 @@ async fn sync_driver_observes_state_advance() {
         .await
         .expect("counter verifier key");
     let counter = Arc::new(
-        IrExecutable::from_path(counter_ir_path(), Arc::new(NoWitnesses))
+        MoonVm::from_path(counter_ir_path(), Arc::new(NoWitnesses))
             .expect("counter contract.mpir loads")
             .with_verifier_key("increment", counter_vk),
     );
@@ -184,7 +184,7 @@ async fn sync_driver_observes_state_advance() {
     let contract_address = *deployed.contract_address();
     eprintln!(
         "[5/8] counter deployed at {}",
-        moonproof_runtime::state::contract_address_to_hex(&contract_address)
+        moonproof_vm::state::contract_address_to_hex(&contract_address)
     );
 
     let initial_state =

@@ -6,7 +6,7 @@
 //!
 //! - **VK-having**: the fixture has vendored
 //!   `crates/test-fixtures/contracts/<name>/keys/<circuit>.verifier`.
-//!   We attach those keys via [`IrExecutable::with_verifier_keys`] and
+//!   We attach those keys via [`MoonVm::with_verifier_keys`] and
 //!   assert `well_formed` returns `Ok(_)`.
 //!
 //! - **VK-less**: the fixture has no committed verifier keys (typical
@@ -19,22 +19,22 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, VerifierKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 
 #[derive(Debug, Default)]
 struct NoopWitnesses;
@@ -45,8 +45,8 @@ impl Witnesses for NoopWitnesses {
         _witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
-        Ok(moonproof_runtime::witnesses::WitnessResult {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
+        Ok(moonproof_vm::witnesses::WitnessResult {
             observed: Value::Null,
             next_private_state: private_state.clone(),
         })
@@ -83,7 +83,7 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 async fn deploy_and_check_well_formed(
-    executable: IrExecutable<NoopWitnesses>,
+    executable: MoonVm<NoopWitnesses>,
     ctor_args: Value,
 ) -> Result<(), String> {
     let mut rng = StdRng::seed_from_u64(0xCAFE_BABE);
@@ -141,9 +141,9 @@ async fn load_committed_keys(fixture_name: &str) -> HashMap<String, VerifierKey>
     out
 }
 
-async fn ir_executable_for_fixture(fixture_name: &str) -> IrExecutable<NoopWitnesses> {
+async fn ir_executable_for_fixture(fixture_name: &str) -> MoonVm<NoopWitnesses> {
     let keys = load_committed_keys(fixture_name).await;
-    IrExecutable::from_path(fixture_ir_path(fixture_name), Arc::new(NoopWitnesses))
+    MoonVm::from_path(fixture_ir_path(fixture_name), Arc::new(NoopWitnesses))
         .unwrap_or_else(|e| panic!("{fixture_name} IR loads: {e}"))
         .with_verifier_keys(keys)
 }
@@ -187,7 +187,7 @@ async fn assert_well_formed_rejects_for_missing_vk(fixture_name: &str, ctor_args
         !keys_dir.exists(),
         "{fixture_name} should not have a committed keys/ dir"
     );
-    let exec = IrExecutable::from_path(fixture_ir_path(fixture_name), Arc::new(NoopWitnesses))
+    let exec = MoonVm::from_path(fixture_ir_path(fixture_name), Arc::new(NoopWitnesses))
         .unwrap_or_else(|e| panic!("{fixture_name} IR loads: {e}"));
     let err = deploy_and_check_well_formed(exec, ctor_args)
         .await

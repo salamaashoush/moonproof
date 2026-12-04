@@ -29,6 +29,7 @@ use moonproof_contracts::unproven_call_tx::{create_unproven_call_tx, BuildCallOp
 use moonproof_contracts::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, ProvenTx,
 };
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
@@ -37,10 +38,9 @@ use moonproof_ledger::serialize::{tagged_serialize, Serializable as _};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::witnesses::Witnesses;
-use moonproof_runtime::IrExecutable;
-use moonproof_ir::RuntimeValue;
 use moonproof_testkit::{Account, Artifact, Chain, ContractId};
+use moonproof_vm::witnesses::Witnesses;
+use moonproof_vm::MoonVm;
 use moonproof_wallet::session::{
     connect_node, derive_wallet, network_id_for_chain_kind, ttl_from, ConnectedWallet,
     NetworkConfig, ProvingBackend, WalletSession,
@@ -532,7 +532,7 @@ impl Client {
         let addr = address_hex.into();
         let addr_bytes = decode_hex32(&name, &addr)?;
         let executable = Arc::new(
-            IrExecutable::from_cbor_slice(runtime_ir_cbor, Arc::new(DynWitnesses::new(witnesses)))
+            MoonVm::from_cbor_slice(runtime_ir_cbor, Arc::new(DynWitnesses::new(witnesses)))
                 .map_err(|e| SdkError::Chain(format!("load IR for `{name}`: {e}")))?,
         );
         if let Backend::Network(net) = &self.inner.backend {
@@ -564,7 +564,7 @@ impl Client {
         let name = contract_name.into();
         let addr = address_hex.into();
         let addr_bytes = decode_hex32(&name, &addr)?;
-        let executable = IrExecutable::from_cbor_slice(runtime_ir_cbor, Arc::new(NoWitnesses))
+        let executable = MoonVm::from_cbor_slice(runtime_ir_cbor, Arc::new(NoWitnesses))
             .map_err(|e| SdkError::Chain(format!("load IR for callee `{name}`: {e}")))?;
         if let Backend::Network(net) = &self.inner.backend {
             let mut guard = net
@@ -728,7 +728,7 @@ enum HandleTarget {
         id: ContractId,
     },
     Network {
-        executable: Arc<IrExecutable<DynWitnesses>>,
+        executable: Arc<MoonVm<DynWitnesses>>,
     },
 }
 
@@ -1007,11 +1007,7 @@ impl NetworkState {
         primary_zk: &Arc<dyn ZkConfigProvider>,
     ) -> CalleeResolution {
         let mut zk_configs: Vec<Arc<dyn ZkConfigProvider>> = vec![Arc::clone(primary_zk)];
-        let snapshot: Vec<(
-            ContractAddress,
-            String,
-            Arc<moonproof_ir::ir::MoonIr>,
-        )> = {
+        let snapshot: Vec<(ContractAddress, String, Arc<moonproof_ir::ir::MoonIr>)> = {
             let guard = self
                 .callees
                 .read()
@@ -1080,7 +1076,7 @@ impl NetworkState {
         managed_dir: &Path,
         contract_name: &str,
         address_hex: &str,
-        executable: Arc<IrExecutable<DynWitnesses>>,
+        executable: Arc<MoonVm<DynWitnesses>>,
         circuit: &str,
         args: RuntimeValue,
     ) -> SdkResult<RuntimeValue> {
@@ -1169,7 +1165,7 @@ impl NetworkState {
         managed_dir: &Path,
         contract_name: &str,
         address_hex: &str,
-        executable: Arc<IrExecutable<DynWitnesses>>,
+        executable: Arc<MoonVm<DynWitnesses>>,
         circuit: &str,
         args: RuntimeValue,
     ) -> SdkResult<ProvenTx> {

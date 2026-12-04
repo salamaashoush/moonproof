@@ -90,7 +90,7 @@ use crate::facade::state::FacadeState;
 ///
 /// State storage + change broadcast are delegated to
 /// [`moonproof_utils::StateCell`] (the same primitive
-/// [`moonproof_runtime::sync::Watcher`] uses for contract sync). The
+/// [`moonproof_vm::sync::Watcher`] uses for contract sync). The
 /// only wallet-specific addition is the [`CancellationToken`] used
 /// to signal shutdown across caller-driven subscription tasks.
 #[derive(Debug, Clone)]

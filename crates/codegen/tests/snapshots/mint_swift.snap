@@ -26,7 +26,7 @@ public final class Mint {
 
     public let witnessesCallback: any Witnesses
     public let runtimeIrCborBytes: Data
-    private let executable: IrExecutable
+    private let executable: MoonVm
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: MintCircuits
 
@@ -38,7 +38,7 @@ public final class Mint {
         self.witnessesCallback = witnesses
         let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
-        self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
+        self.executable = try MoonVm.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
         self.circuits = MintCircuits(executable: self.executable)
     }
@@ -92,8 +92,8 @@ public extension Mint {
 }
 
 public final class MintCircuits {
-    let executable: IrExecutable
-    init(executable: IrExecutable) { self.executable = executable }
+    let executable: MoonVm
+    init(executable: MoonVm) { self.executable = executable }
     public func mint(ctx: CircuitContext, domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> CircuitResults {
         try await executable.runCircuit("mint", ctx: ctx, args: RuntimeValue.array(items: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()]))
     }

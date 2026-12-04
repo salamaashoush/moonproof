@@ -100,8 +100,8 @@ public struct ExecuteCircuitResultRecord {
     public let outputBytes: Data
 }
 
-public final class IrExecutable {
-    public static func fromCborSlice(cbor: Data, witnesses: any Witnesses) throws -> IrExecutable { IrExecutable() }
+public final class MoonVm {
+    public static func fromCborSlice(cbor: Data, witnesses: any Witnesses) throws -> MoonVm { MoonVm() }
     public func ledgerSchemas() -> LedgerSchemasHandle { LedgerSchemasHandle() }
     public func initialize(ctx: ConstructorContextRecord, args: RuntimeValue) async throws -> InitializeResultRecord {
         InitializeResultRecord(initialContractStateBytes: Data(), initialPrivateState: .null)
@@ -197,7 +197,7 @@ public struct CompactEither {
 public func decodeEmbeddedIr(_ base64: String) throws -> Data { Data() }
 public func artifactFromBase64(name: String, base64: String) throws -> Artifact { Artifact() }
 
-public extension IrExecutable {
+public extension MoonVm {
     func runInitialize(ctx: ConstructorContext, args: RuntimeValue) async throws -> ConstructorResult {
         ConstructorResult(initialContractStateBytes: Data(), initialPrivateState: RuntimeValue.null)
     }

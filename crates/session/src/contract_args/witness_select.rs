@@ -1,15 +1,15 @@
 //! Single concrete `Witnesses` impl that dispatches to the chosen
 //! CLI backend.
 //!
-//! `IrExecutable<W>` is generic over a concrete `W: Witnesses`.  The
+//! `MoonVm<W>` is generic over a concrete `W: Witnesses`.  The
 //! CLI picks a backend at runtime — constant table or child script —
-//! but `IrExecutable` has only one type slot.  This enum is that type
+//! but `MoonVm` has only one type slot.  This enum is that type
 //! slot: it dispatches every `invoke` call through whichever backend
 //! the user chose.
 
-use moonproof_runtime::ir::error::Result as IrResult;
-use moonproof_runtime::ir::witnesses::{NoWitnesses, WitnessResult, Witnesses};
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::error::Result as IrResult;
+use moonproof_vm::ir::witnesses::{NoWitnesses, WitnessResult, Witnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
 #[derive(Debug)]

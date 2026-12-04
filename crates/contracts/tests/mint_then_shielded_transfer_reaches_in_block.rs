@@ -24,9 +24,9 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use url::Url;
@@ -47,9 +47,9 @@ use moonproof_indexer_client::{
 use moonproof_node_client::SubmissionStage;
 use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::{own_shielded_address, ShieldedState};
 use moonproof_wallet::{
@@ -74,9 +74,9 @@ impl Witnesses for MintWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "createZswapOutput" => Ok(moonproof_runtime::witnesses::WitnessResult {
+            "createZswapOutput" => Ok(moonproof_vm::witnesses::WitnessResult {
                 observed: Value::Array(Vec::new()),
                 next_private_state: private_state.clone(),
             }),
@@ -223,7 +223,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         .await
         .expect("mint fixture mint.verifier must load");
     let mint_exec = Arc::new(
-        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
+        MoonVm::from_path(mint_ir_path(), Arc::new(MintWitnesses))
             .expect("mint contract.mpir loads")
             .with_verifier_key("mint", mint_vk),
     );
@@ -266,7 +266,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let mint_address = deployed.contract_address();
     eprintln!(
         "[5/9] mint deployed at {} — deploy tx {}",
-        moonproof_runtime::state::contract_address_to_hex(mint_address),
+        moonproof_vm::state::contract_address_to_hex(mint_address),
         deployed.finalized_deploy_tx().tx_id
     );
 

@@ -2,7 +2,7 @@ name: Publish npm packages
 
 # Builds and publishes the @moonproof/* npm packages on a version tag:
 #   - @moonproof/node, the Node and Bun addon (contracts, chains, wallet, prover, indexer);
-#   - @moonproof/runtime, the contract runtime generated code imports;
+#   - @moonproof/vm, the contract runtime generated code imports;
 #   - @moonproof/wasm, the pure browser / Web Worker / Deno WASM SDK;
 #   - @moonproof/wallet, headless CAIP-372 wallet discovery & registry;
 #   - @moonproof/wallet-ui, Shadow DOM wallet connect modal & account picker;
@@ -62,7 +62,7 @@ jobs:
         id: ver
         run: |
           NODE_VER=$(bun -e "console.log(require('./packages/node/package.json').version)")
-          RUNTIME_VER=$(bun -e "console.log(require('./packages/runtime/package.json').version)")
+          RUNTIME_VER=$(bun -e "console.log(require('./packages/vm/package.json').version)")
           SDK_VER=$(bun -e "console.log(require('./packages/sdk/package.json').version)")
           PROV_VER=$(bun -e "console.log(require('./packages/midnight-js-provider/package.json').version)")
           WALLET_VER=$(bun -e "console.log(require('./packages/wallet/package.json').version)")

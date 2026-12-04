@@ -1256,7 +1256,7 @@ pub struct PrivateStateProvider {
 impl PrivateStateProvider {
     /// Wrap host-implemented async delegate (one per interface method).
     /// Each callback's signature matches the matching method on the
-    /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
+    /// runtime trait (see `crates/contracts/src/providers/private_state.rs`).
     #[napi(factory)]
     pub fn from_delegate(
         #[expect(

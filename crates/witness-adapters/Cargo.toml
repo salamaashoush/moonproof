@@ -8,7 +8,7 @@ repository.workspace = true
 description = "Witness backends for the IR-driven runtime: in-process constants and child-process JSON-stdio scripts."
 
 [dependencies]
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

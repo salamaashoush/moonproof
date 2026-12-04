@@ -136,16 +136,16 @@ type ExecuteCircuitResultRecord struct {
     OutputBytes            []byte
 }
 
-type IrExecutable struct{}
+type MoonVm struct{}
 
-func IrExecutableFromCborSlice(_ []byte, _ Witnesses) (*IrExecutable, error) {
-    return &IrExecutable{}, nil
+func MoonVmFromCborSlice(_ []byte, _ Witnesses) (*MoonVm, error) {
+    return &MoonVm{}, nil
 }
-func (e *IrExecutable) LedgerSchemas() *LedgerSchemasHandle { return &LedgerSchemasHandle{} }
-func (e *IrExecutable) Initialize(_ ConstructorContextRecord, _ RuntimeValue) (InitializeResultRecord, error) {
+func (e *MoonVm) LedgerSchemas() *LedgerSchemasHandle { return &LedgerSchemasHandle{} }
+func (e *MoonVm) Initialize(_ ConstructorContextRecord, _ RuntimeValue) (InitializeResultRecord, error) {
     return InitializeResultRecord{}, nil
 }
-func (e *IrExecutable) ExecuteCircuit(_ string, _ CircuitCallContextRecord, _ []byte, _ RuntimeValue) (ExecuteCircuitResultRecord, error) {
+func (e *MoonVm) ExecuteCircuit(_ string, _ CircuitCallContextRecord, _ []byte, _ RuntimeValue) (ExecuteCircuitResultRecord, error) {
     return ExecuteCircuitResultRecord{}, nil
 }
 
@@ -235,10 +235,10 @@ type ConstructorResult struct {
     InitialContractStateBytes []byte
     InitialPrivateState       interface{}
 }
-func RunInitialize(_ *IrExecutable, _ ConstructorContext, _ RuntimeValue) (ConstructorResult, error) {
+func RunInitialize(_ *MoonVm, _ ConstructorContext, _ RuntimeValue) (ConstructorResult, error) {
     return ConstructorResult{}, nil
 }
-func RunCircuit(_ *IrExecutable, _ string, _ CircuitContext, _ RuntimeValue) (CircuitResults, error) {
+func RunCircuit(_ *MoonVm, _ string, _ CircuitContext, _ RuntimeValue) (CircuitResults, error) {
     return CircuitResults{}, nil
 }
 "#;

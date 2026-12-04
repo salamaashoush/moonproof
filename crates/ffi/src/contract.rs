@@ -12,7 +12,7 @@
 //!
 //! `Witnesses` and `RuntimeValue` are runtime-ffi types — `UniFFI` binds
 //! them once per host language so the same `Witnesses` impl + same
-//! `RuntimeValue` cases work both inside `IrExecutable` (runtime-ffi)
+//! `RuntimeValue` cases work both inside `MoonVm` (runtime-ffi)
 //! and across `compile_contract` / `ContractCalls.call` (sdk-ffi).
 
 use std::sync::Arc;
@@ -24,7 +24,7 @@ use crate::witnesses::WitnessesAdapter;
 use moonproof_contracts as host;
 use moonproof_contracts::Contract as HostContract;
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_runtime::IrExecutable;
+use moonproof_vm::MoonVm;
 use rand::rngs::OsRng;
 
 use crate::providers::{
@@ -184,7 +184,7 @@ fn project_finalized(
 
 #[derive(uniffi::Object)]
 pub struct ProviderCompiledContract {
-    pub(crate) inner: Arc<IrExecutable<WitnessesAdapter>>,
+    pub(crate) inner: Arc<MoonVm<WitnessesAdapter>>,
 }
 
 #[uniffi::export]
@@ -199,9 +199,9 @@ impl ProviderCompiledContract {
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let adapter = Arc::new(WitnessesAdapter::new(witnesses));
-        let exec = IrExecutable::from_cbor_slice(&runtime_ir_cbor_bytes, adapter).map_err(|e| {
+        let exec = MoonVm::from_cbor_slice(&runtime_ir_cbor_bytes, adapter).map_err(|e| {
             RuntimeError::Runtime {
-                details: format!("IrExecutable::from_cbor_slice: {e}"),
+                details: format!("MoonVm::from_cbor_slice: {e}"),
             }
         })?;
         Ok(Arc::new(Self {

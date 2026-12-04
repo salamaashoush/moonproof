@@ -46,7 +46,7 @@ moonproof-ledger = { workspace = true }
 moonproof-macros = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-session = { workspace = true, optional = true }
 moonproof-testkit = { workspace = true }

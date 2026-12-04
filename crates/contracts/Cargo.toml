@@ -10,7 +10,7 @@ repository.workspace = true
 [dependencies]
 moonproof-macros.workspace = true
 # Wasm-friendly runtime core (walker + IR executor + state struct + types).
-moonproof-runtime.workspace = true
+moonproof-vm.workspace = true
 moonproof-ir.workspace = true
 moonproof-privacy-audit.workspace = true
 

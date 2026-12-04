@@ -10,14 +10,14 @@ Rust workspace with multiple crates + npm packages:
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
 - `crates/wallet` — `moonproof-wallet`: HD derivation, BIP44 roles, balancer, addresses, unshielded/shielded/dust sub-wallets, facade orchestrator (transfer/register-dust/swap/sync/submission)
-- `crates/ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
+- `crates/ir`, `crates/vm`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
 - `crates/contracts`, `crates/simulator`, `crates/session` — deploy/call pipelines, static `MP001`–`MP005` privacy auditor, 5D circuit/DUST profiler, offline simulator, atomic deployment journals, sans-I/O `DeployMachine`
 - `crates/lsp`, `crates/mcp` — compiler-backed Compact LSP (`tower-lsp-server` + `tree-sitter-compact`) and native JSON-RPC 2.0 MCP server (`moonproof mcp`) + Agent Skills (`moonproof agent init`)
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
 - `crates/indexer-client`, `crates/node-client` — GraphQL/WebSocket clients to the Midnight indexer + Substrate RPC node client
 - `crates/codegen-core`, `crates/codegen`, `crates/ffi`, `crates/flutter-sdk` — 9-language deduplicated codegen, UniFFI bindings (Python, Go, Kotlin, Swift, C#, Ruby), and Flutter/Dart SDK
 - `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native, and the chain API in browsers through its `backend-wasm` build (`bun run build:wasm`, wasm-bindgen)
-- `packages/runtime` — `@moonproof/runtime`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
+- `packages/vm` — `@moonproof/vm`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 6)
 - `packages/docs-site` — Rspress v2 developer documentation site (`bun run docs:generate && bun run docs:check && bun run docs:build`)
 - `editors/vscode`, `editors/zed`, `evals/` — Native VS Code & Zed Compact extensions and deterministic 4-arm LLM evaluation suite

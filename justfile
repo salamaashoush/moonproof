@@ -21,14 +21,14 @@ fix:
 test *args:
     cargo test --workspace --lib {{args}}
 
-# Build @moonproof/runtime WASM bundle under [profile.wasm] + wasm-opt -Oz.
+# Build @moonproof/vm WASM bundle under [profile.wasm] + wasm-opt -Oz.
 wasm:
-    bash scripts/wasm-build.sh packages/runtime --target bundler --out-dir wasm
+    bash scripts/wasm-build.sh packages/vm --target bundler --out-dir wasm
 
 # Enforce runtime/toolchain dep boundary + WASM gzip size budget + NAPI/WASM parity.
 runtime-check:
     cargo xtask check-runtime-boundary
-    cd packages/runtime && bun test
+    cd packages/vm && bun test
 
 # Run 3-way conformance on the fixtures: official compact-runtime vs the
 # built contract.mpir on the interpreter vs freshly lifted IR on the VM.

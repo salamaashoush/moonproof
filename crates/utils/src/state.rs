@@ -3,7 +3,7 @@
 //! Single source of truth for the "hold a value, broadcast on
 //! change, let consumers pull snapshots" pattern. Used by
 //! [`moonproof_wallet::runtime::WalletRuntime`] (over `FacadeState`)
-//! and [`moonproof_runtime::sync::Watcher`] (over `ContractRuntimeState`).
+//! and [`moonproof_vm::sync::Watcher`] (over `ContractRuntimeState`).
 //! Each consumer composes its own cancel/lifecycle on top — this
 //! primitive only owns the state + change broadcast.
 //!

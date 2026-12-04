@@ -5,15 +5,13 @@
 
 use std::collections::HashMap;
 
+use moonproof_ir::RuntimeValue;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_macros::async_trait;
-use moonproof_runtime::executable::CircuitCallContext;
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::types::VerifierKey;
-use moonproof_runtime::{
-    CallTreeOutcome, CallTreeResult, CalleeContract, CrossContractSession, IrExecutable,
-};
-use moonproof_ir::RuntimeValue;
+use moonproof_vm::executable::CircuitCallContext;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::types::VerifierKey;
+use moonproof_vm::{CallTreeOutcome, CallTreeResult, CalleeContract, CrossContractSession, MoonVm};
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -54,7 +52,7 @@ where
     D: PublicDataProvider + ?Sized,
 {
     async fn resolve_callee(&self, address: &ContractAddress) -> Result<ResolvedCallee> {
-        let hex = moonproof_runtime::state::contract_address_to_hex(address);
+        let hex = moonproof_vm::state::contract_address_to_hex(address);
         let states = self
             .public_data
             .query_zswap_and_contract_state(address, Some(self.at.clone()))
@@ -113,7 +111,7 @@ async fn module_verifier_keys(
 /// chain state of each callee.
 pub(crate) async fn execute_call_tree<W, R>(
     rng: &mut R,
-    executable: &IrExecutable<W>,
+    executable: &MoonVm<W>,
     circuit: &str,
     ctx: CircuitCallContext,
     args: RuntimeValue,

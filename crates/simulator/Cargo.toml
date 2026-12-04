@@ -25,8 +25,8 @@ moonproof-ledger = { workspace = true }
 rand.workspace = true
 
 # Circuit-level driver — `CircuitSimulator` wraps
-# `IrExecutable::execute_circuit` for layer-2 contract-level tests.
-moonproof-runtime.workspace = true
+# `MoonVm::execute_circuit` for layer-2 contract-level tests.
+moonproof-vm.workspace = true
 moonproof-contracts = { workspace = true }
 moonproof-ir.workspace = true
 moonproof-zkir-compiler = { workspace = true, optional = true }

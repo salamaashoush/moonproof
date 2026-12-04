@@ -30,14 +30,14 @@ MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
     public byte[] MoonIrCborBytes { get; }
-    private readonly IrExecutable _executable;
+    private readonly MoonVm _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public RegistryCircuits Circuits { get; }
 
     public Registry(Witnesses witnesses) {
         WitnessesCallback = witnesses;
         MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
+        _executable = MoonVm.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new RegistryCircuits(_executable);
     }
@@ -90,8 +90,8 @@ MoonIrCborBase64 = "<scrubbed>
 
 
 public sealed class RegistryCircuits {
-    private readonly IrExecutable _executable;
-    public RegistryCircuits(IrExecutable executable) { _executable = executable; }
+    private readonly MoonVm _executable;
+    public RegistryCircuits(MoonVm executable) { _executable = executable; }
     public Task<CircuitResults> IncrementBy(CircuitContext ctx, ulong amount) =>
         _executable.RunCircuitAsync("incrementBy", ctx, new RuntimeValue.Int(amount.ToString()));
 }

@@ -83,7 +83,7 @@ pub async fn query_full(
         .ok_or_else(|| RuntimeError::Runtime {
             details: ContractRuntimeError::NotFound(format!(
                 "no contract deployed at {}",
-                moonproof_runtime::contract_address_to_hex(&address),
+                moonproof_vm::contract_address_to_hex(&address),
             ))
             .to_string(),
         })?;

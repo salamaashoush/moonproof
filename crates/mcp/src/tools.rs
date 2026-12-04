@@ -12,12 +12,12 @@ use moonproof_compactc_runner::{
 };
 use moonproof_contracts::audit::{audit_ir, StaticAuditOptions};
 use moonproof_contracts::profile::profile_circuit;
+use moonproof_ir::MoonIr;
 use moonproof_lsp::analysis::{discover_project, list_package_imports};
 use moonproof_lsp::cache::WorkspaceCache;
 use moonproof_lsp::line_index::LineIndex;
 use moonproof_lsp::syntax::{extract_imports, extract_symbols, parse_compact, CompactSymbol};
 use moonproof_lsp::workspace::resolve_imported_symbols;
-use moonproof_ir::MoonIr;
 use serde_json::{json, Value};
 
 use crate::knowledge::lookup_compact_docs;

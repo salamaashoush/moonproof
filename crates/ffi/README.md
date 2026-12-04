@@ -19,7 +19,7 @@ Swift, Go, .NET, and Ruby bindings. Each binding sees the same surface, the
 same callback semantics (`Send + Sync` enforced), the same Tokio
 executor (selected per `#[uniffi::export(async_runtime = "tokio")]`),
 and the same error shape. Node.js and Bun intentionally stay on NAPI-RS (in
-`packages/node` and `packages/runtime`) — UniFFI's Node bindgen is "early development"
+`packages/node` and `packages/vm`) — UniFFI's Node bindgen is "early development"
 upstream, and NAPI-RS is the proven path for that ecosystem.
 
 ## Module layout
@@ -482,7 +482,7 @@ cargo xtask release-bindings --dry-run 0.2.0 # preview without committing
 package manifest, and pins every `optionalDependencies` to the same
 value. Pushing the resulting tag triggers every publish workflow:
 
-- `publish-native.yml`: npm `@moonproof/node`, `@moonproof/runtime`
+- `publish-native.yml`: npm `@moonproof/node`, `@moonproof/vm`
   and `@moonproof/sdk`
 - `publish-ffi.yml`: this crate for five platforms, as PyPI wheels,
   a Maven Central JAR, a NuGet package, RubyGems platform gems, the

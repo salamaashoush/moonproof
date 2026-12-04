@@ -1,0 +1,105 @@
+[package]
+name = "moonproof-vm-bindings"
+version = "0.2.2"
+authors = ["sashoush"]
+edition = "2024"
+description = "Wasm + NAPI bindings for moonproof-vm — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = ["backend-napi"]
+backend-napi = ["dep:napi", "dep:napi-derive"]
+backend-wasm = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:serde-wasm-bindgen", "dep:console_error_panic_hook"]
+
+[dependencies]
+moonproof-vm = { workspace = true }
+moonproof-ir = { path = "../../crates/ir" }
+
+moonproof-ledger = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_bytes = "0.11"
+hex = "0.4"
+rand = "0.8"
+ethnum = { workspace = true }
+
+# NAPI v3 (napi6 for typed array APIs).
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"], optional = true }
+napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"], optional = true }
+
+# wasm-bindgen for pure wasm32-unknown-unknown browser target.
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+[build-dependencies]
+napi-build = "2"
+
+# wasm-pack profile — gates wasm-opt -Oz (size-optimized) on every
+# `bun run build:wasm`. Default wasm-pack uses -O which prioritizes
+# speed; -Oz compresses ~10-20% better for distribution.
+#
+# Feature flags required for the wasm modern Rust emits:
+# - bulk-memory          : memcpy/memmove/memset/memfill
+# - mutable-globals      : non-imported mutable globals
+# - nontrapping-float-to-int : i64.trunc_sat_f*_*
+# - sign-ext             : sign-extension ops on int loads
+# - reference-types      : extern types for typed-array interop
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    '-Oz',
+    '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
+    '--enable-mutable-globals',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-reference-types',
+]
+
+[package.metadata.wasm-pack.profile.wasm]
+wasm-opt = [
+    '-Oz',
+    '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
+    '--enable-mutable-globals',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-reference-types',
+]
+
+[package.metadata.wasm-pack.profile.profiling]
+wasm-opt = [
+    '-O',
+    '-g',
+    '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
+    '--enable-mutable-globals',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-reference-types',
+]
+
+[lints.rust]
+# Node-API values cross as raw `napi_value`s.
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

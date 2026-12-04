@@ -33,7 +33,7 @@
 
 uniffi::setup_scaffolding!("moonproof");
 
-// Runtime-side surface (IrExecutable, RuntimeValue, ContractStateHandle,
+// Runtime-side surface (MoonVm, RuntimeValue, ContractStateHandle,
 // walker / ledger / compact_types) and the lifecycle SDK (providers,
 // wallet, prover, keystore, node + indexer clients, contract lifecycle)
 // live in this one crate so every host language sees a single
@@ -50,10 +50,10 @@ pub mod error;
 pub mod indexer;
 pub mod indexer_queries;
 pub mod indexer_subscriptions;
-pub mod ir_executable;
 pub mod keystore;
 pub mod ledger;
 pub mod maintenance;
+pub mod moon_vm;
 pub mod node;
 pub mod prover;
 pub mod providers;
@@ -69,7 +69,7 @@ pub mod witnesses;
 pub mod zswap_local;
 
 pub use error::RuntimeError;
-pub use ir_executable::IrExecutable;
+pub use moon_vm::MoonVm;
 pub use runtime_ir::MoonIrHandle;
 pub use runtime_value::{RuntimeValue, RuntimeValueEntry};
 pub use witnesses::{WitnessInvocation, Witnesses};

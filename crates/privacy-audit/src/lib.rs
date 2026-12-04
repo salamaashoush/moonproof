@@ -1739,12 +1739,9 @@ fn collect_vm_refs_value(
                     names.insert(name.to_owned());
                 }
                 if let Some(inner) = map.get("value") {
-                    if let Some(expr) =
-                        moonproof_ir::from_runtime_value::<Expression>(inner)
-                            .ok()
-                            .or_else(|| {
-                                moonproof_ir::cbor_fast::decode_expression_value(inner).ok()
-                            })
+                    if let Some(expr) = moonproof_ir::from_runtime_value::<Expression>(inner)
+                        .ok()
+                        .or_else(|| moonproof_ir::cbor_fast::decode_expression_value(inner).ok())
                     {
                         exprs.push(expr);
                         return;

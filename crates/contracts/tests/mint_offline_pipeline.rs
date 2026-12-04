@@ -1,6 +1,6 @@
 //! Offline mint-call pipeline integration test — no harness needed.
 //!
-//! Drives [`IrExecutable<MintWitnesses>`] through
+//! Drives [`MoonVm<MintWitnesses>`] through
 //! [`create_unproven_call_tx_from_initial_states`], asserts the
 //! resulting transaction tagged-serializes round-trip, and verifies
 //! the IR-driven kernel `createZswapOutput` invocation populates a
@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -25,9 +25,9 @@ use moonproof_contracts::unproven_call_tx::{
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{IrDriverError, MoonVm, Witnesses};
 
 #[derive(Debug, Default)]
 struct MintWitnesses;
@@ -38,9 +38,9 @@ impl Witnesses for MintWitnesses {
         witness_name: &str,
         _args: &Value,
         private_state: &Value,
-    ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
+    ) -> Result<moonproof_vm::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
-            "createZswapOutput" => Ok(moonproof_runtime::witnesses::WitnessResult {
+            "createZswapOutput" => Ok(moonproof_vm::witnesses::WitnessResult {
                 observed: Value::Array(Vec::new()),
                 next_private_state: private_state.clone(),
             }),
@@ -65,13 +65,13 @@ fn mint_ir_path() -> PathBuf {
     p
 }
 
-async fn mint_executable_with_fixture_vk() -> IrExecutable<MintWitnesses> {
+async fn mint_executable_with_fixture_vk() -> MoonVm<MintWitnesses> {
     let zk_cfg = FileSystemZkConfigProvider::new(mint_fixture_root());
     let vk = zk_cfg
         .get_verifier_key(&CircuitId::new("mint"))
         .await
         .expect("mint fixture's mint.verifier must load");
-    IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
+    MoonVm::from_path(mint_ir_path(), Arc::new(MintWitnesses))
         .expect("mint contract.mpir loads")
         .with_verifier_key("mint", vk)
 }
@@ -424,7 +424,7 @@ async fn two_independent_mint_calls_produce_distinct_tx_bytes() {
 /// IR walked the kernel-output emission path.
 #[tokio::test]
 async fn mint_executable_fires_create_zswap_output_witness() {
-    use moonproof_runtime::executable::CircuitCallContext;
+    use moonproof_vm::executable::CircuitCallContext;
 
     let executable = mint_executable_with_fixture_vk().await;
     let init = executable

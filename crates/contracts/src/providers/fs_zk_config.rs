@@ -252,7 +252,7 @@ mod tests {
     /// Cargo manifest.
     fn counter_fixture_root() -> PathBuf {
         // `CARGO_MANIFEST_DIR` is set to the package that the test
-        // belongs to (`crates/runtime`). Walk up one level to the
+        // belongs to (`crates/vm`). Walk up one level to the
         // workspace root, then down into test-fixtures.
         let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         p.pop(); // crates/

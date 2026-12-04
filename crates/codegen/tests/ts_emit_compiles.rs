@@ -1,7 +1,7 @@
 //! Emit-and-compile gate for the TypeScript codegen output.
 //!
 //! For each fixture: emit the TS source, drop it in a scratch project
-//! that depends on `@moonproof/runtime` via `file:` link, and run
+//! that depends on `@moonproof/vm` via `file:` link, and run
 //! `tsc --noEmit` with strict flags. Catches any drift between the
 //! generated TS shape and the napi-rs-emitted `index.d.ts` (the
 //! type-source surface generated code consumes).
@@ -9,7 +9,7 @@
 //! Gated `#[ignore]` because it needs:
 //! - `bun` on PATH
 //! - `tsc` (resolved via bunx)
-//! - the napi build artifacts at `packages/runtime/index.d.ts`
+//! - the napi build artifacts at `packages/vm/index.d.ts`
 //!
 //! Run via `cargo test -p moonproof-codegen --test ts_emit_compiles -- --ignored`.
 
@@ -35,19 +35,19 @@ fn fixture_dir(name: &str) -> PathBuf {
 
 fn require_runtime_build() -> bool {
     let mut p = workspace_root();
-    p.push("packages/runtime/index.d.ts");
+    p.push("packages/vm/index.d.ts");
     let exists = p.exists();
     if !exists {
         eprintln!(
-            "skipping ts_emit_compiles: packages/runtime/index.d.ts missing — \
-             run `cd packages/runtime && bun run build` first."
+            "skipping ts_emit_compiles: packages/vm/index.d.ts missing — \
+             run `cd packages/vm && bun run build` first."
         );
     }
     exists
 }
 
 #[test]
-#[ignore = "needs napi build of @moonproof/runtime + bun on PATH"]
+#[ignore = "needs napi build of @moonproof/vm + bun on PATH"]
 fn every_fixture_emits_typescript_that_compiles() {
     if !require_runtime_build() {
         return;
@@ -55,10 +55,10 @@ fn every_fixture_emits_typescript_that_compiles() {
 
     let scratch = tempfile::tempdir().expect("tempdir");
     let scratch_dir = scratch.path();
-    let runtime_path = workspace_root().join("packages/runtime");
+    let runtime_path = workspace_root().join("packages/vm");
 
-    // Scratch package.json — links @moonproof/runtime to the freshly
-    // built artifacts in packages/runtime/.
+    // Scratch package.json — links @moonproof/vm to the freshly
+    // built artifacts in packages/vm/.
     let pkg_json = format!(
         r#"{{
   "name": "ts-emit-check",
@@ -66,7 +66,7 @@ fn every_fixture_emits_typescript_that_compiles() {
   "private": true,
   "type": "module",
   "dependencies": {{
-    "@moonproof/runtime": "file:{rt}"
+    "@moonproof/vm": "file:{rt}"
   }},
   "devDependencies": {{
     "typescript": "^5.9.3",
@@ -101,7 +101,7 @@ fn every_fixture_emits_typescript_that_compiles() {
         std::fs::write(scratch_dir.join(format!("{name}.ts")), &out.source).unwrap();
     }
 
-    // bun install — pulls @moonproof/runtime via file:.
+    // bun install — pulls @moonproof/vm via file:.
     let install = Command::new("bun")
         .arg("install")
         .current_dir(scratch_dir)

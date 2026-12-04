@@ -126,10 +126,10 @@ pub fn create_encryption_public_key_resolver(
 }
 
 // CompactZswapLocalState / CompactZswapOutput live in
-// `moonproof_runtime::zswap_local` so the IR executor can build them
+// `moonproof_vm::zswap_local` so the IR executor can build them
 // without depending on the heavy host crate. Re-export here so existing
 // `host::utils::zswap_utils::CompactZswap*` call sites keep working.
-pub use moonproof_runtime::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
+pub use moonproof_vm::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
 
 /// Filter a [`CompactZswapLocalState`]'s outputs to the subset owned
 /// by `receiver_coin_public_key`. Port of TS `zswapStateToNewCoins` —
@@ -713,7 +713,7 @@ impl OfferAssembly {
                             "contract {} spends a shielded coin with no co-located output, and no \
                      anchoring chain state (ContractInputContext) was provided; non-transient \
                      inputs require an anchored chain state",
-                            moonproof_runtime::state::contract_address_to_hex(&address)
+                            moonproof_vm::state::contract_address_to_hex(&address)
                         ),
                     })?;
             let tree = rehashed.get_or_insert_with(|| {
@@ -862,7 +862,7 @@ pub fn assert_receives_match_claims(
             format!(
                 "  segment {segment} / {} / {}: offered {offered}, claimed {claimed}",
                 hex::encode(commitment.0 .0),
-                moonproof_runtime::state::contract_address_to_hex(address)
+                moonproof_vm::state::contract_address_to_hex(address)
             )
         })
         .collect();

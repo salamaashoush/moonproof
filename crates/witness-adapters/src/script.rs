@@ -81,9 +81,9 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use moonproof_runtime::ir::error::{IrDriverError, Result};
-use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses};
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::error::{IrDriverError, Result};
+use moonproof_vm::ir::witnesses::{WitnessResult, Witnesses};
 use serde_json::Value as JsonValue;
 
 /// Default per-call timeout. 30 s is well above any reasonable

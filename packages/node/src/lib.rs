@@ -10,7 +10,7 @@
 //! - [`proof`]: the prover.
 //! - [`indexer`]: indexer queries and subscriptions.
 //!
-//! Generated contract code depends on `@moonproof/runtime` alone; this
+//! Generated contract code depends on `@moonproof/vm` alone; this
 //! addon is the host side.
 
 #[cfg(feature = "backend-napi")]

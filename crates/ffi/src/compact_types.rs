@@ -6,10 +6,10 @@
 //! readers — no separate erased Record needed. Merkle tree views ride
 //! through `MerkleTreeSnapshot` / `HistoricMerkleTreeSnapshot`
 //! (defined in [`crate::contract_state`]) which mirror
-//! [`moonproof_runtime::ledger::MerkleTreeSnapshot`] /
-//! [`moonproof_runtime::ledger::HistoricMerkleTreeSnapshot`] one-to-one.
+//! [`moonproof_vm::ledger::MerkleTreeSnapshot`] /
+//! [`moonproof_vm::ledger::HistoricMerkleTreeSnapshot`] one-to-one.
 
-use moonproof_runtime::compact_types as rt_ct;
+use moonproof_vm::compact_types as rt_ct;
 
 use crate::runtime_value::RuntimeValue;
 

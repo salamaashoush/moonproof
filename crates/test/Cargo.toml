@@ -46,7 +46,7 @@ sandbox = [
 # leans on. None of these pull docker / midnight-extras, so user
 # crates keep their `[dependencies]` line lean.
 moonproof-test-macros = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-ledger = { workspace = true }
 thiserror = { workspace = true }

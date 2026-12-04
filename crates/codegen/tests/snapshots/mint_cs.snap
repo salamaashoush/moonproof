@@ -39,14 +39,14 @@ MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
     public byte[] MoonIrCborBytes { get; }
-    private readonly IrExecutable _executable;
+    private readonly MoonVm _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public MintCircuits Circuits { get; }
 
     public Mint(Witnesses witnesses) {
         WitnessesCallback = witnesses;
         MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
+        _executable = MoonVm.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new MintCircuits(_executable);
     }
@@ -97,8 +97,8 @@ MoonIrCborBase64 = "<scrubbed>
 
 
 public sealed class MintCircuits {
-    private readonly IrExecutable _executable;
-    public MintCircuits(IrExecutable executable) { _executable = executable; }
+    private readonly MoonVm _executable;
+    public MintCircuits(MoonVm executable) { _executable = executable; }
     public Task<CircuitResults> Mint(CircuitContext ctx, byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) =>
         _executable.RunCircuitAsync("mint", ctx, new RuntimeValue.Array(new RuntimeValue[] { new RuntimeValue.Bytes(domainSep), new RuntimeValue.Int(value.ToString()), new RuntimeValue.Bytes(nonce), recipient.ToRuntimeValue() }));
 }

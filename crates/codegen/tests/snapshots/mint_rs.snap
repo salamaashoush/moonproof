@@ -15,7 +15,7 @@ source: crates/codegen/tests/golden.rs
     unused_imports
 )]
 mod mint_impl {
-    use ::moonproof::__codegen::runtime::IrExecutable;
+    use ::moonproof::__codegen::runtime::MoonVm;
     use ::moonproof::__codegen::runtime::executable::CircuitCallContext;
     use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof::__codegen::runtime::ledger;
@@ -56,8 +56,8 @@ mod mint_impl {
     pub use ::moonproof::__codegen::runtime::ScriptedWitnesses as MockMintWitnesses;
     ::moonproof::__codegen::runtime::define_contract_wrapper! {
         #[doc =
-        "Typed off-chain front-end for the `mint` contract wrapping `IrExecutable<W>`."]
-        pub struct Mint < W : MintWitnesses >, cbor = RUNTIME_IR_CBOR
+        "Typed off-chain front-end for the `mint` contract wrapping `MoonVm<W>`."] pub
+        struct Mint < W : MintWitnesses >, cbor = RUNTIME_IR_CBOR
     }
     impl<W: MintWitnesses + Clone + 'static> Mint<W> {
         ///Run the `mint` circuit off-chain.
@@ -89,13 +89,13 @@ mod mint_impl {
     ///Typed read-only view over the `mint` contract's ledger fields.
     pub struct MintLedger<'a, W: MintWitnesses> {
         state: &'a ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+        executable: ::std::sync::Arc<MoonVm<W>>,
     }
     impl<'a, W: MintWitnesses> MintLedger<'a, W> {}
     ///Decode the on-chain `ContractState` of `mint` into a typed read-only view.
     pub fn ledger<'a, W: MintWitnesses>(
         state: &'a ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+        executable: ::std::sync::Arc<MoonVm<W>>,
     ) -> MintLedger<'a, W> {
         MintLedger { state, executable }
     }
@@ -159,9 +159,7 @@ mod mint_impl {
         const NAME: &'static str = "mint";
         const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
         fn build_executable() -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
+            ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
         > {
             let mut default_w = ::core::option::Option::Some(DefaultMintWitnesses);
             if let ::core::option::Option::Some(slot) = (&mut default_w
@@ -183,9 +181,7 @@ mod mint_impl {
         fn build_executable_with_witnesses(
             w: Self::Witnesses,
         ) -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
+            ::std::sync::Arc<::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>>,
         > {
             let contract = Mint::new(w)
                 .map_err(|e| {
@@ -208,7 +204,7 @@ mod mint_impl {
                 ::moonproof::__codegen::test::chain::InMemoryDB,
             >,
             executable: ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
+                ::moonproof::__codegen::test::ir::MoonVm<Self::Witnesses>,
             >,
         ) -> Self::Ledger<'a> {
             ledger(state, executable)

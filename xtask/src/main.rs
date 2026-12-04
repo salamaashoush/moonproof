@@ -93,7 +93,7 @@ enum Cmd {
     },
 
     /// Enforce strict runtime vs. toolchain dependency isolation and the
-    /// `@moonproof/runtime` gzipped WASM size budget.
+    /// `@moonproof/vm` gzipped WASM size budget.
     CheckRuntimeBoundary,
 
     /// Build PGO-optimized production binaries (`moonproof`, `moonproof-server`)

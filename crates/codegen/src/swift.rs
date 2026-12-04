@@ -251,8 +251,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(
         s,
         "public final class {cap}Circuits {{\n    \
-             let executable: IrExecutable\n    \
-             init(executable: IrExecutable) {{ self.executable = executable }}"
+             let executable: MoonVm\n    \
+             init(executable: MoonVm) {{ self.executable = executable }}"
     )
     .map_err(render_err)?;
     for c in &model.circuits {
@@ -417,7 +417,7 @@ fn write_contract_class(
              public static let runtimeIrCborBase64: String = \"{cbor_b64}\"\n\n    \
              public let witnessesCallback: any Witnesses\n    \
              public let runtimeIrCborBytes: Data\n    \
-             private let executable: IrExecutable\n    \
+             private let executable: MoonVm\n    \
              private let ledgerSchemas: LedgerSchemasHandle\n    \
              public let circuits: {cap}Circuits\n\n    \
              public static func artifact() throws -> Artifact {{\n        \
@@ -427,7 +427,7 @@ fn write_contract_class(
                  self.witnessesCallback = witnesses\n        \
                  let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)\n        \
                  self.runtimeIrCborBytes = bytes\n        \
-                 self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
+                 self.executable = try MoonVm.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
                  self.ledgerSchemas = self.executable.ledgerSchemas()\n        \
                  self.circuits = {cap}Circuits(executable: self.executable)\n    \
              }}\n\n    \

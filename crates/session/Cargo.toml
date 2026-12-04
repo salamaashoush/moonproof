@@ -11,7 +11,7 @@ description = "Shared session helpers used by the moonproof CLI and console: key
 moonproof-keystore = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-wallet = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-ir = { workspace = true }
 moonproof-witness-adapters = { workspace = true }

@@ -1,11 +1,11 @@
 //! Typed reads of a contract's ledger fields.
 
-use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
-use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::ledger as cells;
-use moonproof_runtime::walker;
 use moonproof_ir::ir::{LedgerField, Storage};
 use moonproof_ir::RuntimeValue;
+use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_vm::ledger as cells;
+use moonproof_vm::walker;
 
 /// The cell `field` names: its index path followed through the nested
 /// state arrays a module layout produces.

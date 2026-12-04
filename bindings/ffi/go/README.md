@@ -6,7 +6,7 @@ published as the module `github.com/salamaashoush/moonproof-go`.
 ```go
 import moonproof "github.com/salamaashoush/moonproof-go"
 
-executable, err := moonproof.IrExecutableFromCborSlice(cbor, witnesses)
+executable, err := moonproof.MoonVmFromCborSlice(cbor, witnesses)
 ```
 
 ## Install

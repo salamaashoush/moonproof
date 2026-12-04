@@ -2,7 +2,7 @@
 //!
 //! Hosts implement [`Witnesses`] in their host language; codegen-emitted
 //! `Contract` classes wrap the host's per-contract witness map into an
-//! instance of this trait and pass it to [`crate::ir_executable::IrExecutable`]
+//! instance of this trait and pass it to [`crate::moon_vm::MoonVm`]
 //! and to the SDK-side lifecycle entry points (`compile_contract`).
 //!
 //! Cross-cdylib re-export: the SDK-side cdylib (`crates/sdk-ffi`)
@@ -12,9 +12,9 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime::witnesses::{WitnessResult, Witnesses as DriverWitnesses};
-use moonproof_runtime::{IrDriverError, IrResult};
 use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_vm::witnesses::{WitnessResult, Witnesses as DriverWitnesses};
+use moonproof_vm::{IrDriverError, IrResult};
 
 use crate::error::RuntimeError;
 use crate::runtime_value::{into_ir_value, RuntimeValue};
@@ -75,9 +75,9 @@ pub fn rejecting_witnesses() -> std::sync::Arc<dyn Witnesses> {
 }
 
 /// Adapter from the FFI [`Witnesses`] callback to
-/// [`moonproof_runtime::witnesses::Witnesses`]. Crate-pub so
-/// [`crate::ir_executable::IrExecutable`] can construct the
-/// `IrExecutable<WitnessesAdapter>` it stores.
+/// [`moonproof_vm::witnesses::Witnesses`]. Crate-pub so
+/// [`crate::moon_vm::MoonVm`] can construct the
+/// `MoonVm<WitnessesAdapter>` it stores.
 pub struct WitnessesAdapter {
     inner: Arc<dyn Witnesses>,
 }

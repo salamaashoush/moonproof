@@ -1792,8 +1792,8 @@ Options:
           Target language for the emitted bindings. When omitted, emits every entry in `[[codegen.targets]]` (falling back to `[project] language` or `rust`)
 
           Possible values:
-          - rust:   In-process Rust emitter targeting `moonproof_runtime` directly
-          - ts:     TypeScript emitter targeting `@moonproof/runtime`
+          - rust:   In-process Rust emitter targeting `moonproof_vm` directly
+          - ts:     TypeScript emitter targeting `@moonproof/vm`
           - python: Python emitter targeting the `UniFFI` bindgen output of `moonproof-ffi`
           - kotlin: Kotlin emitter targeting `moonproof-ffi`
           - swift:  Swift emitter targeting `moonproof-ffi`

@@ -1,7 +1,7 @@
 //! Parsed `contract.mpir` handle + typed introspection.
 //!
 //! Mirrors the napi-side `MoonIrHandle` (see
-//! `packages/runtime/src/napi/ir.rs`). Hosts construct a handle
+//! `packages/vm/src/napi/ir.rs`). Hosts construct a handle
 //! via [`MoonIrHandle::from_cbor`] / [`MoonIrHandle::from_path`]
 //! and walk the IR via the typed introspection methods.
 //!

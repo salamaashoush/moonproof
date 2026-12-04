@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use moonproof_contracts::audit::format_human;
-use moonproof_runtime::types::CoinPublicKey;
 use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_testkit::expect::{EventMatch, Secret};
 use moonproof_testkit::{
@@ -38,6 +37,7 @@ use moonproof_testkit::{
     StaticFinding as TkStaticFinding, Submitted, Token as TkToken, WitnessCall as TkWitnessCall,
     WitnessSnapshot, ZkirCheckReport as TkZkirCheckReport,
 };
+use moonproof_vm::types::CoinPublicKey;
 
 use crate::rt::block_on;
 use crate::runtime_value::{into_ir_value, RuntimeValue};

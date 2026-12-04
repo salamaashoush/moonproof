@@ -4,8 +4,8 @@
 //!
 //! Codegen-emitted host code reaches for the `read_*_field` methods to
 //! produce typed `Ledger` accessors. Decoding happens entirely on the
-//! native side via [`moonproof_runtime::ledger`] +
-//! [`moonproof_runtime::walker`] — no host-side `AtomCursor`, no
+//! native side via [`moonproof_vm::ledger`] +
+//! [`moonproof_vm::walker`] — no host-side `AtomCursor`, no
 //! descriptor format duplication.
 //!
 //! Schemas are bound to the handle by
@@ -21,14 +21,14 @@
 
 use std::sync::Arc;
 
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::ir_executable::LedgerFieldSchema;
-use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime::walker as rt_walker;
-use moonproof_ir::ir::TypeDescriptor;
-use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_vm::ledger as rt_ledger;
+use moonproof_vm::moon_vm::LedgerFieldSchema;
+use moonproof_vm::walker as rt_walker;
 
 use crate::error::RuntimeError;
 use crate::runtime_value::RuntimeValue;
@@ -60,7 +60,7 @@ pub struct MapEntry {
 // =====================================================================
 
 /// Opaque handle around the parsed-once `Vec<LedgerFieldSchema>` an
-/// `IrExecutable` carries. Hosts only pass it through —
+/// `MoonVm` carries. Hosts only pass it through —
 /// `ContractStateHandle::from_bytes_with_schemas` consumes it, no
 /// introspection needed.
 #[derive(uniffi::Object)]

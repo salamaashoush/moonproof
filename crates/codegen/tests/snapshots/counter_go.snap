@@ -33,7 +33,7 @@ type CounterLedger struct {
 type Counter struct {
     WitnessesCallback   runtimeffi.Witnesses
     MoonIrCborBytes  []byte
-    executable          *runtimeffi.IrExecutable
+    executable          *runtimeffi.MoonVm
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *CounterCircuits
 }
@@ -41,7 +41,7 @@ type Counter struct {
 func NewCounter(witnesses runtimeffi.Witnesses) (*Counter, error) {
     bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
-    exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
+    exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Counter{
@@ -74,7 +74,7 @@ func (c *Counter) Ledger(state []byte) (CounterLedger, error) {
 }
 
 type CounterCircuits struct {
-    executable *runtimeffi.IrExecutable
+    executable *runtimeffi.MoonVm
 }
 
 func (cs *CounterCircuits) Increment(ctx runtimeffi.CircuitContext) (runtimeffi.CircuitResults, error) {

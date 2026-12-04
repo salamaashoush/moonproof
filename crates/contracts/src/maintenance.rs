@@ -43,7 +43,7 @@ use rand::{CryptoRng, Rng};
 use crate::error::{ContractRuntimeError, Result};
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::utils::ledger_utils::ttl_one_hour;
-use moonproof_runtime::state::contract_address_to_hex;
+use moonproof_vm::state::contract_address_to_hex;
 
 /// Options for [`build_unproven_maintenance_tx`].
 pub struct MaintenanceTxOptions<'a> {

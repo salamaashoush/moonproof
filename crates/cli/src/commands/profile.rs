@@ -14,8 +14,8 @@ use moonproof_contracts::profile::{
 };
 use moonproof_contracts::DEFAULT_MAX_TX_BYTES;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
-use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 use moonproof_wallet::format_dust;
 use sha2::{Digest, Sha256};
 

@@ -99,7 +99,7 @@ type VaultLedger struct {
 type Vault struct {
     WitnessesCallback   runtimeffi.Witnesses
     MoonIrCborBytes  []byte
-    executable          *runtimeffi.IrExecutable
+    executable          *runtimeffi.MoonVm
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *VaultCircuits
 }
@@ -107,7 +107,7 @@ type Vault struct {
 func NewVault(witnesses runtimeffi.Witnesses) (*Vault, error) {
     bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
-    exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
+    exec, err := runtimeffi.MoonVmFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Vault{
@@ -131,7 +131,7 @@ func (c *Vault) Ledger(state []byte) (VaultLedger, error) {
 }
 
 type VaultCircuits struct {
-    executable *runtimeffi.IrExecutable
+    executable *runtimeffi.MoonVm
 }
 
 func (cs *VaultCircuits) Deposit(ctx runtimeffi.CircuitContext, Coin ShieldedCoinInfo) (runtimeffi.CircuitResults, error) {

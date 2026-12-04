@@ -38,9 +38,9 @@ use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
 use crate::tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
 use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, TransactionId, VerifierKey};
 use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
 use moonproof_ir::RuntimeValue;
+use moonproof_vm::ir::witnesses::Witnesses;
+use moonproof_vm::moon_vm::MoonVm;
 
 // =====================================================================
 // ContractCalls — contract-specific call tx factory
@@ -143,14 +143,14 @@ impl std::fmt::Debug for CallOptions {
 /// `call_tx.call(&CircuitId::new("increment"), vec![], ...)`).
 pub struct ContractCalls<W: Witnesses + 'static> {
     providers: Arc<ErasedProviders>,
-    executable: Arc<IrExecutable<W>>,
+    executable: Arc<MoonVm<W>>,
     contract_address: ContractAddress,
     private_state_id: Option<PrivateStateId>,
 }
 
 // Manual `Clone` impl — `#[derive(Clone)]` would add a `W: Clone`
 // bound, but every field's clone is independent of `W`'s own Clone
-// (the executable rides as `Arc<IrExecutable<W>>`, cloned via Arc).
+// (the executable rides as `Arc<MoonVm<W>>`, cloned via Arc).
 // Hand-writing keeps the bound at `W: Witnesses + 'static`.
 impl<W: Witnesses + 'static> Clone for ContractCalls<W> {
     fn clone(&self) -> Self {
@@ -178,7 +178,7 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
     #[must_use]
     pub fn new(
         providers: Arc<ErasedProviders>,
-        executable: Arc<IrExecutable<W>>,
+        executable: Arc<MoonVm<W>>,
         contract_address: ContractAddress,
         private_state_id: Option<PrivateStateId>,
     ) -> Self {

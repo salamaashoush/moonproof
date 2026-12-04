@@ -365,7 +365,7 @@ type ConstructorResult struct {
 }
 
 // RunInitialize executes a contract constructor off-chain against `exec`.
-func RunInitialize(exec *IrExecutable, ctx ConstructorContext, args RuntimeValue) (ConstructorResult, error) {
+func RunInitialize(exec *MoonVm, ctx ConstructorContext, args RuntimeValue) (ConstructorResult, error) {
 	var signingKey *[]byte
 	if ctx.SigningKeyBytes != nil {
 		signingKey = &ctx.SigningKeyBytes
@@ -386,7 +386,7 @@ func RunInitialize(exec *IrExecutable, ctx ConstructorContext, args RuntimeValue
 }
 
 // RunCircuit executes a named circuit off-chain against `exec`.
-func RunCircuit(exec *IrExecutable, circuitName string, ctx CircuitContext, args RuntimeValue) (CircuitResults, error) {
+func RunCircuit(exec *MoonVm, circuitName string, ctx CircuitContext, args RuntimeValue) (CircuitResults, error) {
 	var ledgerParams *[]byte
 	if ctx.LedgerParametersBytes != nil {
 		ledgerParams = &ctx.LedgerParametersBytes

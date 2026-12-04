@@ -21,7 +21,7 @@ use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::Db;
 use moonproof_macros::async_trait;
-use moonproof_runtime::IrExecutable;
+use moonproof_vm::MoonVm;
 use rand::SeedableRng as _;
 use tokio::sync::Mutex;
 
@@ -168,7 +168,7 @@ impl ProviderChain {
 
     fn save_private_state(&self, address: &ContractAddress, value: &RuntimeValue) -> Result<()> {
         if let Some(ref store) = self.persistence {
-            let hex = moonproof_runtime::contract_address_to_hex(address);
+            let hex = moonproof_vm::contract_address_to_hex(address);
             store.save(&self.network_id, &hex, value)?;
         }
         Ok(())
@@ -373,7 +373,7 @@ impl ContractChain for ProviderChain {
             message,
         };
         let providers = self.factory.providers_for(artifact).await?;
-        let executable = IrExecutable::new(
+        let executable = MoonVm::new(
             Arc::clone(artifact.ir()),
             Arc::new(LayeredWitnesses::new(witnesses)),
         )
@@ -429,7 +429,7 @@ impl ContractChain for ProviderChain {
             message,
         };
         let providers = self.factory.providers_for(artifact).await?;
-        let executable = IrExecutable::new(
+        let executable = MoonVm::new(
             Arc::clone(artifact.ir()),
             Arc::new(LayeredWitnesses::new(witnesses)),
         )
@@ -652,7 +652,7 @@ impl ContractChain for ProviderChain {
     }
 
     async fn address(&self, id: ContractId) -> Result<String> {
-        Ok(moonproof_runtime::contract_address_to_hex(
+        Ok(moonproof_vm::contract_address_to_hex(
             &self.contract_address(id).await?,
         ))
     }

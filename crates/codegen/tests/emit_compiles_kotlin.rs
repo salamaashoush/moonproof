@@ -85,9 +85,9 @@ data class ExecuteCircuitResultRecord(
     val outputBytes: ByteArray,
 )
 
-class IrExecutable {
+class MoonVm {
     companion object {
-        fun fromCborSlice(cbor: ByteArray, witnesses: Witnesses): IrExecutable = IrExecutable()
+        fun fromCborSlice(cbor: ByteArray, witnesses: Witnesses): MoonVm = MoonVm()
     }
     fun ledgerSchemas(): LedgerSchemasHandle = LedgerSchemasHandle()
     suspend fun initialize(ctx: ConstructorContextRecord, args: RuntimeValue): InitializeResultRecord =
@@ -119,7 +119,7 @@ class Receipt
 
 const SDK_STUBS: &str = r#"package io.moonproof
 
-import uniffi.moonproof.IrExecutable
+import uniffi.moonproof.MoonVm
 import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.Witnesses
@@ -151,10 +151,10 @@ data class ConstructorResult(
     val initialPrivateState: Any,
 )
 
-suspend fun IrExecutable.runInitialize(ctx: ConstructorContext, args: RuntimeValue): ConstructorResult =
+suspend fun MoonVm.runInitialize(ctx: ConstructorContext, args: RuntimeValue): ConstructorResult =
     ConstructorResult(ByteArray(0), RuntimeValue.Null)
 
-suspend fun IrExecutable.runCircuit(circuitName: String, ctx: CircuitContext, args: RuntimeValue): CircuitResults =
+suspend fun MoonVm.runCircuit(circuitName: String, ctx: CircuitContext, args: RuntimeValue): CircuitResults =
     CircuitResults(RuntimeValue.Null, ctx, ByteArray(0), ByteArray(0))
 
 open class ContractHandle(val contract: Contract) : AutoCloseable {

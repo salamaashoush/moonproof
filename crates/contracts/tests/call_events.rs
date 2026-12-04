@@ -9,10 +9,10 @@ use moonproof_contracts::unproven_call_tx::{
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
-use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_ir::RuntimeValue as Value;
+use moonproof_vm::executable::ConstructorContext;
+use moonproof_vm::types::{CircuitId, CoinPublicKey, EncPublicKey};
+use moonproof_vm::{MoonVm, NoWitnesses};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -57,7 +57,7 @@ fn with_a_deployed_verifier_key(
 #[tokio::test]
 async fn an_emitted_event_is_on_the_call_result() {
     let mut rng = StdRng::seed_from_u64(0x45_56);
-    let executable = IrExecutable::from_path(events_ir(), Arc::new(NoWitnesses)).unwrap();
+    let executable = MoonVm::from_path(events_ir(), Arc::new(NoWitnesses)).unwrap();
     let init = executable
         .initialize(
             ConstructorContext {

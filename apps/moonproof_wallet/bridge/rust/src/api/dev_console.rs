@@ -111,7 +111,7 @@ pub fn init_dev_console() {
                 "info,\
                  moonproof_wallet=debug,\
                  moonproof_wallet_bridge=debug,\
-                 moonproof_runtime=debug,\
+                 moonproof_vm=debug,\
                  moonproof_indexer_client=debug,\
                  moonproof_node_client=debug,\
                  moonproof_keystore=debug,\

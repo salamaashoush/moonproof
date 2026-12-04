@@ -40,7 +40,7 @@ When a contract invokes another contract (for example, `adder_caller::add` calli
 
 Snapshots captured with `snapshot()` save every deployed contract's ledger state, private state, dynamic witness state (overrides, sequence cursors, and call logs), user balances, block clock, and active prank state. **Snapshots remain reusable** after `revert(snap)`, so one fixture setup can be restored before every test case. Use `with_snapshot` to run exploratory mutations inside a block that always reverts on exit.
 
-In the snippet below, `adder_art`, `caller_art`, and `counter_art` are loaded with `Artifact::from_dir(...)`, `witnesses` / `no_witnesses` are `Arc::new(moonproof_runtime::NoWitnesses)` (see [Rust SDK](/sdks/rust#1-live-zkir-v32-verification) for the full self-contained `contract_ref` helper):
+In the snippet below, `adder_art`, `caller_art`, and `counter_art` are loaded with `Artifact::from_dir(...)`, `witnesses` / `no_witnesses` are `Arc::new(moonproof_vm::NoWitnesses)` (see [Rust SDK](/sdks/rust#1-live-zkir-v32-verification) for the full self-contained `contract_ref` helper):
 
 ```rust title="tests/snapshots_and_cross_contract.rs"
 use std::sync::Arc;
@@ -576,7 +576,7 @@ Beyond single-circuit simulation, `moonproof-testkit` and `moonproof-simulator` 
 - **Atomic `Batch` transactions:** Group multiple circuit calls across one or more contracts with `chain.begin_batch().await`, `chain.call_in(&mut batch, id, circuit, args, &account).await`, `chain.commit_batch(batch).await`, and `chain.abort_batch(batch).await`. On the simulator all mutations land atomically or roll back on abort; on live networks the batch submits as a single transaction.
 - **Contract maintenance operations:** Exercise on-chain maintenance authority changes and verifier-key lifecycle directly in tests via `chain.remove_verifier_key(id, circuit)`, `chain.insert_verifier_key(id, circuit, vk_bytes)`, and `chain.replace_authority(id, signing_key)`. Calls to a circuit whose verifier key has been removed fail until a replacement key is inserted.
 - **Custom providers with `ProviderChain`:** Implement `ProviderFactory` and `PrivateStatePersistence` to run the same `ContractChain` test suite against custom proving providers, indexers, or external private-state stores.
-- **Single-contract property fuzzing (`CircuitSimulator::fuzz`):** For focused single-contract tests without a full `Chain`, `CircuitSimulator::fuzz` drives randomized input generators against a single `IrExecutable` with automatic snapshot rollback and failure reporting.
+- **Single-contract property fuzzing (`CircuitSimulator::fuzz`):** For focused single-contract tests without a full `Chain`, `CircuitSimulator::fuzz` drives randomized input generators against a single `MoonVm` with automatic snapshot rollback and failure reporting.
 
 ---
 

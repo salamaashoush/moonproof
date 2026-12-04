@@ -38,10 +38,10 @@ import type {
  * `null` / `boolean` / `bigint` / `string` / `Uint8Array` /
  * `Array<RuntimeValue>` / `{ [k: string]: RuntimeValue }`.
  *
- * Structurally identical to `@moonproof/runtime`'s `RuntimeValue` —
+ * Structurally identical to `@moonproof/vm`'s `RuntimeValue` —
  * both mirror `moonproof_ir::RuntimeValue`. Declared locally
  * so this package stays standalone (it has no runtime dependency on
- * `@moonproof/runtime`), and structural typing keeps the two
+ * `@moonproof/vm`), and structural typing keeps the two
  * interchangeable at call sites that mix them.
  */
 export type RuntimeValue =
@@ -528,7 +528,7 @@ export declare class DeployedContract {
   /**
    * Tagged-serialized initial `ContractState` recorded at deploy
    * time. Wrap with `ContractStateHandle.fromBytes(bytes)`
-   * (`@moonproof/runtime`) to read ledger fields.
+   * (`@moonproof/vm`) to read ledger fields.
    */
   initialContractStateBytes(): Buffer
   /**
@@ -971,7 +971,7 @@ export declare class PrivateStateProvider {
   /**
    * Wrap host-implemented async delegate (one per interface method).
    * Each callback's signature matches the matching method on the
-   * runtime trait (see `crates/runtime/src/providers/private_state.rs`).
+   * runtime trait (see `crates/contracts/src/providers/private_state.rs`).
    */
   static fromDelegate(delegate: PrivateStateProviderDelegate): PrivateStateProvider
   /**
@@ -2181,7 +2181,7 @@ export declare function queryContractStateVia(publicData: PublicDataProvider, ad
 /**
  * Fetch the contract's current on-chain `ContractState` in one async
  * round-trip. Returns tagged-serialized bytes — wrap with
- * `ContractStateHandle.fromBytes(bytes)` (`@moonproof/runtime`) to
+ * `ContractStateHandle.fromBytes(bytes)` (`@moonproof/vm`) to
  * read individual ledger fields synchronously.
  *
  * Mirrors the host crate's [`moonproof_contracts::query_full`]; that fn
@@ -2646,8 +2646,8 @@ export interface WitnessCallRecord {
 
 /**
  * Witness invocation result returned by the JS callback. Mirrors
- * `@moonproof/runtime`'s record shape so the same callback passed to
- * `IrExecutable.fromCborSlice` works here too.
+ * `@moonproof/vm`'s record shape so the same callback passed to
+ * `MoonVm.fromCborSlice` works here too.
  */
 export interface WitnessInvocation {
   observed: RuntimeValue

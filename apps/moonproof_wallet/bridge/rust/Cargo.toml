@@ -25,7 +25,7 @@ moonproof-keystore = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-dapp-bridge = { workspace = true }
 moonproof-prover = { workspace = true }
-moonproof-runtime = { workspace = true }
+moonproof-vm = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-wallet = { workspace = true }
 async-trait = { workspace = true }

@@ -74,7 +74,7 @@ A change is not done until: `cargo test --workspace` is green AND `cargo test --
 
 ## 6. Rust is the core. NAPI and WASM are thin wrappers.
 
-The native Rust crate is where the algorithm lives, with full unit-test coverage. The NAPI bindings (`packages/node`, `packages/runtime`) and the WASM bindings are **mechanical re-exports** — type conversions, async bridging, error mapping. Nothing else.
+The native Rust crate is where the algorithm lives, with full unit-test coverage. The NAPI bindings (`packages/node`, `packages/vm`) and the WASM bindings are **mechanical re-exports** — type conversions, async bridging, error mapping. Nothing else.
 
 **Rules:**
 

@@ -50,8 +50,8 @@ use crate::error::{ContractRuntimeError, Result};
 /// compile time, not at runtime:
 ///
 /// ```compile_fail
-/// use moonproof_runtime::providers::WalletProvider;
-/// use moonproof_runtime::tx_phase::UnprovenTx;
+/// use moonproof_vm::providers::WalletProvider;
+/// use moonproof_vm::tx_phase::UnprovenTx;
 ///
 /// async fn passes_unproven_to_balance<W: WalletProvider>(w: &W, tx: UnprovenTx) {
 ///     // mismatched types: expected `ProvenTx`, found `UnprovenTx`

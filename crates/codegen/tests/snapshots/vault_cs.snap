@@ -90,14 +90,14 @@ MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
     public byte[] MoonIrCborBytes { get; }
-    private readonly IrExecutable _executable;
+    private readonly MoonVm _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public VaultCircuits Circuits { get; }
 
     public Vault(Witnesses witnesses) {
         WitnessesCallback = witnesses;
         MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
+        _executable = MoonVm.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new VaultCircuits(_executable);
     }
@@ -148,8 +148,8 @@ MoonIrCborBase64 = "<scrubbed>
 
 
 public sealed class VaultCircuits {
-    private readonly IrExecutable _executable;
-    public VaultCircuits(IrExecutable executable) { _executable = executable; }
+    private readonly MoonVm _executable;
+    public VaultCircuits(MoonVm executable) { _executable = executable; }
     public Task<CircuitResults> Deposit(CircuitContext ctx, ShieldedCoinInfo coin) =>
         _executable.RunCircuitAsync("deposit", ctx, coin.ToRuntimeValue());
     public Task<CircuitResults> Withdraw(CircuitContext ctx, QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>

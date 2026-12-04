@@ -34,7 +34,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. Includes the interactive `console` REPL, 9-language `run` script runner, `moonproof wallet serve` (14 HTTP routes). |
 | **Universal Wallet & React UI Stack** | `@moonproof/{wallet,wallet-ui,react,extension}`, `moonproof-dapp-bridge`, `moonproof wallet serve` | Headless CAIP-372 discovery, Shadow DOM modal UI, React hooks, 14-route HTTP wallet daemon, local `moonproof-dapp-bridge` relay, Flutter desktop/mobile wallets, and zero-key Chrome MV3 companion extension. See [Web & React](/wallet/web-and-react), [Wallet Server](/wallet/wallet-server), and [Desktop, Mobile & Extension](/wallet/desktop-mobile-and-extension). |
 | **Browser Web Playground IDE** | `playground-wasm` | Zero-install browser IDE combining Ledger 9 MoonVM simulation, LSP diagnostics, privacy auditing, 5D profiling, and multi-language codegen. See [Web Playground IDE](/guides/playground). |
-| **MoonVM Bytecode Executor** | `moonproof-runtime` (`crates/runtime`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
+| **MoonVM Bytecode Executor** | `moonproof-vm` (`crates/vm`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
 | **Direct ZKIR v3.2 Compiler** | `moonproof-zkir-compiler` (`crates/zkir-compiler`) | Compiles `MoonIr` directly to Midnight ZKIR v3.2 with **16/16 Compact fixture parity**, static `Fold`/`Map` unrolling, SSA constant folding/CSE, Rayon parallel compilation, and Halo2 `k`-reducing optimizations. |
 | **High-Throughput Native Prover** | `moonproof-prover`, `moonproof-server`, `moonproof prove` | Local Halo2/ZKIR proving engine and drop-in Midnight HTTP proof server (11 protocol routes) with a 32-circuit LRU `ParsedCircuitCache`, 4-slot single-flight ZSwap/DUST cache, and on-demand Halo2 SRS caching. |
 | **Circuit Simulator & Invariants** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR v3.2 constraint verification, cheatcodes (`prank`, `warp`, `deal`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. |
@@ -1610,7 +1610,7 @@ When a contract invokes another contract (for example, `adder_caller::add` calli
 
 Snapshots captured with `snapshot()` save every deployed contract's ledger state, private state, dynamic witness state (overrides, sequence cursors, and call logs), user balances, block clock, and active prank state. **Snapshots remain reusable** after `revert(snap)`, so one fixture setup can be restored before every test case. Use `with_snapshot` to run exploratory mutations inside a block that always reverts on exit.
 
-In the snippet below, `adder_art`, `caller_art`, and `counter_art` are loaded with `Artifact::from_dir(...)`, `witnesses` / `no_witnesses` are `Arc::new(moonproof_runtime::NoWitnesses)` (see [Rust SDK](/sdks/rust#1-live-zkir-v32-verification) for the full self-contained `contract_ref` helper):
+In the snippet below, `adder_art`, `caller_art`, and `counter_art` are loaded with `Artifact::from_dir(...)`, `witnesses` / `no_witnesses` are `Arc::new(moonproof_vm::NoWitnesses)` (see [Rust SDK](/sdks/rust#1-live-zkir-v32-verification) for the full self-contained `contract_ref` helper):
 
 ```rust title="tests/snapshots_and_cross_contract.rs"
 use std::sync::Arc;
@@ -2146,7 +2146,7 @@ Beyond single-circuit simulation, `moonproof-testkit` and `moonproof-simulator` 
 - **Atomic `Batch` transactions:** Group multiple circuit calls across one or more contracts with `chain.begin_batch().await`, `chain.call_in(&mut batch, id, circuit, args, &account).await`, `chain.commit_batch(batch).await`, and `chain.abort_batch(batch).await`. On the simulator all mutations land atomically or roll back on abort; on live networks the batch submits as a single transaction.
 - **Contract maintenance operations:** Exercise on-chain maintenance authority changes and verifier-key lifecycle directly in tests via `chain.remove_verifier_key(id, circuit)`, `chain.insert_verifier_key(id, circuit, vk_bytes)`, and `chain.replace_authority(id, signing_key)`. Calls to a circuit whose verifier key has been removed fail until a replacement key is inserted.
 - **Custom providers with `ProviderChain`:** Implement `ProviderFactory` and `PrivateStatePersistence` to run the same `ContractChain` test suite against custom proving providers, indexers, or external private-state stores.
-- **Single-contract property fuzzing (`CircuitSimulator::fuzz`):** For focused single-contract tests without a full `Chain`, `CircuitSimulator::fuzz` drives randomized input generators against a single `IrExecutable` with automatic snapshot rollback and failure reporting.
+- **Single-contract property fuzzing (`CircuitSimulator::fuzz`):** For focused single-contract tests without a full `Chain`, `CircuitSimulator::fuzz` drives randomized input generators against a single `MoonVm` with automatic snapshot rollback and failure reporting.
 
 ---
 
@@ -3337,7 +3337,7 @@ For an architectural deep dive into all six simulator capabilities and how to de
 | Language | Codegen Target | Published Runtime Package | Backing Transport |
 | --- | --- | --- | --- |
 | **Rust** | `lang = "rust"` | `moonproof`, `moonproof-test`, `moonproof-testkit` | Direct Rust crates |
-| **TypeScript / JS** | `lang = "ts"` or `"typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/runtime`, `@moonproof/sdk`, `@moonproof/midnight-js-provider`, `@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KiB gzip) |
+| **TypeScript / JS** | `lang = "ts"` or `"typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/vm`, `@moonproof/sdk`, `@moonproof/midnight-js-provider`, `@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KiB gzip) |
 | **Python** | `lang = "python"` | `moonproof` (PyPI platform wheels) | UniFFI native cdylib |
 | **Go** | `lang = "go"` | `github.com/salamaashoush/moonproof-go` | UniFFI + cgo |
 | **Kotlin / JVM** | `lang = "kotlin"` | `io.github.salamaashoush:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |
@@ -3482,7 +3482,7 @@ Run simulator tests with `moonproof test` and sandbox integration tests with `mo
 
 ## Single-Import dApp Facade (`moonproof-dapp`)
 
-Native Rust dApps and backend services do not need to depend on internal workspace crates (`moonproof-runtime`, `moonproof-contracts`, `moonproof-wallet`, `moonproof-ledger`, or `moonproof-prover`) individually. Depend on `moonproof-dapp` and start from `use moonproof_dapp::prelude::*;`:
+Native Rust dApps and backend services do not need to depend on internal workspace crates (`moonproof-vm`, `moonproof-contracts`, `moonproof-wallet`, `moonproof-ledger`, or `moonproof-prover`) individually. Depend on `moonproof-dapp` and start from `use moonproof_dapp::prelude::*;`:
 
 - **Unified `Client` & `ContractHandle`:** One API across the in-process simulator and live Midnight networks (read-only indexer or signing wallet, local prover or HTTP proof server, state snapshots, and live `ContractStateStream` subscriptions).
 - **Off-chain Compact crypto & Merkle proofs:** Built-in helpers for `persistent_hash`, `transient_hash`, `build_merkle_path`, and `historic_merkle_path_from_state` so circuits receiving Merkle proofs stay in lockstep with ledger state.
@@ -3516,7 +3516,7 @@ Enable `set_zkir_check(true)` on a simulator chain to check every root call and 
 ```rust title="tests/zkir_check_test.rs"
 use std::path::Path;
 use std::sync::Arc;
-use moonproof_runtime::NoWitnesses;
+use moonproof_vm::NoWitnesses;
 use moonproof_testkit::{Account, Artifact, Chain, Holder, RuntimeValue};
 
 fn contract_ref(address: [u8; 32]) -> RuntimeValue {
@@ -3814,7 +3814,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 | **`@moonproof/node`** | Bun / Node.js | Native NAPI-RS addon exposing `simulator()`, `connect()`, `load()`, `Artifact`, `Chain`, `Contract`, dynamic witnesses, state diffs, privacy audit, 5D profiler, and `beginInvariants`. |
 | **`@moonproof/test`** *(also `moonproof/test`)* | Bun Test / Vitest | Typed test fixtures (`chain`, `deploy`, `alice`..`eve`), scoped helpers (`withSnapshot`, `withWitness`, `scopedWitness`, `withPrank`), fluent `invariants(chain)`, and custom matchers. |
 | **`@moonproof/wasm`** | Browsers, Web Workers, Deno | Zero-native-addon WebAssembly bindings for contracts, in-browser simulator, indexer client, and HD wallet. |
-| **`@moonproof/runtime`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings (dual NAPI-RS + `./wasm` exports: `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, `Witnesses`) — strictly isolated from toolchain crates and kept under an **800 KiB gzipped** WASM budget. |
+| **`@moonproof/vm`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings (dual NAPI-RS + `./wasm` exports: `MoonVm`, `ContractStateHandle`, `ContractRuntimeState`, `Witnesses`) — strictly isolated from toolchain crates and kept under an **800 KiB gzipped** WASM budget. |
 | **`@moonproof/sdk`** | Node / Bun / Browser | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (`httpClientProofProvider`, `httpClientProvingProvider`, `localProofProvider`, `localProvingProvider`, `cliProofProvider`, `appProofProvider`, `FallbackProofProvider`, `LocalProofProvider`) plus `connectWallet`. |
 | **`@moonproof/midnight-js-provider`** | Browser / Node | CAIP-372 / `@midnight-ntwrk/dapp-connector-api` **v4.1.0** wallet shim (`API_VERSION`, `moonproofMidnightProvider()`, `connectedAPI()`, `installWindowMidnight()`) adapting Moonproof Wallet transports for existing Midnight.js apps. |
 | **`@moonproof/wallet`** | Universal (zero `node:*`) | Headless CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (9 built-in adapters by default), and `InjectedTransport` / `LoopbackTransport` / `DeepLinkTransport`. |
@@ -4140,9 +4140,9 @@ To scaffold a pre-configured React + Vite + Wallet + `@moonproof/wasm` project i
 moonproof init my-dapp --language typescript --template react
 ```
 
-### Compact Runtime Package (`@moonproof/runtime`)
+### Compact Runtime Package (`@moonproof/vm`)
 
-Generated TypeScript contract bindings import `@moonproof/runtime`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
+Generated TypeScript contract bindings import `@moonproof/vm`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `MoonVm`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
 
 ### Wallet Discovery, Shadow DOM UI & React Hooks (`@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react`)
 
@@ -6730,8 +6730,8 @@ Options:
           Target language for the emitted bindings. When omitted, emits every entry in `[[codegen.targets]]` (falling back to `[project] language` or `rust`)
 
           Possible values:
-          - rust:   In-process Rust emitter targeting `moonproof_runtime` directly
-          - ts:     TypeScript emitter targeting `@moonproof/runtime`
+          - rust:   In-process Rust emitter targeting `moonproof_vm` directly
+          - ts:     TypeScript emitter targeting `@moonproof/vm`
           - python: Python emitter targeting the `UniFFI` bindgen output of `moonproof-ffi`
           - kotlin: Kotlin emitter targeting `moonproof-ffi`
           - swift:  Swift emitter targeting `moonproof-ffi`
@@ -12425,7 +12425,7 @@ flowchart TB
 
   subgraph Engines ["Core Moonproof Engines"]
     direction LR
-    VM["MoonVM Executor\ncrates/runtime"]
+    VM["MoonVM Executor\ncrates/vm"]
     ZKIR["Direct ZKIR v3.2\ncrates/zkir-compiler"]
     AUD["Privacy Auditor\ncrates/privacy-audit"]
     CG["9-Language Codegen\ncrates/codegen"]
@@ -12446,7 +12446,7 @@ flowchart TB
 
 ### MoonVM register bytecode executor
 
-`moonproof-runtime` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/runtime/src/ir/bytecode.rs`):
+`moonproof-vm` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/vm/src/ir/bytecode.rs`):
 
 - **Lazy register compilation:** On first invocation, each circuit and constructor body compiles into a dense slice of fixed-size register instructions executing over a thread-local pooled `Vec<VmVal>` stack, removing AST recursion and per-variable hash map lookups on hot paths.
 - **Compact inline `VmVal`:** Common Compact scalar shapes (`Null`, `Bool`, `Int`, and 32-byte `Field` / `Bytes<32>` values) stay inline with zero heap allocation, while vectors and structs use `Arc<[T]>` slices for `O(1)` cloning and indexed field access.
@@ -12507,7 +12507,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
 | **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
-| **Runtime & MoonVM** | `crates/ir`, `crates/runtime`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
+| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR proving engine, SRS and ZSwap/DUST key resolution, local/remote backend trait, and Axum HTTP proof server (11 routes). |
@@ -12523,7 +12523,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 Every pull request and pre-merge gate (`just ready`) enforces automated structural boundaries alongside workspace build orchestration via `cargo xtask`:
 
 1. **Zero-Ledger Isolation Boundary (`cargo xtask check-ledger-boundary`):** No crate outside `crates/ledger` may import any upstream `midnight-*` crate directly. Pure-analysis crates such as `crates/privacy-audit` stay completely free of ledger dependencies so they compile rapidly in CLI, LSP, and `crates/playground-wasm` browser targets.
-2. **Runtime & WASM Budget Boundary (`cargo xtask check-runtime-boundary`):** Runtime crates (`moonproof-ir`, `moonproof-runtime`, `moonproof-runtime-bindings`) may never pull in toolchain or host-only crates (`moonproof-compactc-runner`, `bollard`, `clap`, `axum`, `moonproof-codegen*`, etc.), and the gzipped `@moonproof/runtime` WASM bundle must stay under **`800 KiB`** (`819,200` bytes, overridable via `MOONPROOF_WASM_BUDGET_BYTES`).
+2. **Runtime & WASM Budget Boundary (`cargo xtask check-runtime-boundary`):** Runtime crates (`moonproof-ir`, `moonproof-vm`, `moonproof-vm-bindings`) may never pull in toolchain or host-only crates (`moonproof-compactc-runner`, `bollard`, `clap`, `axum`, `moonproof-codegen*`, etc.), and the gzipped `@moonproof/vm` WASM bundle must stay under **`800 KiB`** (`819,200` bytes, overridable via `MOONPROOF_WASM_BUDGET_BYTES`).
 3. **Secret Redaction Gate (`cargo xtask check-debug-secrets`):** No public type holding `Secret<T>` in binding-facing crates may derive `Debug`, preventing accidental mnemonic, seed, or private-key leakage into logs or panics.
 4. **Additional `cargo xtask` automation:** `audit-surface` / `audit-surface-list` verify FFI export documentation parity, `gen-bindings` / `test-bindings` regenerate and exercise all UniFFI language packages, and `pgo` builds profile-guided optimized production binaries (`moonproof`, `moonproof-server`).
 
@@ -12537,7 +12537,7 @@ Moonproof verifies semantic fidelity across **16 compiled Compact contract fixtu
 ```mermaid
 flowchart LR
   UP["Upstream\n@midnight-ntwrk/compact-runtime (JS)"]
-  MP["MoonIr (contract.mpir)\nRust MoonVM / IrExecutable"]
+  MP["MoonIr (contract.mpir)\nRust MoonVM / MoonVm"]
   LF["Lifted contract/index.js\nRust moonproof-compact-lift"]
   EQ{"Byte-for-Byte Equivalence\nState · AlignedValue I/O · Transcripts · ZSwap · Reverts"}
 

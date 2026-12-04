@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonproof_ir::{RuntimeValue, from_cbor_slice};
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
@@ -23,9 +24,8 @@ use moonproof_ledger::transient_crypto::hash::{
 use moonproof_ledger::transient_crypto::merkle_tree::{MerkleTree, leaf_hash};
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zkir as _};
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
-use moonproof_runtime::{ExecuteCircuitResult, IrExecutable, ScriptedWitnesses};
-use moonproof_ir::{RuntimeValue, from_cbor_slice};
 use moonproof_simulator::CircuitSimulator;
+use moonproof_vm::{ExecuteCircuitResult, MoonVm, ScriptedWitnesses};
 use moonproof_zkir_compiler::{
     compile_circuit_to_zkir_json, compile_contract_to_zkir, emit_contract_artifacts_from_compiled,
 };
@@ -203,7 +203,7 @@ async fn members_join_and_prove_pass_live_ir_source_check() {
 
     let witnesses =
         Arc::new(ScriptedWitnesses::new().with_const("membership", path_val, RuntimeValue::Null));
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&ir), witnesses));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&ir), witnesses));
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Null)
         .await
         .expect("deploy members contract");
@@ -296,7 +296,7 @@ async fn predicate_registry_attest_circuits_pass_live_ir_source_check() {
     owner_either.insert("left".to_owned(), RuntimeValue::Bytes(vec![0x01u8; 32]));
     owner_either.insert("right".to_owned(), RuntimeValue::Object(right_addr));
 
-    let exec = Arc::new(IrExecutable::new(Arc::clone(&ir), witnesses));
+    let exec = Arc::new(MoonVm::new(Arc::clone(&ir), witnesses));
     let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Object(owner_either))
         .await
         .expect("deploy predicate_registry contract");

@@ -165,7 +165,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(s, "class _{cap}Circuits:").map_err(render_err)?;
     writeln!(
         s,
-        "    def __init__(self, executable: IrExecutable) -> None:\n        \
+        "    def __init__(self, executable: MoonVm) -> None:\n        \
              self._executable = executable\n"
     )
     .map_err(render_err)?;
@@ -215,7 +215,7 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
         "ContractHandle",
         "ContractStateHandle",
         "HistoricMerkleTreeSnapshot",
-        "IrExecutable",
+        "MoonVm",
         "MapEntry",
         "MerkleTreeSnapshot",
         "Receipt",
@@ -341,7 +341,7 @@ fn write_contract_class(
         "    def __init__(self, witnesses: Witnesses) -> None:\n        \
              self.witnesses_callback: Witnesses = witnesses\n        \
              self.runtime_ir_cbor_bytes: bytes = base64.b64decode(self.RUNTIME_IR_CBOR_BASE64)\n        \
-             self._executable: IrExecutable = IrExecutable.from_cbor_slice(\n            \
+             self._executable: MoonVm = MoonVm.from_cbor_slice(\n            \
                  self.runtime_ir_cbor_bytes, witnesses\n        \
              )\n        \
              self._ledger_schemas = self._executable.ledger_schemas()\n        \

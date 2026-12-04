@@ -42,7 +42,7 @@ RUSTFLAGS="-Cprofile-generate=$PGO_DATA" \
 echo "[2/4] Training profile on IR execution & CLI codegen workloads..."
 RUSTFLAGS="-Cprofile-generate=$PGO_DATA" \
     CARGO_TARGET_DIR="$ROOT/target/pgo-gen" \
-    cargo test --profile production -p moonproof-runtime --lib -- --nocapture >/dev/null || true
+    cargo test --profile production -p moonproof-vm --lib -- --nocapture >/dev/null || true
 
 RUSTFLAGS="-Cprofile-generate=$PGO_DATA" \
     CARGO_TARGET_DIR="$ROOT/target/pgo-gen" \

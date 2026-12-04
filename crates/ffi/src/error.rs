@@ -23,7 +23,7 @@ use thiserror::Error;
 // RuntimeError — shared flat error for every runtime-side callback.
 // ---------------------------------------------------------------------------
 
-/// Errors raised by runtime-side surfaces (`IrExecutable`,
+/// Errors raised by runtime-side surfaces (`MoonVm`,
 /// `ContractStateHandle`, walker / ledger readers, providers). Every
 /// variant flattens to `{ details: String }` for cross-binding
 /// portability.
@@ -45,14 +45,14 @@ impl RuntimeError {
     }
 }
 
-impl From<moonproof_runtime::ContractRuntimeError> for RuntimeError {
-    fn from(e: moonproof_runtime::ContractRuntimeError) -> Self {
+impl From<moonproof_vm::ContractRuntimeError> for RuntimeError {
+    fn from(e: moonproof_vm::ContractRuntimeError) -> Self {
         Self::runtime(e.to_string())
     }
 }
 
-impl From<moonproof_runtime::IrDriverError> for RuntimeError {
-    fn from(e: moonproof_runtime::IrDriverError) -> Self {
+impl From<moonproof_vm::IrDriverError> for RuntimeError {
+    fn from(e: moonproof_vm::IrDriverError) -> Self {
         Self::runtime(e.to_string())
     }
 }

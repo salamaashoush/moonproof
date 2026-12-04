@@ -19,8 +19,8 @@ mod contracts;
 
 use anyhow::{Context, Result};
 use moonproof_dapp::{find_deployed_contract, FindDeployedContractOptions, Project};
-use moonproof_runtime::runtime_ir::RuntimeValue;
-use moonproof_runtime::IrExecutable;
+use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::MoonVm;
 
 use crate::contracts::counter::{ledger, Counter, DefaultCounterWitnesses};
 
@@ -84,7 +84,7 @@ async fn main() -> Result<()> {
 async fn read_round(
     providers: &std::sync::Arc<moonproof_dapp::providers::ErasedProviders>,
     address: &moonproof_dapp::types::ContractAddress,
-    executable: std::sync::Arc<IrExecutable<DefaultCounterWitnesses>>,
+    executable: std::sync::Arc<MoonVm<DefaultCounterWitnesses>>,
 ) -> Result<u64> {
     let state = moonproof_dapp::query_full(providers.as_ref(), address)
         .await

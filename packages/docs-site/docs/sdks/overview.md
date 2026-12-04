@@ -39,7 +39,7 @@ For an architectural deep dive into all six simulator capabilities and how to de
 | Language | Codegen Target | Published Runtime Package | Backing Transport |
 | --- | --- | --- | --- |
 | **Rust** | `lang = "rust"` | `moonproof`, `moonproof-test`, `moonproof-testkit` | Direct Rust crates |
-| **TypeScript / JS** | `lang = "ts"` or `"typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/runtime`, `@moonproof/sdk`, `@moonproof/midnight-js-provider`, `@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KiB gzip) |
+| **TypeScript / JS** | `lang = "ts"` or `"typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/vm`, `@moonproof/sdk`, `@moonproof/midnight-js-provider`, `@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KiB gzip) |
 | **Python** | `lang = "python"` | `moonproof` (PyPI platform wheels) | UniFFI native cdylib |
 | **Go** | `lang = "go"` | `github.com/salamaashoush/moonproof-go` | UniFFI + cgo |
 | **Kotlin / JVM** | `lang = "kotlin"` | `io.github.salamaashoush:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |

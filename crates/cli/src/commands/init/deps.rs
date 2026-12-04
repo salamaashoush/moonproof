@@ -31,16 +31,14 @@ use crate::cli::DepMode;
 /// Templates depend on `moonproof-dapp` for the lifecycle surface —
 /// it re-exports the providers framework, deploy/find/call helpers,
 /// and the project/keystore/network plumbing under one stable
-/// crate name. `moonproof-runtime` is also listed because the
-/// codegen-emitted contract code expands `::moonproof_runtime::*`
+/// crate name. `moonproof-vm` is also listed because the
+/// codegen-emitted contract code expands `::moonproof_vm::*`
 /// paths and needs the crate name on the rust scaffold's classpath.
 const SCAFFOLD_CRATES: &[CrateInfo] = &[
     CrateInfo {
         directory: "moonproof",
     },
-    CrateInfo {
-        directory: "runtime",
-    },
+    CrateInfo { directory: "vm" },
     CrateInfo { directory: "dapp" },
     CrateInfo {
         directory: "codegen-build",
@@ -66,7 +64,7 @@ struct CrateInfo {
 #[derive(Debug, Clone)]
 pub struct ScaffoldDeps {
     pub moonproof: String,
-    pub runtime: String,
+    pub vm: String,
     pub dapp: String,
     pub codegen_build: String,
     pub simulator: String,
@@ -121,7 +119,7 @@ pub fn compute(
     )?;
     Ok(ScaffoldDeps {
         moonproof: emitted[0].clone(),
-        runtime: emitted[1].clone(),
+        vm: emitted[1].clone(),
         dapp: emitted[2].clone(),
         codegen_build: emitted[3].clone(),
         simulator: emitted[4].clone(),
@@ -389,7 +387,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            deps.runtime,
+            deps.vm,
             "{ git = \"https://github.com/example/repo\", branch = \"feat/foo\" }"
         );
     }
@@ -404,10 +402,7 @@ mod tests {
             None,
         )
         .unwrap();
-        assert_eq!(
-            deps.runtime,
-            "{ git = \"https://github.com/example/repo\" }"
-        );
+        assert_eq!(deps.vm, "{ git = \"https://github.com/example/repo\" }");
     }
 
     #[test]
@@ -440,24 +435,24 @@ mod tests {
             .canonicalize()
             .unwrap();
         let deps = compute(DepMode::LocalPaths, "x", "main", Some(&workspace), None).unwrap();
-        assert!(deps.runtime.starts_with("{ path = \""));
-        let runtime_norm = deps.runtime.replace("\\\\", "/");
+        assert!(deps.vm.starts_with("{ path = \""));
+        let vm_norm = deps.vm.replace("\\\\", "/");
         let harness_norm = deps.harness.replace("\\\\", "/");
-        assert!(runtime_norm.contains("crates/runtime"), "{}", deps.runtime);
+        assert!(vm_norm.contains("crates/vm"), "{}", deps.vm);
         assert!(harness_norm.contains("crates/harness"), "{}", deps.harness);
     }
 
     #[test]
     fn compute_crates_io_emits_bare_version_string() {
         let deps = compute(DepMode::CratesIo, "x", "main", None, Some("0.2.0")).unwrap();
-        assert_eq!(deps.runtime, "\"0.2.0\"");
+        assert_eq!(deps.vm, "\"0.2.0\"");
         assert_eq!(deps.harness, "\"0.2.0\"");
     }
 
     #[test]
     fn compute_crates_io_defaults_to_cli_version() {
         let deps = compute(DepMode::CratesIo, "x", "main", None, None).unwrap();
-        assert_eq!(deps.runtime, format!("\"{}\"", env!("CARGO_PKG_VERSION")));
+        assert_eq!(deps.vm, format!("\"{}\"", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

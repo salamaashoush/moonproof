@@ -61,7 +61,7 @@ where
         .ok_or_else(|| {
             ContractRuntimeError::NotFound(format!(
                 "No contract state found on chain for contract address {}",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ))
         })?;
 
@@ -73,7 +73,7 @@ where
             provider: "submit_replace_authority_tx",
             message: format!(
                 "Signing key for contract address {} not found",
-                moonproof_runtime::state::contract_address_to_hex(&options.contract_address),
+                moonproof_vm::state::contract_address_to_hex(&options.contract_address),
             ),
         })?;
 

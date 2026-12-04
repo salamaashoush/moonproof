@@ -5,7 +5,7 @@
 //! `pureCircuits` const + `Witnesses<PS>` / `Circuits<PS>` / etc. type
 //! aliases).
 //!
-//! Generated code depends ONLY on `@moonproof/runtime` — never
+//! Generated code depends ONLY on `@moonproof/vm` — never
 //! `@moonproof/sdk` or `@moonproof/node`. Lifecycle (deploy / call /
 //! find / submit) lives in those packages and is invoked by the user
 //! against `contract` instances.
@@ -14,7 +14,7 @@
 //! - `circuits.<name>(context)` returns `Promise<CircuitResults<PS, R>>`
 //!   (async). Upstream is sync because its bodies inline VM
 //!   instructions; ours dispatch through the runtime's IR-driven
-//!   `IrExecutable.executeCircuit`, which is async on the Rust side
+//!   `MoonVm.executeCircuit`, which is async on the Rust side
 //!   (witness callbacks may go round-trip through threadsafe-fns).
 //! - `CircuitContext` / `ConstructorContext` are moonproof-shaped
 //!   records (just the fields the executor needs). Upstream consumes
@@ -96,7 +96,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
              proofData: {{ input: res.inputBytes, output: res.outputBytes }},\n    \
            }};\n  \
          }}\n\n  \
-         get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
+         get rawExecutable(): MoonVm {{ return this.executable; }}\n}}\n"
     )
     .map_err(render_err)?;
 
@@ -139,7 +139,7 @@ fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     writeln!(
         s,
         "import {{\n  \
-         IrExecutable,\n  \
+         MoonVm,\n  \
          LedgerSchemas,\n  \
          Witnesses as WitnessesBridge,\n  \
          ContractStateHandle,\n  \
@@ -147,7 +147,7 @@ fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
          type WitnessInvokeArgs,\n  \
          type WitnessInvocation,\n\
          {point_imports}\
-         }} from \"@moonproof/runtime\";\n"
+         }} from \"@moonproof/vm\";\n"
     )
     .map_err(render_err)?;
 
@@ -350,7 +350,7 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Re
            readonly runtimeIrCborBytes: Uint8Array;\n  \
            /** Dispatcher built from the user's `witnesses` map. */\n  \
            readonly witnessesCallback: WitnessCallback;\n  \
-           private readonly executable: IrExecutable;\n  \
+           private readonly executable: MoonVm;\n  \
            private readonly ledgerSchemas: LedgerSchemas;\n"
     )
     .map_err(render_err)
@@ -396,7 +396,7 @@ fn write_class_constructor(s: &mut String, model: &BindingModel<'_>, cap: &str) 
     .map_err(render_err)?;
     writeln!(
         s,
-        "    this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);"
+        "    this.executable = MoonVm.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);"
     )
     .map_err(render_err)?;
     writeln!(

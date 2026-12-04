@@ -4,7 +4,7 @@ UniFFI bindings of [`moonproof-ffi`](../../../crates/ffi) for Ruby.
 
 ```ruby
 require "moonproof"
-executable = Moonproof::IrExecutable.from_cbor_slice(cbor, witnesses)
+executable = Moonproof::MoonVm.from_cbor_slice(cbor, witnesses)
 ```
 
 ## Install

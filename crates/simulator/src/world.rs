@@ -20,6 +20,7 @@ use web_time::Instant;
 
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_ir::{MoonIr, RuntimeValue};
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::TokenType;
@@ -27,11 +28,8 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::{
-    CallTreeOutcome, CalleeCall, CalleeContract, CrossContractSession, IrExecutable,
-};
-use moonproof_ir::{MoonIr, RuntimeValue};
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
+use moonproof_vm::{CallTreeOutcome, CalleeCall, CalleeContract, CrossContractSession, MoonVm};
 use rand::SeedableRng as _;
 use sha2::{Digest, Sha256};
 
@@ -51,7 +49,7 @@ struct DeployedContract {
     name: String,
     ir: Arc<MoonIr>,
     witnesses: DynamicWitnesses,
-    executable: Arc<IrExecutable<DynamicWitnesses>>,
+    executable: Arc<MoonVm<DynamicWitnesses>>,
     contract_state: ContractState<InMemoryDB>,
     private_state: RuntimeValue,
     zswap_local_state: CompactZswapLocalState,
@@ -65,7 +63,7 @@ struct ContractSnapshot {
     ir: Arc<MoonIr>,
     witnesses: DynamicWitnesses,
     witness_snapshot: WitnessSnapshot,
-    executable: Arc<IrExecutable<DynamicWitnesses>>,
+    executable: Arc<MoonVm<DynamicWitnesses>>,
     contract_state: ContractState<InMemoryDB>,
     private_state: RuntimeValue,
     zswap_local_state: CompactZswapLocalState,
@@ -230,7 +228,7 @@ impl SimWorld {
         let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
             .map_err(|e| SimulatorError::Genesis(format!("signing key: {e:?}")))?;
         let executable = Arc::new(
-            IrExecutable::new(Arc::clone(&ir), Arc::new(witnesses.clone()))
+            MoonVm::new(Arc::clone(&ir), Arc::new(witnesses.clone()))
                 .with_contract_name(name.clone()),
         );
         let init = block_on_ready(executable.initialize(
@@ -679,7 +677,7 @@ impl SimWorld {
         self.contracts.get(addr).ok_or_else(|| {
             SimulatorError::InvalidState(format!(
                 "no contract deployed at {}",
-                moonproof_runtime::contract_address_to_hex(addr)
+                moonproof_vm::contract_address_to_hex(addr)
             ))
         })
     }
@@ -688,7 +686,7 @@ impl SimWorld {
         self.contracts.get_mut(addr).ok_or_else(|| {
             SimulatorError::InvalidState(format!(
                 "no contract deployed at {}",
-                moonproof_runtime::contract_address_to_hex(addr)
+                moonproof_vm::contract_address_to_hex(addr)
             ))
         })
     }
@@ -724,11 +722,11 @@ impl SimWorld {
 
     fn run_call_tree(
         &self,
-        root_exec: &IrExecutable<DynamicWitnesses>,
+        root_exec: &MoonVm<DynamicWitnesses>,
         circuit: &str,
         root_ctx: &CircuitCallContext,
         args: &RuntimeValue,
-    ) -> Result<moonproof_runtime::CallTreeResult> {
+    ) -> Result<moonproof_vm::CallTreeResult> {
         let rng_seed = self
             .clock
             .to_secs()
@@ -746,7 +744,7 @@ impl SimWorld {
             )) {
                 Ok(CallTreeOutcome::Executed(tree)) => return Ok(*tree),
                 Ok(CallTreeOutcome::CalleeRequired(callee_addr)) => {
-                    let hex = moonproof_runtime::contract_address_to_hex(&callee_addr);
+                    let hex = moonproof_vm::contract_address_to_hex(&callee_addr);
                     if session.callee(&callee_addr).is_some() {
                         return Err(SimulatorError::Apply(format!(
                             "circuit {circuit}: callee {hex} was already bound and requested again"
@@ -809,7 +807,7 @@ impl SimWorld {
 
         for (idx, (callee_addr, callee_circuit, callee_exec)) in callees.iter().enumerate() {
             let callee_name = self.contracts.get(callee_addr).map_or_else(
-                || moonproof_runtime::contract_address_to_hex(callee_addr),
+                || moonproof_vm::contract_address_to_hex(callee_addr),
                 |c| c.name.clone(),
             );
             let stats = verified.callee_stats.get(idx).copied().flatten();
@@ -954,19 +952,17 @@ fn derive_contract_address(nonce: u64, name: &str) -> ContractAddress {
     ContractAddress(HashOutput(digest))
 }
 
-fn circuit_error(circuit: &str, error: moonproof_runtime::ContractRuntimeError) -> SimulatorError {
+fn circuit_error(circuit: &str, error: moonproof_vm::ContractRuntimeError) -> SimulatorError {
     match error {
-        moonproof_runtime::ContractRuntimeError::AssertionFailed(reason) => {
-            SimulatorError::Reverted {
-                circuit: circuit.to_owned(),
-                reason,
-            }
-        }
+        moonproof_vm::ContractRuntimeError::AssertionFailed(reason) => SimulatorError::Reverted {
+            circuit: circuit.to_owned(),
+            reason,
+        },
         other => SimulatorError::Apply(format!("circuit {circuit}: {other}")),
     }
 }
 
-/// Poll an already-synchronous [`IrExecutable`] future to completion without
+/// Poll an already-synchronous [`MoonVm`] future to completion without
 /// requiring a Tokio runtime.
 fn block_on_ready<F: Future>(fut: F) -> F::Output {
     let waker = Waker::noop();
@@ -975,7 +971,7 @@ fn block_on_ready<F: Future>(fut: F) -> F::Output {
     match fut.as_mut().poll(&mut cx) {
         Poll::Ready(out) => out,
         Poll::Pending => {
-            unreachable!("IrExecutable futures are synchronous and resolve on first poll")
+            unreachable!("MoonVm futures are synchronous and resolve on first poll")
         }
     }
 }

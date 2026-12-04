@@ -1,4 +1,4 @@
-//! Bindings for [`moonproof_runtime::ledger`] — raw atom decoders +
+//! Bindings for [`moonproof_vm::ledger`] — raw atom decoders +
 //! [`StateValueHandle`] (an opaque wrapper around the on-chain
 //! `StateValue<InMemoryDB>` enum).
 //!
@@ -9,11 +9,11 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::onchain_runtime::state::StateValue;
-use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime::ledger as rt_ledger;
 use moonproof_ir::ir::TypeDescriptor;
 use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_vm::ledger as rt_ledger;
 
 use crate::contract_state::{ContractStateHandle, HistoricMerkleTreeSnapshot, MerkleTreeSnapshot};
 use crate::error::RuntimeError;

@@ -661,7 +661,10 @@ fn adversarial_self_crate_default_type_keywords_and_leading_digits() {
             "Rust emitted illegal `{illegal}`:\n{rust}"
         );
     }
-    assert!(rust.contains("pub struct Self_"));
+    // The contract struct sits inside a macro call, which the formatter
+    // wraps by width, so compare with whitespace collapsed.
+    let flat = rust.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("pub struct Self_"));
     assert!(rust.contains("pub struct crate_"));
     assert!(rust.contains("pub self_: bool"));
 

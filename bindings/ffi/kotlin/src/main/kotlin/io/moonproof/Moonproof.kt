@@ -726,7 +726,7 @@ data class ConstructorResult(
     val initialPrivateState: Any,
 )
 
-suspend fun uniffi.moonproof.IrExecutable.runInitialize(
+suspend fun uniffi.moonproof.MoonVm.runInitialize(
     ctx: ConstructorContext,
     args: RuntimeValue,
 ): ConstructorResult {
@@ -742,7 +742,7 @@ suspend fun uniffi.moonproof.IrExecutable.runInitialize(
     )
 }
 
-suspend fun uniffi.moonproof.IrExecutable.runCircuit(
+suspend fun uniffi.moonproof.MoonVm.runCircuit(
     circuitName: String,
     ctx: CircuitContext,
     args: RuntimeValue,

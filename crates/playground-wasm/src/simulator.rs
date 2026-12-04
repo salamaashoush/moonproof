@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::MoonIr;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
@@ -11,17 +13,15 @@ use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_privacy_audit::{ContractAuditReport, StaticAuditOptions, audit_ir, format_sarif};
-use moonproof_runtime::coverage::{IrCoverageCollector, IrCoverageSnapshot};
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-use moonproof_runtime::ir::witnesses::{ScriptedWitnesses, WitnessResult};
-use moonproof_runtime::ir_executable::{IrExecutable, LedgerFieldSchema};
-use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime::trace::{ExecutionTrace, TraceLevel};
-use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime::zswap_local::CompactZswapLocalState;
-use moonproof_ir::RuntimeValue;
-use moonproof_ir::ir::MoonIr;
+use moonproof_vm::coverage::{IrCoverageCollector, IrCoverageSnapshot};
+use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
+use moonproof_vm::ir::witnesses::{ScriptedWitnesses, WitnessResult};
+use moonproof_vm::ledger as rt_ledger;
+use moonproof_vm::moon_vm::{LedgerFieldSchema, MoonVm};
+use moonproof_vm::trace::{ExecutionTrace, TraceLevel};
+use moonproof_vm::types::CoinPublicKey;
+use moonproof_vm::walker as rt_walker;
+use moonproof_vm::zswap_local::CompactZswapLocalState;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
@@ -500,8 +500,8 @@ impl PlaygroundEngine {
             .clone();
 
         let witnesses = Arc::new(build_witness_map(&compiled.ir, &witness_overrides));
-        let exec = IrExecutable::new(compiled.ir.clone(), witnesses)
-            .with_contract_name(compiled.name.clone());
+        let exec =
+            MoonVm::new(compiled.ir.clone(), witnesses).with_contract_name(compiled.name.clone());
 
         let ctor_runtime_args = encode_constructor_args(&compiled.ir, constructor_args)?;
         let priv_state = json_to_runtime_value_untyped(initial_private_state)?;
@@ -565,7 +565,7 @@ impl PlaygroundEngine {
             .values()
             .filter_map(|inst| {
                 let compiled = self.compiled.get(&inst.contract_name)?;
-                let exec = IrExecutable::new(
+                let exec = MoonVm::new(
                     compiled.ir.clone(),
                     Arc::new(build_witness_map(&compiled.ir, &inst.witness_overrides)),
                 );
@@ -593,7 +593,7 @@ impl PlaygroundEngine {
             .compiled
             .get(&inst.contract_name)
             .ok_or_else(|| format!("missing compiled IR for `{}`", inst.contract_name))?;
-        let exec = IrExecutable::new(
+        let exec = MoonVm::new(
             compiled.ir.clone(),
             Arc::new(build_witness_map(&compiled.ir, &inst.witness_overrides)),
         );
@@ -691,8 +691,8 @@ impl PlaygroundEngine {
         }
 
         let witnesses = Arc::new(build_witness_map(&compiled.ir, &merged_witnesses));
-        let exec = IrExecutable::new(compiled.ir.clone(), witnesses)
-            .with_contract_name(compiled.name.clone());
+        let exec =
+            MoonVm::new(compiled.ir.clone(), witnesses).with_contract_name(compiled.name.clone());
 
         let ledger_before = read_all_ledger_fields(&inst_snapshot.state, &exec);
         let encoded_args = encode_circuit_args(&compiled.ir, circuit_name, args)?;
@@ -817,8 +817,7 @@ impl PlaygroundEngine {
 }
 
 fn build_witness_map(ir: &MoonIr, overrides: &BTreeMap<String, JsonValue>) -> ScriptedWitnesses {
-    let mut witness_types: HashMap<String, moonproof_ir::ir::TypeDescriptor> =
-        HashMap::new();
+    let mut witness_types: HashMap<String, moonproof_ir::ir::TypeDescriptor> = HashMap::new();
     for w in &ir.witnesses {
         witness_types.insert(w.name.clone(), w.result_type.clone());
     }
@@ -907,9 +906,9 @@ fn derive_contract_address(contract_name: &str, sender: &str, nonce: u64) -> [u8
 }
 
 /// Read every ledger field in `state` using the executable's parsed schemas.
-fn read_all_ledger_fields<W: moonproof_runtime::ir::witnesses::Witnesses>(
+fn read_all_ledger_fields<W: moonproof_vm::ir::witnesses::Witnesses>(
     state: &ContractState<InMemoryDB>,
-    exec: &IrExecutable<W>,
+    exec: &MoonVm<W>,
 ) -> JsonValue {
     let mut map = serde_json::Map::new();
     for (idx, field) in exec.ir().ledger.iter().enumerate() {
@@ -919,9 +918,9 @@ fn read_all_ledger_fields<W: moonproof_runtime::ir::witnesses::Witnesses>(
     JsonValue::Object(map)
 }
 
-fn read_single_ledger_field<W: moonproof_runtime::ir::witnesses::Witnesses>(
+fn read_single_ledger_field<W: moonproof_vm::ir::witnesses::Witnesses>(
     state: &ContractState<InMemoryDB>,
-    exec: &IrExecutable<W>,
+    exec: &MoonVm<W>,
     idx: usize,
 ) -> JsonValue {
     let Some(schema) = exec.ledger_schema(idx) else {
@@ -1084,7 +1083,7 @@ fn render_lcov(contract_name: &str, snap: &IrCoverageSnapshot) -> String {
     out
 }
 
-/// Poll an already-ready future (`IrExecutable::initialize` and
+/// Poll an already-ready future (`MoonVm::initialize` and
 /// `execute_circuit_instrumented` complete synchronously without yielding).
 fn poll_ready<F: std::future::Future>(fut: F) -> F::Output {
     use std::task::{Context, Poll, Waker};
@@ -1093,6 +1092,6 @@ fn poll_ready<F: std::future::Future>(fut: F) -> F::Output {
     let mut fut = std::pin::pin!(fut);
     match fut.as_mut().poll(&mut cx) {
         Poll::Ready(out) => out,
-        Poll::Pending => panic!("moonproof IrExecutable future yielded unexpectedly"),
+        Poll::Pending => panic!("moonproof MoonVm future yielded unexpectedly"),
     }
 }

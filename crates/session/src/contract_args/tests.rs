@@ -2,8 +2,8 @@
 //! runtime's `encode_literal` and the resulting `AlignedValue` matches
 //! a hand-rolled expected value.
 
-use moonproof_runtime::ir::descriptor::encode_literal;
 use moonproof_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
+use moonproof_vm::ir::descriptor::encode_literal;
 
 /// Test-local helper: build a `RuntimeValue` via JSON literal syntax.
 macro_rules! rv {

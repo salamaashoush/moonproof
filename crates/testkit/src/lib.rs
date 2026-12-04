@@ -46,13 +46,13 @@ pub use invariant::{
     HostInvariantStep,
 };
 pub use ledger::read as read_ledger_field;
-pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
 pub use moonproof_ir::RuntimeValue;
 pub use moonproof_simulator::{
     ActionRecord, AuditRule, CircuitProfile, ContractAuditReport, FieldChange, InvariantConfig,
     InvariantDirective, InvariantDriver, LedgerValue, Severity, SinkKind, StateDiff,
     StaticAuditOptions, StaticFinding, WitnessCall, WitnessSnapshot, ZkirCheckReport,
 };
+pub use moonproof_vm::{ExecutionTrace, TraceEvent, TraceLevel};
 #[cfg(feature = "network")]
 pub use network::{NetworkChain, RngSource};
 pub use project::Project;

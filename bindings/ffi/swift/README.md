@@ -4,7 +4,7 @@ UniFFI bindings of [`moonproof-ffi`](../../../crates/ffi) for Swift.
 
 ```swift
 import Moonproof
-let executable = try IrExecutable.fromCborSlice(cbor, witnesses)
+let executable = try MoonVm.fromCborSlice(cbor, witnesses)
 ```
 
 ## Install

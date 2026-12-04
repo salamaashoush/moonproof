@@ -34,7 +34,7 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
     def initialize(witnesses)
       @witnesses_callback = witnesses
       @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)
-      @executable = Moonproof::IrExecutable.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)
+      @executable = Moonproof::MoonVm.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)
       @ledger_schemas = @executable.ledger_schemas
       @circuits = Circuits.new(@executable)
       @impure_circuits = @circuits
