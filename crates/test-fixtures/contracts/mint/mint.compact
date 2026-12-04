@@ -22,7 +22,7 @@
 //   - exercise the `zswap_state_to_offer` translator that wires
 //     circuit-emitted outputs into the on-chain Transaction's offer.
 //
-// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// Regenerate with `cargo xtask fixtures`; the compiled `.zkir`,
 // `.bzkir`, `.prover`, and `.verifier` outputs are committed alongside
 // this source so downstream builds don't need `compactc`.
 

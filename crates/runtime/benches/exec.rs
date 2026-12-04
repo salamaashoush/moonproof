@@ -66,8 +66,7 @@ impl Witnesses for RegistryWitnesses {
 }
 
 /// `MerkleTreePath<8, Bytes<32>>` witness value — `{ leaf, path: [{
-/// sibling, goes_left } × 8] }`, matching the compact-std shape the
-/// fork IR encodes. Leaf is `0x11…` to match `residentCountry`.
+/// sibling, goes_left } × 8] }`, matching the compact-std shape. Leaf is `0x11…` to match `residentCountry`.
 fn merkle_path_8() -> Value {
     let mut inner = BTreeMap::new();
     inner.insert("leaf".to_string(), Value::Bytes(vec![0x11u8; 32]));

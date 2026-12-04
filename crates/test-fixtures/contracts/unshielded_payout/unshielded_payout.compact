@@ -8,7 +8,7 @@
 // `withdraw` sends from that balance to a user, the same claim made
 // from funds the contract already holds.
 //
-// Compile with `scripts/compile-fixtures.sh`.
+// Regenerate with `cargo xtask fixtures`.
 
 import CompactStandardLibrary;
 

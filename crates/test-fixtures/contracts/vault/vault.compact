@@ -22,7 +22,7 @@
 // `sendShielded` call, which the call-tx pipeline must anchor against
 // the live `ZswapChainState` via a `ContractInputContext`.
 //
-// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// Regenerate with `cargo xtask fixtures`; the compiled `.zkir`,
 // `.bzkir`, `.prover`, and `.verifier` outputs are committed
 // alongside this source.
 

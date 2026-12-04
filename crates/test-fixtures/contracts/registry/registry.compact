@@ -14,7 +14,7 @@
 //   - `submit_call_tx` invokes the serializer on the next private
 //     state, persisting it under the caller's chosen `PrivateStateId`.
 //
-// Compile with `scripts/compile-fixtures.sh`; outputs are committed.
+// Regenerate with `cargo xtask fixtures`; outputs are committed.
 
 import CompactStandardLibrary;
 

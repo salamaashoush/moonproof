@@ -1,7 +1,7 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/adder/",
+  "sourceRoot": "../",
   "sources": ["adder.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAGA;;;;;;;;;;MAIA,AAAA,GAGC;;;;;cAHkB,OAAY;;;;;;;;;;;;;;;;;;yCAAZ,OAAY;;;;;;;sEAAZ,OAAY;;;;OAG9B;;;;GACA;EARD;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;yEAA2B;;;;;;;GAM1B;EAJD,AAAA,YAGC,4BAHkB,OAAY;UAC7B,KAAK,qDAAG;;;;;;;;;;;yIAAK;4CAAY,OAAK;IAA9B;;;;;;;2HAAA,KAAK;;yEAAA;mCACE;;;;;;;;;;;wGAAK;GACb;;;;;;;;;;;;;;;;IALD;qCAAA;;;;;;;;;;;0GAA2B;KAAA;;;;;;;;;;;;;;;;;;"

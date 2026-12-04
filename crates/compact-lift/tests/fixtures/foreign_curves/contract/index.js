@@ -510,7 +510,7 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('myKey',
                                      'argument 1 (as invoked from Typescript)',
-                                     'foreign_curves.compact line 73 char 1',
+                                     'extracted_foreign_curves.compact line 73 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
@@ -1053,25 +1053,25 @@ export class Contract {
                                                  32,
                                                  b_0,
                                                  'Secp256k1Scalar',
-                                                 'foreign_curves.compact line 78 char 20'),
+                                                 'extracted_foreign_curves.compact line 78 char 20'),
             __compactRuntime.convertBytesToField(115792089210356248762697446949407573530086143415290314195533631308867097853950n,
                                                  32,
                                                  b_0,
                                                  'Secp256r1Base',
-                                                 'foreign_curves.compact line 78 char 42'),
+                                                 'extracted_foreign_curves.compact line 78 char 42'),
             __compactRuntime.convertBytesToField(7237005577332262213973186563042994240857116359379907606001950938285454250988n,
                                                  64,
                                                  w_0,
                                                  'Curve25519Scalar',
-                                                 'foreign_curves.compact line 78 char 62'),
+                                                 'extracted_foreign_curves.compact line 78 char 62'),
             __compactRuntime.convertBytesToField(57896044618658097711785492504343953926634992332820282019728792003956564819948n,
                                                  32,
                                                  b_0,
                                                  'Curve25519Base',
-                                                 'foreign_curves.compact line 78 char 85'),
+                                                 'extracted_foreign_curves.compact line 78 char 85'),
             __compactRuntime.convertBigintToBytes(32,
                                                   x_0,
-                                                  'foreign_curves.compact line 78 char 106')];
+                                                  'extracted_foreign_curves.compact line 78 char 106')];
   }
   _verifyK1_0(h_0, sig_0, pk_0) {
     return this._secp256k1EcdsaVerify_0(h_0, sig_0, pk_0);
@@ -1145,14 +1145,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_SECP256K1_BASE)) {
       __compactRuntime.typeError('k1BaseOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 8 char 1',
+                                 'extracted_foreign_curves.compact line 8 char 1',
                                  'Secp256k1Base',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_SECP256K1_BASE)) {
       __compactRuntime.typeError('k1BaseOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 8 char 1',
+                                 'extracted_foreign_curves.compact line 8 char 1',
                                  'Secp256k1Base',
                                  b_0)
     }
@@ -1167,14 +1167,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('k1ScalarOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 12 char 1',
+                                 'extracted_foreign_curves.compact line 12 char 1',
                                  'Secp256k1Scalar',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('k1ScalarOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 12 char 1',
+                                 'extracted_foreign_curves.compact line 12 char 1',
                                  'Secp256k1Scalar',
                                  b_0)
     }
@@ -1189,14 +1189,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_SECP256R1_BASE)) {
       __compactRuntime.typeError('r1BaseOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 16 char 1',
+                                 'extracted_foreign_curves.compact line 16 char 1',
                                  'Secp256r1Base',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_SECP256R1_BASE)) {
       __compactRuntime.typeError('r1BaseOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 16 char 1',
+                                 'extracted_foreign_curves.compact line 16 char 1',
                                  'Secp256r1Base',
                                  b_0)
     }
@@ -1211,14 +1211,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('r1ScalarOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 20 char 1',
+                                 'extracted_foreign_curves.compact line 20 char 1',
                                  'Secp256r1Scalar',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('r1ScalarOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 20 char 1',
+                                 'extracted_foreign_curves.compact line 20 char 1',
                                  'Secp256r1Scalar',
                                  b_0)
     }
@@ -1233,14 +1233,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_CURVE25519_BASE)) {
       __compactRuntime.typeError('c25519BaseOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 24 char 1',
+                                 'extracted_foreign_curves.compact line 24 char 1',
                                  'Curve25519Base',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_CURVE25519_BASE)) {
       __compactRuntime.typeError('c25519BaseOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 24 char 1',
+                                 'extracted_foreign_curves.compact line 24 char 1',
                                  'Curve25519Base',
                                  b_0)
     }
@@ -1255,14 +1255,14 @@ export const pureCircuits = {
     if (!(typeof(a_0) === 'bigint' && a_0 >= 0 && a_0 <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('c25519ScalarOps',
                                  'argument 1',
-                                 'foreign_curves.compact line 28 char 1',
+                                 'extracted_foreign_curves.compact line 28 char 1',
                                  'Curve25519Scalar',
                                  a_0)
     }
     if (!(typeof(b_0) === 'bigint' && b_0 >= 0 && b_0 <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('c25519ScalarOps',
                                  'argument 2',
-                                 'foreign_curves.compact line 28 char 1',
+                                 'extracted_foreign_curves.compact line 28 char 1',
                                  'Curve25519Scalar',
                                  b_0)
     }
@@ -1277,14 +1277,14 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('k1Points',
                                  'argument 1',
-                                 'foreign_curves.compact line 32 char 1',
+                                 'extracted_foreign_curves.compact line 32 char 1',
                                  'Secp256k1Scalar',
                                  s_0)
     }
     if (!(typeof(t_0) === 'bigint' && t_0 >= 0 && t_0 <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('k1Points',
                                  'argument 2',
-                                 'foreign_curves.compact line 32 char 1',
+                                 'extracted_foreign_curves.compact line 32 char 1',
                                  'Secp256k1Scalar',
                                  t_0)
     }
@@ -1298,7 +1298,7 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('k1Identity',
                                  'argument 1',
-                                 'foreign_curves.compact line 39 char 1',
+                                 'extracted_foreign_curves.compact line 39 char 1',
                                  'Secp256k1Scalar',
                                  s_0)
     }
@@ -1313,14 +1313,14 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('r1Points',
                                  'argument 1',
-                                 'foreign_curves.compact line 43 char 1',
+                                 'extracted_foreign_curves.compact line 43 char 1',
                                  'Secp256r1Scalar',
                                  s_0)
     }
     if (!(typeof(t_0) === 'bigint' && t_0 >= 0 && t_0 <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('r1Points',
                                  'argument 2',
-                                 'foreign_curves.compact line 43 char 1',
+                                 'extracted_foreign_curves.compact line 43 char 1',
                                  'Secp256r1Scalar',
                                  t_0)
     }
@@ -1334,7 +1334,7 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('r1Identity',
                                  'argument 1',
-                                 'foreign_curves.compact line 50 char 1',
+                                 'extracted_foreign_curves.compact line 50 char 1',
                                  'Secp256r1Scalar',
                                  s_0)
     }
@@ -1349,14 +1349,14 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('c25519Points',
                                  'argument 1',
-                                 'foreign_curves.compact line 54 char 1',
+                                 'extracted_foreign_curves.compact line 54 char 1',
                                  'Curve25519Scalar',
                                  s_0)
     }
     if (!(typeof(t_0) === 'bigint' && t_0 >= 0 && t_0 <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('c25519Points',
                                  'argument 2',
-                                 'foreign_curves.compact line 54 char 1',
+                                 'extracted_foreign_curves.compact line 54 char 1',
                                  'Curve25519Scalar',
                                  t_0)
     }
@@ -1370,7 +1370,7 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('c25519Identity',
                                  'argument 1',
-                                 'foreign_curves.compact line 61 char 1',
+                                 'extracted_foreign_curves.compact line 61 char 1',
                                  'Curve25519Scalar',
                                  s_0)
     }
@@ -1384,7 +1384,7 @@ export const pureCircuits = {
     if (!(typeof(s_0) === 'bigint' && s_0 >= 0 && s_0 <= __compactRuntime.MAX_JUBJUB_SCALAR)) {
       __compactRuntime.typeError('jubjubNeg',
                                  'argument 1',
-                                 'foreign_curves.compact line 65 char 1',
+                                 'extracted_foreign_curves.compact line 65 char 1',
                                  'JubjubScalar',
                                  s_0)
     }
@@ -1399,14 +1399,14 @@ export const pureCircuits = {
     if (!(Array.isArray(v_0) && v_0.length === 3 && v_0.every((t) => typeof(t) === 'bigint' && t >= 0 && t <= __compactRuntime.MAX_FIELD))) {
       __compactRuntime.typeError('hashes',
                                  'argument 1',
-                                 'foreign_curves.compact line 69 char 1',
+                                 'extracted_foreign_curves.compact line 69 char 1',
                                  'Vector<3, Field>',
                                  v_0)
     }
     if (!(b_0.buffer instanceof ArrayBuffer && b_0.BYTES_PER_ELEMENT === 1 && b_0.length === 5)) {
       __compactRuntime.typeError('hashes',
                                  'argument 2',
-                                 'foreign_curves.compact line 69 char 1',
+                                 'extracted_foreign_curves.compact line 69 char 1',
                                  'Bytes<5>',
                                  b_0)
     }
@@ -1422,21 +1422,21 @@ export const pureCircuits = {
     if (!(b_0.buffer instanceof ArrayBuffer && b_0.BYTES_PER_ELEMENT === 1 && b_0.length === 32)) {
       __compactRuntime.typeError('casts',
                                  'argument 1',
-                                 'foreign_curves.compact line 77 char 1',
+                                 'extracted_foreign_curves.compact line 77 char 1',
                                  'Bytes<32>',
                                  b_0)
     }
     if (!(w_0.buffer instanceof ArrayBuffer && w_0.BYTES_PER_ELEMENT === 1 && w_0.length === 64)) {
       __compactRuntime.typeError('casts',
                                  'argument 2',
-                                 'foreign_curves.compact line 77 char 1',
+                                 'extracted_foreign_curves.compact line 77 char 1',
                                  'Bytes<64>',
                                  w_0)
     }
     if (!(typeof(x_0) === 'bigint' && x_0 >= 0 && x_0 <= __compactRuntime.MAX_SECP256R1_BASE)) {
       __compactRuntime.typeError('casts',
                                  'argument 3',
-                                 'foreign_curves.compact line 77 char 1',
+                                 'extracted_foreign_curves.compact line 77 char 1',
                                  'Secp256r1Base',
                                  x_0)
     }
@@ -1452,21 +1452,21 @@ export const pureCircuits = {
     if (!(h_0.buffer instanceof ArrayBuffer && h_0.BYTES_PER_ELEMENT === 1 && h_0.length === 32)) {
       __compactRuntime.typeError('verifyK1',
                                  'argument 1',
-                                 'foreign_curves.compact line 81 char 1',
+                                 'extracted_foreign_curves.compact line 81 char 1',
                                  'Bytes<32>',
                                  h_0)
     }
     if (!(typeof(sig_0) === 'object' && typeof(sig_0.r) === 'bigint' && sig_0.r >= 0 && sig_0.r <= __compactRuntime.MAX_SECP256K1_SCALAR && typeof(sig_0.s) === 'bigint' && sig_0.s >= 0 && sig_0.s <= __compactRuntime.MAX_SECP256K1_SCALAR)) {
       __compactRuntime.typeError('verifyK1',
                                  'argument 2',
-                                 'foreign_curves.compact line 81 char 1',
+                                 'extracted_foreign_curves.compact line 81 char 1',
                                  'struct Secp256k1EcdsaSignature<r: Secp256k1Scalar, s: Secp256k1Scalar>',
                                  sig_0)
     }
     if (!(__compactRuntime.isValidSecp256k1Point(pk_0))) {
       __compactRuntime.typeError('verifyK1',
                                  'argument 3',
-                                 'foreign_curves.compact line 81 char 1',
+                                 'extracted_foreign_curves.compact line 81 char 1',
                                  'Secp256k1Point',
                                  pk_0)
     }
@@ -1482,21 +1482,21 @@ export const pureCircuits = {
     if (!(h_0.buffer instanceof ArrayBuffer && h_0.BYTES_PER_ELEMENT === 1 && h_0.length === 32)) {
       __compactRuntime.typeError('verifyR1',
                                  'argument 1',
-                                 'foreign_curves.compact line 85 char 1',
+                                 'extracted_foreign_curves.compact line 85 char 1',
                                  'Bytes<32>',
                                  h_0)
     }
     if (!(typeof(sig_0) === 'object' && typeof(sig_0.r) === 'bigint' && sig_0.r >= 0 && sig_0.r <= __compactRuntime.MAX_SECP256R1_SCALAR && typeof(sig_0.s) === 'bigint' && sig_0.s >= 0 && sig_0.s <= __compactRuntime.MAX_SECP256R1_SCALAR)) {
       __compactRuntime.typeError('verifyR1',
                                  'argument 2',
-                                 'foreign_curves.compact line 85 char 1',
+                                 'extracted_foreign_curves.compact line 85 char 1',
                                  'struct Secp256r1EcdsaSignature<r: Secp256r1Scalar, s: Secp256r1Scalar>',
                                  sig_0)
     }
     if (!(__compactRuntime.isValidSecp256r1Point(pk_0))) {
       __compactRuntime.typeError('verifyR1',
                                  'argument 3',
-                                 'foreign_curves.compact line 85 char 1',
+                                 'extracted_foreign_curves.compact line 85 char 1',
                                  'Secp256r1Point',
                                  pk_0)
     }
@@ -1512,21 +1512,21 @@ export const pureCircuits = {
     if (!(msg_0.buffer instanceof ArrayBuffer && msg_0.BYTES_PER_ELEMENT === 1 && msg_0.length === 5)) {
       __compactRuntime.typeError('verifyEd',
                                  'argument 1',
-                                 'foreign_curves.compact line 89 char 1',
+                                 'extracted_foreign_curves.compact line 89 char 1',
                                  'Bytes<5>',
                                  msg_0)
     }
     if (!(typeof(sig_0) === 'object' && __compactRuntime.isValidCurve25519Point(sig_0.r) && typeof(sig_0.s) === 'bigint' && sig_0.s >= 0 && sig_0.s <= __compactRuntime.MAX_CURVE25519_SCALAR)) {
       __compactRuntime.typeError('verifyEd',
                                  'argument 2',
-                                 'foreign_curves.compact line 89 char 1',
+                                 'extracted_foreign_curves.compact line 89 char 1',
                                  'struct Ed25519Signature<r: Curve25519Point, s: Curve25519Scalar>',
                                  sig_0)
     }
     if (!(__compactRuntime.isValidCurve25519Point(pk_0))) {
       __compactRuntime.typeError('verifyEd',
                                  'argument 3',
-                                 'foreign_curves.compact line 89 char 1',
+                                 'extracted_foreign_curves.compact line 89 char 1',
                                  'Curve25519Point',
                                  pk_0)
     }
@@ -1540,7 +1540,7 @@ export const pureCircuits = {
     if (!(__compactRuntime.isValidSecp256k1Point(pk_0))) {
       __compactRuntime.typeError('ethAddress',
                                  'argument 1',
-                                 'foreign_curves.compact line 93 char 1',
+                                 'extracted_foreign_curves.compact line 93 char 1',
                                  'Secp256k1Point',
                                  pk_0)
     }

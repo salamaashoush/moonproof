@@ -5,7 +5,7 @@
 // integration tests as the simplest end-to-end shape that exercises
 // `ContractDeploy` → `ContractCallPrototype` → proof → submit.
 //
-// Compile with `scripts/compile-fixtures.sh`; the compiled `.zkir`,
+// Regenerate with `cargo xtask fixtures`; the compiled `.zkir`,
 // `.bzkir`, `.prover`, and `.verifier` outputs are committed alongside
 // this source so downstream builds don't need `compactc`.
 

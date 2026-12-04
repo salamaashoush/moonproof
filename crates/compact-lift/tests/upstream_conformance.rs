@@ -1,8 +1,8 @@
 //! 3-way differential conformance suite:
 //!
 //!   Upstream `contract/index.js` (`@midnight-ntwrk/compact-runtime` 0.22.0)
-//!     == Moonproof Fork IR (`contract.mpir` on `IrExecutable`)
-//!     == Moonproof Lifted IR (`moonproof_compact_lift::lift_index_js` on `IrExecutable`)
+//!     == the built `contract.mpir`, loaded from disk and run on the AST interpreter
+//!     == freshly lifted IR (`moonproof_compact_lift::lift_index_js`) on the bytecode VM
 //!
 //! For every constructor and stateful circuit call (including revert boundary
 //! cases), all three engines receive identical inputs, initial state, caller
@@ -625,22 +625,22 @@ fn shared_worker() -> Option<&'static Mutex<WorkerProcess>> {
 }
 
 // =====================================================================
-// 3-Way Conformance Session (Upstream JS == Fork IR == Lifted IR)
+// 3-Way Conformance Session (upstream JS == built IR on the interpreter == lifted IR on the VM)
 // =====================================================================
 
 struct ConformanceSession {
     fixture_name: String,
     contract_js: PathBuf,
     witness_names: Vec<String>,
-    fork_exec: IrExecutable<SharedScriptedWitnesses>,
-    fork_wits: Arc<SharedScriptedWitnesses>,
+    built_exec: IrExecutable<SharedScriptedWitnesses>,
+    built_wits: Arc<SharedScriptedWitnesses>,
     lifted_exec: IrExecutable<SharedScriptedWitnesses>,
     lifted_wits: Arc<SharedScriptedWitnesses>,
     upstream_state_hex: String,
-    fork_state: ContractState<InMemoryDB>,
+    built_state: ContractState<InMemoryDB>,
     lifted_state: ContractState<InMemoryDB>,
     upstream_private_state: JsonValue,
-    fork_private_state: Value,
+    built_private_state: Value,
     lifted_private_state: Value,
     coin_pk: [u8; 32],
     contract_addr: [u8; 32],
@@ -657,18 +657,18 @@ impl ConformanceSession {
         let worker = shared_worker()?;
         let dir = fixture_dir(fixture);
         let contract_js = dir.join("contract/index.js");
-        let fork_ir_path = dir.join("contract.mpir");
+        let built_ir_path = dir.join("contract.mpir");
 
-        let fork_wits = Arc::new(SharedScriptedWitnesses::default());
+        let built_wits = Arc::new(SharedScriptedWitnesses::default());
         let lifted_wits = Arc::new(SharedScriptedWitnesses::default());
-        let fork_exec = IrExecutable::from_path(&fork_ir_path, Arc::clone(&fork_wits))
-            .unwrap_or_else(|e| panic!("{fixture}: load fork IR: {e}"));
+        let built_exec = IrExecutable::from_path(&built_ir_path, Arc::clone(&built_wits))
+            .unwrap_or_else(|e| panic!("{fixture}: load built IR: {e}"));
         let lifted_ir = moonproof_compact_lift::lift_index_js(&dir)
             .unwrap_or_else(|e| panic!("{fixture}: lift index.js: {e}"));
         let lifted_exec = IrExecutable::new(Arc::new(lifted_ir), Arc::clone(&lifted_wits));
 
         // User-declared witnesses only (exclude internal zswap hooks).
-        let witness_names: Vec<String> = fork_exec
+        let witness_names: Vec<String> = built_exec
             .ir()
             .witnesses
             .iter()
@@ -700,7 +700,7 @@ impl ConformanceSession {
         let upstream_state_hex = js_resp.state_hex.expect("upstream init stateHex");
         let upstream_data = state_data_bytes_from_upstream_hex(&upstream_state_hex);
 
-        // 2. Fork IR `initialize`
+        // 2. Built IR `initialize`
         let rust_ctor_arg = match ctor_args {
             [] => Value::Null,
             [single] => single.to_rust_value(),
@@ -717,20 +717,20 @@ impl ConformanceSession {
             time: None,
         };
 
-        fork_wits.load(&witness_script);
-        let fork_init = fork_exec
+        built_wits.load(&witness_script);
+        let built_init = built_exec
             .initialize(make_ctor_ctx(), rust_ctor_arg.clone())
             .await
-            .unwrap_or_else(|e| panic!("{fixture}: fork IR initialize failed: {e}"));
-        let fork_data = canonical_state_data_bytes(&fork_init.initial_contract_state);
+            .unwrap_or_else(|e| panic!("{fixture}: built IR initialize failed: {e}"));
+        let built_data = canonical_state_data_bytes(&built_init.initial_contract_state);
         assert_eq!(
-            fork_data, upstream_data,
-            "{fixture}: initial StateValue bytes diverge (fork IR vs upstream JS)"
+            built_data, upstream_data,
+            "{fixture}: initial StateValue bytes diverge (built IR vs upstream JS)"
         );
         assert_eq!(
-            fork_wits.take_calls(),
+            built_wits.take_calls(),
             js_resp.witness_calls,
-            "{fixture}: init witness call log diverges (fork IR vs upstream JS)"
+            "{fixture}: init witness call log diverges (built IR vs upstream JS)"
         );
 
         // 3. Lifted IR `initialize`
@@ -754,15 +754,15 @@ impl ConformanceSession {
             fixture_name: fixture.to_owned(),
             contract_js,
             witness_names,
-            fork_exec,
-            fork_wits,
+            built_exec,
+            built_wits,
             lifted_exec,
             lifted_wits,
             upstream_state_hex,
-            fork_state: fork_init.initial_contract_state,
+            built_state: built_init.initial_contract_state,
             lifted_state: lifted_init.initial_contract_state,
             upstream_private_state: initial_private_state.to_wire_json(),
-            fork_private_state: fork_init.initial_private_state,
+            built_private_state: built_init.initial_private_state,
             lifted_private_state: lifted_init.initial_private_state,
             coin_pk: DEFAULT_COIN_PK,
             contract_addr: DEFAULT_CONTRACT_ADDR,
@@ -802,26 +802,28 @@ impl ConformanceSession {
             .request(&js_req)
             .unwrap_or_else(|e| panic!("{label}: worker call RPC error: {e}"));
 
-        // 2. Fork IR call
+        // 2. Built IR call, on the AST interpreter
         let rust_args = match args {
             [] => Value::Null,
             [single] => single.to_rust_value(),
             many => Value::Array(many.iter().map(DualVal::to_rust_value).collect()),
         };
-        self.fork_wits.load(&witness_script);
-        let fork_res = self
-            .fork_exec
-            .execute_circuit(
+        self.built_wits.load(&witness_script);
+        let built_res = self
+            .built_exec
+            .execute_circuit_traced(
                 circuit,
                 CircuitCallContext {
                     contract_address: ContractAddress(HashOutput(self.contract_addr)),
-                    contract_state: self.fork_state.clone(),
-                    private_state: self.fork_private_state.clone(),
+                    contract_state: self.built_state.clone(),
+                    private_state: self.built_private_state.clone(),
                     ledger_parameters: INITIAL_PARAMETERS,
                     coin_public_key: CoinPublicKey(self.coin_pk),
                     tblock: Timestamp::from_secs(tblock_secs),
                 },
                 rust_args.clone(),
+                moonproof_runtime::TraceLevel::Calls,
+                None,
             )
             .await;
 
@@ -849,12 +851,12 @@ impl ConformanceSession {
             js_resp.ok, expect_ok, js_resp.error
         );
         assert_eq!(
-            fork_res.is_ok(),
+            built_res.is_ok(),
             expect_ok,
-            "{label}: fork IR ok={} != expected ok={} (err={:?})",
-            fork_res.is_ok(),
+            "{label}: built IR ok={} != expected ok={} (err={:?})",
+            built_res.is_ok(),
             expect_ok,
-            fork_res.as_ref().err()
+            built_res.as_ref().err()
         );
         assert_eq!(
             lifted_res.is_ok(),
@@ -869,14 +871,14 @@ impl ConformanceSession {
             return;
         }
 
-        let fork_out = fork_res.unwrap();
+        let built_out = built_res.unwrap();
         let lifted_out = lifted_res.unwrap();
         let js_state_hex = js_resp.state_hex.expect("upstream next stateHex");
         let js_data = state_data_bytes_from_upstream_hex(&js_state_hex);
         let js_zswap = js_resp.zswap.expect("upstream zswap");
 
         for (engine, out, wits) in [
-            ("fork IR", &fork_out, &self.fork_wits),
+            ("built IR", &built_out, &self.built_wits),
             ("lifted IR", &lifted_out, &self.lifted_wits),
         ] {
             // (a) On-chain ledger StateValue bytes
@@ -918,7 +920,7 @@ impl ConformanceSession {
                 );
             } else {
                 // Pure circuits skip `callProofDataTrace` in upstream JS;
-                // verify scalar/bool return parity + Fork vs Lifted AlignedValue parity.
+                // verify scalar/bool return parity + built vs lifted AlignedValue parity.
                 if let Some(js_bool) = js_resp.result.as_bool() {
                     assert_eq!(
                         out.result,
@@ -927,9 +929,9 @@ impl ConformanceSession {
                     );
                 }
                 assert_eq!(
-                    NormAlignedValue::from_rust(&fork_out.output),
+                    NormAlignedValue::from_rust(&built_out.output),
                     NormAlignedValue::from_rust(&lifted_out.output),
-                    "{label}: pure circuit output diverges (fork IR vs lifted IR)"
+                    "{label}: pure circuit output diverges (built IR vs lifted IR)"
                 );
             }
             // (f) Zswap local state (currentIndex, inputs, outputs)
@@ -948,9 +950,9 @@ impl ConformanceSession {
 
         // Advance chained state for subsequent calls.
         self.upstream_state_hex = js_state_hex;
-        self.fork_state = fork_out.next_contract_state;
+        self.built_state = built_out.next_contract_state;
         self.lifted_state = lifted_out.next_contract_state;
-        self.fork_private_state = fork_out.next_private_state;
+        self.built_private_state = built_out.next_private_state;
         self.lifted_private_state = lifted_out.next_private_state;
     }
 }
