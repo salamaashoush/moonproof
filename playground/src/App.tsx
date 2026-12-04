@@ -4,17 +4,20 @@ import {
   type CommandMenuGroup,
   EmptyState,
   IconButton,
+  SettingsView,
   ShareDialog,
   type SourceLocation,
   ThemeToggle,
   ToolbarSeparator,
+  defineSettings,
   toast,
   useCommands,
 } from "@barqjs/arc";
-import { portTransport } from "@barqjs/arc-code";
+import { languageLabel, languageOfPath, portTransport } from "@barqjs/arc-code";
 import {
   MonacoEditor,
   type MonacoInlineAnnotation,
+  editorCommands,
   monacoLanguageClient,
 } from "@barqjs/arc-monaco";
 import { place } from "@barqjs/arc/style";
@@ -24,8 +27,8 @@ import {
   type DocumentEditor,
   FileExplorer,
   type LogEntry,
+  type OpenOptions,
   PaneHeader,
-  type Problem,
   ProblemsPanel,
   type ReplHandle,
   type ReplOutput,
@@ -42,7 +45,9 @@ import {
   nameOf,
   openDocuments,
   problemCounts,
+  syncDocuments,
   virtualFs,
+  workspaceProblems,
 } from "@barqjs/arc-workbench";
 import {
   type Child,
@@ -71,23 +76,24 @@ import { Play } from "@barqjs/lucide/icons/play";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { RotateCw } from "@barqjs/lucide/icons/rotate-cw";
 import { Search } from "@barqjs/lucide/icons/search";
+import { Settings as SettingsIcon } from "@barqjs/lucide/icons/settings";
 import { Share2 } from "@barqjs/lucide/icons/share-2";
 import { Wallet as WalletIcon } from "@barqjs/lucide/icons/wallet";
-import { WandSparkles } from "@barqjs/lucide/icons/wand-sparkles";
+import { persisted, persistedSession } from "@barqjs/primitives/storage";
 import { readUrlState } from "@barqjs/primitives/url-state";
 import * as monaco from "monaco-editor";
 import { ConnectDialog } from "@moonproof/wallet-ui";
 
-import { registerCompactLanguages } from "./compact/language.ts";
+import { registerCompact } from "./compact/language.ts";
 import {
   LOCAL_PROOF_SERVER_URL,
   LiveWalletSession,
+  WALLET_VAULT_KEY,
   cancelPendingWalletConnect,
-  loadWalletVault,
+  initialWalletVault,
   probeProofServer,
   randomSeedHex,
   remoteInstanceToSummary,
-  saveWalletVault,
   type InAppWalletProfile,
   type LiveWalletSnapshot,
   type ProofServerMode,
@@ -125,7 +131,7 @@ import {
   type NetworkTarget,
   type RemoteNetworkStatus,
 } from "./compact/remote.ts";
-import { PlaygroundSession } from "./compact/session.ts";
+import { startSession } from "./compact/session.ts";
 import { discoverTsTestNode, runTsTestFile } from "./compact/ts-tests.ts";
 import { createPlaygroundWalletRegistry } from "./compact/wallet-registry.ts";
 import {
@@ -138,7 +144,6 @@ import {
   isCompact,
   isContractTab,
   isTsTest,
-  languageOf,
   parseContractTab,
   pathOf,
   uriOf,
@@ -178,29 +183,19 @@ function fileIcon(entry: VirtualFsEntry, expanded: boolean): Child {
   return <FileText />;
 }
 
-function languageDisplayName(path: string | undefined): string {
-  if (!path) return "Plain text";
-  if (isContractTab(path)) return "Compact Inspector";
-  switch (languageOf(path)) {
-    case "compact":
-      return "Compact";
-    case "typescript":
-      return "TypeScript";
-    case "javascript":
-      return "JavaScript";
-    case "toml":
-      return "TOML";
-    case "json":
-      return "JSON";
-    case "markdown":
-      return "Markdown";
-    case "rust":
-      return "Rust";
-    case "python":
-      return "Python";
-    default:
-      return "Plain text";
-  }
+/** Whether the Compact server shows its lenses, kept between visits. */
+const SETTINGS = {
+  lenses: {
+    label: "Circuit lenses",
+    description: "Over each exported circuit: call it, and its size once profiled.",
+    type: "boolean",
+    default: true,
+    commands: { on: "Show circuit lenses", off: "Hide circuit lenses" },
+  },
+} as const;
+
+function serverSettings(settings: { lenses: boolean }): Record<string, unknown> {
+  return { codeLens: { run: settings.lenses } };
 }
 
 function filesOf(fs: ReturnType<typeof virtualFs>): WorkspaceFiles {
@@ -212,7 +207,7 @@ function filesOf(fs: ReturnType<typeof virtualFs>): WorkspaceFiles {
 }
 
 function PlaygroundWorkbench() {
-  registerCompactLanguages();
+  registerCompact();
 
   const initialExample = DEFAULT_EXAMPLE;
   const initialFiles = initialExample.files;
@@ -221,7 +216,7 @@ function PlaygroundWorkbench() {
   const initialContracts = initialExample.contracts;
 
   const fs = virtualFs(filesToTree(initialFiles));
-  const session = new PlaygroundSession();
+  const session = startSession(() => loadWorkspaceContracts(untrack(activeContracts)));
 
   const [projectId, setProjectId] = createSignal<string>(initialExample.id);
   const [projectName, setProjectName] = createSignal<string>(initialName);
@@ -240,7 +235,15 @@ function PlaygroundWorkbench() {
   const [target, setTarget] = createSignal<NetworkTarget>(NETWORK_PRESETS[0]!);
   const [remoteStatus, setRemoteStatus] = createSignal<RemoteNetworkStatus | undefined>();
   const [discoveredWallets, setDiscoveredWallets] = createSignal<DiscoveredMidnightWallet[]>([]);
-  const [vault, setVault] = createSignal<InAppWalletProfile[]>(loadWalletVault());
+  const [vault, setVault] = persisted<readonly InAppWalletProfile[]>(
+    WALLET_VAULT_KEY,
+    initialWalletVault(),
+  );
+  const [blockfrostKeys, setBlockfrostKeys] = persistedSession<Readonly<Record<string, string>>>(
+    "moonproof.blockfrost",
+    {},
+  );
+  const blockfrostKey = (networkId: string): string => untrack(blockfrostKeys)[networkId] ?? "";
   const [proofServerMode, setProofServerMode] = createSignal<ProofServerMode>("local");
   const [proofServerUrl, setProofServerUrl] = createSignal(LOCAL_PROOF_SERVER_URL);
   const [proofServerStatus, setProofServerStatus] = createSignal<
@@ -282,7 +285,10 @@ function PlaygroundWorkbench() {
   let layout: WorkbenchHandle | undefined;
   let replHandle: ReplHandle | undefined;
   let remoteProbeAbort: AbortController | undefined;
-  const editorsByPath = new Map<string, monaco.editor.IStandaloneCodeEditor>();
+  const settings = defineSettings("moonproof-playground", SETTINGS);
+  const [editorsByPath, setEditorsByPath] = createSignal<
+    ReadonlyMap<string, monaco.editor.IStandaloneCodeEditor>
+  >(new Map(), { ownedWrite: true });
 
   const log = (level: LogEntry["level"], text: string) => {
     setOutputLog((prev) => [
@@ -304,10 +310,8 @@ function PlaygroundWorkbench() {
     },
     rootUri: ROOT_URI,
     languageId: "compact",
-    onNavigate: (uri, range) => {
-      const path = pathOf(uri);
-      jumpToLocation(path, (range?.start.line ?? 0) + 1);
-    },
+    initializationOptions: { compact: serverSettings(untrack(settings.values)) },
+    onNavigate: (uri) => openFile(pathOf(uri)),
     onEdit: (uri, text) => {
       if (uri.startsWith(ROOT_URI)) {
         fs.write(pathOf(uri), text);
@@ -332,34 +336,25 @@ function PlaygroundWorkbench() {
     },
   });
 
-  const syncLspDocs = () => {
-    for (const path of fs.files().filter(isCompact)) {
-      lsp.open(uriOf(path), fs.read(path) ?? "", "compact");
-    }
-  };
+  syncDocuments(lsp, fs, { root: ROOT_URI, languages: { compact: isCompact } });
+  editorCommands(() => editorsByPath().get(docs.active() ?? ""));
 
-  const stopWatchingFs = fs.onChange((change) => {
-    setRevision((n) => n + 1);
-    if (change.kind === "write" || change.kind === "create") {
-      const text = fs.read(change.path);
-      if (text !== undefined && isCompact(change.path)) {
-        lsp.update(uriOf(change.path), text);
-      }
-    } else if (change.kind === "remove") {
-      if (isCompact(change.path)) {
-        lsp.close(uriOf(change.path));
-      }
-    } else {
-      syncLspDocs();
-    }
-  });
+  // A changed setting reaches the server at once; a new server reads it on `initialize`.
+  createEffect(
+    () => serverSettings(settings.values()),
+    (compact, before) => {
+      if (before === undefined) return;
+      lsp.notify("workspace/didChangeConfiguration", { settings: { compact } });
+    },
+  );
+
+  const stopWatchingFs = fs.onChange(() => setRevision((n) => n + 1));
 
   onCleanup(() => {
     stopWatchingFs();
     remoteProbeAbort?.abort();
     untrack(liveSession)?.dispose();
     lsp.dispose();
-    session.dispose();
   });
 
   const appEntry = createMemo(() => {
@@ -387,7 +382,10 @@ function PlaygroundWorkbench() {
   );
 
   // Real remote Midnight Indexer GraphQL probe whenever a remote network is selected
-  const probeActiveRemote = async (next: NetworkTarget) => {
+  const probeActiveRemote = async (
+    next: NetworkTarget,
+    key = next.kind === "remote" ? blockfrostKey(next.networkId) : "",
+  ) => {
     remoteProbeAbort?.abort();
     if (next.kind === "local") {
       setRemoteStatus(undefined);
@@ -402,7 +400,7 @@ function PlaygroundWorkbench() {
       checkedAt: Date.now(),
     });
     log("info", `POST ${next.indexerUrl} (GraphQL BlockQuery)…`);
-    const result = await probeRemoteNetwork(next, ctrl.signal);
+    const result = await probeRemoteNetwork(next, key, ctrl.signal);
     if (ctrl.signal.aborted) return;
     setRemoteStatus(result);
     if (result.state === "connected") {
@@ -416,6 +414,19 @@ function PlaygroundWorkbench() {
     } else {
       log("error", `${next.label} indexer probe failed: ${result.error}`);
       toast.error(`${next.label}: ${result.error}`);
+    }
+  };
+
+  // The probe is handed the key it was given: the kept keys show the write only once it flushes.
+  const applyBlockfrostKey = (networkId: string, key: string) => {
+    const clean = key.trim();
+    const next = { ...untrack(blockfrostKeys) };
+    if (clean === "") delete next[networkId];
+    else next[networkId] = clean;
+    setBlockfrostKeys(next);
+    const current = untrack(target);
+    if (current.kind === "remote" && current.networkId === networkId) {
+      void probeActiveRemote(current, clean);
     }
   };
 
@@ -491,7 +502,12 @@ function PlaygroundWorkbench() {
     setWalletBusy(true);
     try {
       log("info", `Opening In-App Moonproof Wallet "${profile.name}" on ${t.label} (syncing in Web Worker)…`);
-      const sess = await LiveWalletSession.openInApp(profile, t, proofServerUrl());
+      const sess = await LiveWalletSession.openInApp(
+        profile,
+        t,
+        blockfrostKey(t.networkId),
+        proofServerUrl(),
+      );
       const snap = await sess.snapshot();
       setLiveSession(sess);
       setLiveWallet(snap);
@@ -520,7 +536,7 @@ function PlaygroundWorkbench() {
     let resolvedSecret = secret?.trim();
     if (!resolvedSecret) {
       resolvedSecret =
-        kind === "mnemonic" ? await session.generateMnemonic(24) : randomSeedHex();
+        kind === "mnemonic" ? await session.call("generateMnemonic", [24]) : randomSeedHex();
     }
     const profile: InAppWalletProfile = {
       id: `wallet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -529,9 +545,7 @@ function PlaygroundWorkbench() {
       secret: resolvedSecret,
       createdAt: Date.now(),
     };
-    const next = [...vault(), profile];
-    setVault(next);
-    saveWalletVault(next);
+    setVault([...vault(), profile]);
     toast.success(`Saved in-app wallet "${name}"`);
     if (autoConnect && target().kind === "remote") {
       await handleConnectInAppWallet(profile).catch(() => {});
@@ -543,9 +557,7 @@ function PlaygroundWorkbench() {
     if (liveWallet()?.walletId === id) {
       disconnectLiveWallet();
     }
-    const next = vault().filter((p) => p.id !== id);
-    setVault(next);
-    saveWalletVault(next);
+    setVault(vault().filter((p) => p.id !== id));
     toast.info("Removed wallet from vault");
   };
 
@@ -557,7 +569,12 @@ function PlaygroundWorkbench() {
     disconnectLiveWallet();
     setWalletBusy(true);
     try {
-      const sess = await LiveWalletSession.openExtension(key, t, proofServerUrl());
+      const sess = await LiveWalletSession.openExtension(
+        key,
+        t,
+        blockfrostKey(t.networkId),
+        proofServerUrl(),
+      );
       const snap = await sess.snapshot();
       setLiveSession(sess);
       setLiveWallet(snap);
@@ -587,7 +604,7 @@ function PlaygroundWorkbench() {
     selectSimulatorAccount: (name) => setActiveAccount(name),
     createSimulatorAccount: async () => {
       const name = `wallet-${untrack(accounts).length + 1}`;
-      const acct = await session.createWalletAccount(name);
+      const acct = await session.call("createWalletAccount", [name]);
       await syncSimulatorState();
       setActiveAccount(acct.name);
       return acct;
@@ -811,10 +828,10 @@ function PlaygroundWorkbench() {
   // Sync simulator state helper
   const syncSimulatorState = async () => {
     const [net, accts, comp, dep] = await Promise.all([
-      session.networkInfo(),
-      session.devAccounts(),
-      session.listCompiled(),
-      session.listDeployed(),
+      session.call("networkInfo", []),
+      session.call("devAccounts", []),
+      session.call("listCompiled", []),
+      session.call("listDeployed", []),
     ]);
     setNetworkInfo(net);
     setAccounts(accts);
@@ -828,15 +845,15 @@ function PlaygroundWorkbench() {
     setFocusedContract(contractName);
     try {
       const [aud, prof] = await Promise.all([
-        session.audit(contractName),
-        session.profile(contractName),
+        session.call("audit", [contractName]),
+        session.call("profile", [contractName]),
       ]);
       setAuditBundle(aud);
       setProfileReport(prof);
 
       const inst = untrack(deployed).find((d) => d.contractName === contractName);
       if (inst) {
-        setCoverageSummary(await session.coverage(inst.address));
+        setCoverageSummary(await session.call("coverage", [inst.address]));
       } else {
         setCoverageSummary(undefined);
       }
@@ -901,11 +918,11 @@ function PlaygroundWorkbench() {
   ) => {
     setBusy(true);
     try {
-      await session.clearAll();
+      await session.call("clearAll", []);
       for (const name of contractNames) {
         const art = BUNDLED_CONTRACTS[name];
         if (!art) continue;
-        await session.registerCborBase64(name, art.cborBase64, art.zkir);
+        await session.call("registerCborBase64", [name, art.cborBase64, art.zkir]);
         log(
           "info",
           `Loaded ${name} contract.mpir + ${Object.keys(art.zkir).length} ZKIR circuit(s)`,
@@ -913,13 +930,13 @@ function PlaygroundWorkbench() {
       }
 
       if (autoDeploy) {
-        const dep = await session.deploy(
+        const dep = await session.call("deploy", [
           autoDeploy.contract,
           untrack(activeAccount),
           autoDeploy.args ?? [],
           autoDeploy.privateState ?? null,
           autoDeploy.witnesses ?? {},
-        );
+        ]);
         log(
           "info",
           `Auto-deployed ${dep.contractName} at 0x${dep.address.slice(0, 12)}… (block #${dep.deployedAtBlock})`,
@@ -941,7 +958,6 @@ function PlaygroundWorkbench() {
 
   // Initial boot once mounted
   onSettled(() => {
-    syncLspDocs();
     setDiscoveredWallets(discoverBrowserWallets());
     void listSavedProjects().then(setSavedProjects);
     void readUrlState<SharedWorkspacePayload>({ key: SHARE_KEY }).then((shared) => {
@@ -967,10 +983,7 @@ function PlaygroundWorkbench() {
 
   // Switch active example workspace
   const switchToExample = async (ex: ExampleWorkspace) => {
-    const prevCompact = fs.files().filter(isCompact);
     fs.load(filesToTree(ex.files));
-    for (const p of prevCompact) lsp.close(uriOf(p));
-    syncLspDocs();
     setProjectId(ex.id);
     setProjectName(ex.name);
     setActiveContracts(ex.contracts);
@@ -1018,8 +1031,8 @@ function PlaygroundWorkbench() {
     layout?.toggleAside(hasApp);
   };
 
-  const openFile = (path: string) => {
-    docs.open(path);
+  const openFile = (path: string, options?: OpenOptions) => {
+    docs.open(path, options);
     const cname = contractNameFromPath(path);
     if (cname && compiled().some((c) => c.name === cname)) {
       void runAnalysisFor(cname);
@@ -1037,16 +1050,9 @@ function PlaygroundWorkbench() {
     void runAnalysisFor(contractName);
   };
 
-  const jumpToLocation = (path: string, line: number) => {
-    openFile(path);
-    setTimeout(() => {
-      const ed = editorsByPath.get(path);
-      if (ed) {
-        ed.revealLineInCenter(line);
-        ed.setPosition({ lineNumber: line, column: 1 });
-        ed.focus();
-      }
-    }, 60);
+  const goTo = (location: SourceLocation) => {
+    const { uri, ...at } = location;
+    openFile(pathOf(uri), { at, focus: true });
   };
 
   // Core simulator actions
@@ -1059,13 +1065,13 @@ function PlaygroundWorkbench() {
   ): Promise<DeployedSummary> => {
     setBusy(true);
     try {
-      const dep = await session.deploy(
+      const dep = await session.call("deploy", [
         contractName,
         senderOverride ?? activeAccount(),
         args,
         privateState,
         witnesses,
-      );
+      ]);
       await syncSimulatorState();
       setTransactions((prev) => [
         {
@@ -1108,7 +1114,7 @@ function PlaygroundWorkbench() {
       simulate?: boolean;
     } = {},
   ): Promise<CallOutcome> => {
-    const out = await session.callCircuit(
+    const out = await session.call("callCircuit", [
       address,
       circuitName,
       options.sender ?? activeAccount(),
@@ -1118,7 +1124,7 @@ function PlaygroundWorkbench() {
         privateState: options.privateState,
         simulate: Boolean(options.simulate),
       },
-    );
+    ]);
     await syncSimulatorState();
     setTraceTitle(`${out.contractName}.${out.circuit}()`);
     setTraceText(out.traceText);
@@ -1173,25 +1179,25 @@ function PlaygroundWorkbench() {
       deployContract(contractName, args, privateState, witnesses, sender),
     callCircuit: (address, circuitName, sender, args, options) =>
       callContractCircuit(address, circuitName, args, { ...options, sender }),
-    readLedger: (address) => session.readLedger(address),
-    readPrivateState: (address, account) => session.readPrivateState(address, account),
+    readLedger: (address) => session.call("readLedger", [address]),
+    readPrivateState: (address, account) => session.call("readPrivateState", [address, account]),
     fundAccount: async (name, night, dust) => {
-      const res = await session.fundAccount(name, night, dust);
+      const res = await session.call("fundAccount", [name, night, dust]);
       await syncSimulatorState();
       return res;
     },
     warp: async (deltaSecs) => {
-      const res = await session.warp(deltaSecs);
+      const res = await session.call("warp", [deltaSecs]);
       await syncSimulatorState();
       return res;
     },
     snapshot: async (label) => {
-      const s = await session.snapshot(label);
+      const s = await session.call("snapshot", [label]);
       await syncSimulatorState();
       return s;
     },
     revertSnapshot: async (id) => {
-      const net = await session.revertSnapshot(id);
+      const net = await session.call("revertSnapshot", [id]);
       await syncSimulatorState();
       return net;
     },
@@ -1228,19 +1234,6 @@ function PlaygroundWorkbench() {
     }
   };
 
-  const formatActiveCompact = async () => {
-    const p = docs.active();
-    if (!p || !isCompact(p)) return;
-    const src = fs.read(p);
-    if (src === undefined) return;
-    const formatted = await session.formatCompact(src);
-    if (formatted !== src) {
-      fs.write(p, formatted);
-      setRevision((n) => n + 1);
-      toast.success(`Formatted ${nameOf(p)}`);
-    }
-  };
-
   // Interactive moonproof> REPL Console handler
   const handleConsoleSubmit = async (raw: string): Promise<ReplOutput[]> => {
     const trimmed = raw.trim();
@@ -1257,7 +1250,7 @@ function PlaygroundWorkbench() {
       }
 
       if (cmd === ":accounts") {
-        const accts = await session.devAccounts();
+        const accts = await session.call("devAccounts", []);
         const lines = accts.map(
           (a) =>
             `${a.name === activeAccount() ? ansi.green("●") : " "} ${ansi.bold(a.name.padEnd(10))} ${String(a.nightBalance).padStart(10)} NIGHT  ${String(a.dustBalance).padStart(7)} DUST  ${ansi.dim(a.coinPublicKey.slice(0, 18) + "…")}`,
@@ -1267,7 +1260,7 @@ function PlaygroundWorkbench() {
 
       if (cmd === ":faucet") {
         const acct = rest[0] ?? activeAccount();
-        const res = await session.fundAccount(acct, 100_000, 5_000);
+        const res = await session.call("fundAccount", [acct, 100_000, 5_000]);
         await syncSimulatorState();
         return [
           {
@@ -1321,14 +1314,14 @@ function PlaygroundWorkbench() {
         const name = rest[0] ?? defaultName;
         const inst = deployed().find((d) => d.contractName === name) ?? deployed()[0];
         if (!inst) return [{ kind: "error", text: "No deployed contract found." }];
-        const state = await session.readLedger(inst.address);
+        const state = await session.call("readLedger", [inst.address]);
         return [{ kind: "result", text: JSON.stringify(state, null, 2) }];
       }
 
       if (cmd === ":audit") {
         const name = rest[0] ?? defaultName;
         if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const aud = await session.audit(name);
+        const aud = await session.call("audit", [name]);
         setAuditBundle(aud);
         if (aud.report.findings.length === 0) {
           return [
@@ -1348,7 +1341,7 @@ function PlaygroundWorkbench() {
       if (cmd === ":profile") {
         const name = rest[0] ?? defaultName;
         if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const prof = await session.profile(name);
+        const prof = await session.call("profile", [name]);
         setProfileReport(prof);
         const header = ansi.bold(
           `${prof.contract} (${prof.ledgerEra}) — max k=${prof.maxK}, total ${prof.totalRows.toLocaleString()} rows`,
@@ -1363,7 +1356,7 @@ function PlaygroundWorkbench() {
       if (cmd === ":coverage") {
         const inst = deployed().find((d) => d.contractName === defaultName) ?? deployed()[0];
         if (!inst) return [{ kind: "error", text: "No deployed contract found." }];
-        const cov = await session.coverage(inst.address);
+        const cov = await session.call("coverage", [inst.address]);
         setCoverageSummary(cov);
         return [
           {
@@ -1377,7 +1370,7 @@ function PlaygroundWorkbench() {
         const lang = (rest[0] ?? "typescript") as CodegenLangId;
         const name = rest[1] ?? defaultName;
         if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const gen = await session.codegen(name, lang);
+        const gen = await session.call("codegen", [name, lang]);
         const preview = gen.source.split("\n").slice(0, 28).join("\n");
         return [
           {
@@ -1388,7 +1381,7 @@ function PlaygroundWorkbench() {
       }
 
       if (cmd === ":snapshot") {
-        const snap = await session.snapshot(rest.join(" ") || undefined);
+        const snap = await session.call("snapshot", [rest.join(" ") || undefined]);
         await syncSimulatorState();
         return [{ kind: "result", text: ansi.cyan(`Saved snapshot #${snap.id} (${snap.label})`) }];
       }
@@ -1396,7 +1389,7 @@ function PlaygroundWorkbench() {
       if (cmd === ":revert") {
         const id = Number(rest[0]);
         if (!Number.isFinite(id)) return [{ kind: "error", text: "Usage: :revert <snapshotId>" }];
-        const net = await session.revertSnapshot(id);
+        const net = await session.call("revertSnapshot", [id]);
         await syncSimulatorState();
         return [
           { kind: "result", text: ansi.yellow(`Reverted to snapshot #${id} (block #${net.blockHeight})`) },
@@ -1405,7 +1398,7 @@ function PlaygroundWorkbench() {
 
       if (cmd === ":warp") {
         const secs = Number(rest[0] ?? 3600);
-        const net = await session.warp(secs);
+        const net = await session.call("warp", [secs]);
         await syncSimulatorState();
         return [
           {
@@ -1419,7 +1412,7 @@ function PlaygroundWorkbench() {
 
       if (cmd === ":mine") {
         const n = Number(rest[0] ?? 1);
-        const net = await session.mineBlocks(n);
+        const net = await session.call("mineBlocks", [n]);
         await syncSimulatorState();
         return [{ kind: "result", text: `Mined ${n} block(s) → block #${net.blockHeight}` }];
       }
@@ -1443,7 +1436,7 @@ function PlaygroundWorkbench() {
       }
 
       if (cmd === ":reset") {
-        await session.resetNetwork();
+        await session.call("resetNetwork", []);
         await syncSimulatorState();
         return [{ kind: "result", text: ansi.yellow("Reset simulator deployments & clock.") }];
       }
@@ -1459,32 +1452,7 @@ function PlaygroundWorkbench() {
     }
   };
 
-  // Diagnostics from Monaco LSP
-  const problems = createMemo<Problem[]>(() => {
-    const list: Problem[] = [];
-    const all = lsp.diagnostics();
-    for (const published of all) {
-      const path = pathOf(published.uri);
-      for (let i = 0; i < published.diagnostics.length; i++) {
-        const d = published.diagnostics[i]!;
-        const severity: Problem["severity"] =
-          d.severity === 1 ? "error" : d.severity === 2 ? "warning" : "info";
-        list.push({
-          id: `${published.uri}:${i}`,
-          severity,
-          message: typeof d.message === "string" ? d.message : d.message.value,
-          source: d.source ?? "compact-lsp",
-          code: d.code !== undefined ? String(d.code) : undefined,
-          location: {
-            uri: path,
-            line: d.range.start.line + 1,
-            column: d.range.start.character + 1,
-          },
-        });
-      }
-    }
-    return list;
-  });
+  const problems = workspaceProblems(lsp, { root: ROOT_URI });
 
   // Command Menu (⌘K) + global keyboard shortcuts
   const commandGroups = createMemo<CommandMenuGroup[]>(() => [
@@ -1526,15 +1494,13 @@ function PlaygroundWorkbench() {
           },
         },
         {
-          label: "Format & Save active Compact file",
-          keys: "mod+s",
-          onSelect: () => {
-            void formatActiveCompact();
-            void persistCurrentWorkspace();
-          },
+          label: "Save workspace",
+          keys: "mod+alt+s",
+          onSelect: () => void persistCurrentWorkspace(),
         },
       ],
     },
+    { heading: "Settings", actions: settings.commands() },
     {
       heading: "Switch Network",
       actions: NETWORK_PRESETS.map((preset) => ({
@@ -1602,7 +1568,7 @@ function PlaygroundWorkbench() {
           title="Explorer"
           icon={fileIcon}
           activePath={docs.active()}
-          onOpen={openFile}
+          onOpen={(path) => openFile(path, { preview: true })}
         />
       ),
     },
@@ -1649,7 +1615,11 @@ function PlaygroundWorkbench() {
       icon: <Search />,
       keys: "mod+shift+f",
       content: () => (
-        <SearchView files={() => fs.files()} read={(p) => fs.read(p)} onOpen={jumpToLocation} />
+        <SearchView
+          files={() => fs.files()}
+          read={(p) => fs.read(p)}
+          onOpen={(path, line) => openFile(path, { at: { line }, focus: true, preview: true })}
+        />
       ),
     },
     {
@@ -1673,7 +1643,7 @@ function PlaygroundWorkbench() {
               const files = [...new Set(ids.map((id) => id.split("::")[0]!))];
               void runAllTests(files);
             }}
-            onSelect={(loc: SourceLocation) => jumpToLocation(loc.uri, loc.line ?? 1)}
+            onSelect={({ uri, ...at }: SourceLocation) => openFile(uri, { at, focus: true })}
             empty={
               <EmptyState
                 placement="section"
@@ -1710,6 +1680,8 @@ function PlaygroundWorkbench() {
           onChangeProofServerUrl={setProofServerUrl}
           onProbeProofServer={() => void probeActiveProofServer()}
           onRefreshRemote={() => void probeActiveRemote(target())}
+          blockfrostKey={blockfrostKey}
+          onApplyBlockfrostKey={applyBlockfrostKey}
           onOpenWallet={() => setWalletPickerOpen(true)}
           onQuickConnectGenesis={async () => {
             const genesis = vault().find((p) => p.isGenesis) ?? vault()[0];
@@ -1738,7 +1710,7 @@ function PlaygroundWorkbench() {
           onUploadCbor={async (name, b64, zkirMap) => {
             setBusy(true);
             try {
-              await session.registerCborBase64(name, b64, zkirMap);
+              await session.call("registerCborBase64", [name, b64, zkirMap]);
               await syncSimulatorState();
               toast.success(`Registered compiled contract.mpir: ${name}`);
               openContractInspector(name);
@@ -1749,7 +1721,7 @@ function PlaygroundWorkbench() {
           onLiftStock={async (name, indexJs, infoJson, zkirMap) => {
             setBusy(true);
             try {
-              await session.registerLifted(name, indexJs, infoJson, zkirMap);
+              await session.call("registerLifted", [name, indexJs, infoJson, zkirMap]);
               await syncSimulatorState();
               toast.success(`Lifted stock compactc index.js in WASM: ${name}`);
               openContractInspector(name);
@@ -1758,21 +1730,21 @@ function PlaygroundWorkbench() {
             }
           }}
           onWarp={async (secs) => {
-            await session.warp(secs);
+            await session.call("warp", [secs]);
             await syncSimulatorState();
             toast.success(`Warped clock +${secs}s`);
           }}
           onMine={async (n) => {
-            await session.mineBlocks(n);
+            await session.call("mineBlocks", [n]);
             await syncSimulatorState();
           }}
           onSnapshot={async (label: string | undefined) => {
-            const s = await session.snapshot(label);
+            const s = await session.call("snapshot", [label]);
             await syncSimulatorState();
             toast.success(`Created snapshot #${s.id} (${s.label})`);
           }}
           onRevertSnapshot={async (id) => {
-            await session.revertSnapshot(id);
+            await session.call("revertSnapshot", [id]);
             await syncSimulatorState();
             toast.info(`Reverted to snapshot #${id}`);
           }}
@@ -1806,22 +1778,22 @@ function PlaygroundWorkbench() {
           }}
           onSelectAccount={setActiveAccount}
           onFaucet={async (name) => {
-            await session.fundAccount(name, 100_000, 5_000);
+            await session.call("fundAccount", [name, 100_000, 5_000]);
             await syncSimulatorState();
             toast.success(`Funded ${name} with +100,000 NIGHT / +5,000 DUST`);
           }}
           onTransfer={async (from, to, amt) => {
-            await session.transferNight(from, to, amt);
+            await session.call("transferNight", [from, to, amt]);
             await syncSimulatorState();
             toast.success(`Transferred ${amt.toLocaleString()} NIGHT from ${from} to ${to}`);
           }}
           onCreateAccount={async (name, phrase) => {
-            const acct = await session.createWalletAccount(name, phrase);
+            const acct = await session.call("createWalletAccount", [name, phrase]);
             await syncSimulatorState();
             setActiveAccount(acct.name);
             toast.success(`Created Midnight account "${acct.name}"`);
           }}
-          onGenerateMnemonic={() => session.generateMnemonic(24)}
+          onGenerateMnemonic={() => session.call("generateMnemonic", [24])}
           onConnectInAppWallet={(p) => handleConnectInAppWallet(p).then(() => {}, () => {})}
           onCreateInAppWallet={(n, k, s, a) => handleCreateInAppWallet(n, k, s, a).then(() => {})}
           onDeleteInAppWallet={handleDeleteInAppWallet}
@@ -1833,6 +1805,18 @@ function PlaygroundWorkbench() {
             toast.info("Disconnected wallet");
           }}
         />
+      ),
+    },
+    {
+      id: "settings",
+      label: "Settings",
+      icon: <SettingsIcon />,
+      keys: "mod+,",
+      content: () => (
+        <>
+          <PaneHeader title="Settings" />
+          <SettingsView settings={settings} class={shell.scroll} />
+        </>
       ),
     },
   ];
@@ -1895,9 +1879,7 @@ function PlaygroundWorkbench() {
           <ProblemsPanel
             flush
             problems={problems()}
-            onSelect={(loc: SourceLocation) => {
-              jumpToLocation(loc.uri, loc.line ?? 1);
-            }}
+            onSelect={goTo}
           />
         ),
       },
@@ -2022,14 +2004,14 @@ function PlaygroundWorkbench() {
                 ? callRemoteContractCircuit(addr, circuit, args)
                 : callContractCircuit(addr, circuit, args, opts)
             }
-            onReadPrivateState={(addr, acct) => session.readPrivateState(addr, acct)}
+            onReadPrivateState={(addr, acct) => session.call("readPrivateState", [addr, acct])}
             onSavePrivateState={async (addr, acct, val) => {
-              await session.setPrivateState(addr, acct, val);
+              await session.call("setPrivateState", [addr, acct, val]);
             }}
-            onCodegen={(name, lang) => session.codegen(name, lang)}
-            onAudit={(name) => session.audit(name)}
-            onProfile={(name) => session.profile(name)}
-            onCoverage={(addr) => session.coverage(addr)}
+            onCodegen={(name, lang) => session.call("codegen", [name, lang])}
+            onAudit={(name) => session.call("audit", [name])}
+            onProfile={(name) => session.call("profile", [name])}
+            onCoverage={(addr) => session.call("coverage", [addr])}
             onOpenTrace={(out) => {
               setTraceTitle(`${out.contractName}.${out.circuit}()`);
               setTraceText(out.traceText);
@@ -2078,31 +2060,26 @@ function PlaygroundWorkbench() {
           >
             <Flame />
           </IconButton>
-          <IconButton
-            label="Format Compact document"
-            shortcut="⌘S"
-            size="sm"
-            tooltipSide="bottom"
-            isDisabled={!isCompact(docs.active() ?? "")}
-            onPress={() => void formatActiveCompact()}
-          >
-            <WandSparkles />
-          </IconButton>
         </>
       ),
       render: (doc) => (
         <MonacoEditor
           label={doc.id}
-          language={languageOf(doc.id)}
           uri={uriOf(doc.id)}
+          reveal={doc.reveal()}
           lsp={isCompact(doc.id) ? lsp : undefined}
           value={fs.read(doc.id) ?? ""}
           inlineAnnotations={inlineAnnotations().get(doc.id)}
           onChange={(text) => fs.write(doc.id, text)}
           onCursorChange={setCursor}
           onEditor={(ed) => {
-            editorsByPath.set(doc.id, ed);
-            return () => editorsByPath.delete(doc.id);
+            setEditorsByPath((before) => new Map(before).set(doc.id, ed));
+            return () =>
+              setEditorsByPath((before) => {
+                const next = new Map(before);
+                next.delete(doc.id);
+                return next;
+              });
           }}
           class={place.fill}
           flush
@@ -2172,14 +2149,16 @@ function PlaygroundWorkbench() {
               remoteStatus={remoteStatus()}
               onSelect={selectNetworkTarget}
               onRefreshRemote={() => void probeActiveRemote(target())}
+              blockfrostKey={blockfrostKey}
+              onApplyBlockfrostKey={applyBlockfrostKey}
               onWarp={(secs) => {
-                void session.warp(secs).then(async () => {
+                void session.call("warp", [secs]).then(async () => {
                   await syncSimulatorState();
                   toast.success(`Warped clock +${secs}s`);
                 });
               }}
               onReset={() => {
-                void session.resetNetwork().then(async () => {
+                void session.call("resetNetwork", []).then(async () => {
                   await syncSimulatorState();
                   toast.info("Reset local Midnight simulator");
                 });
@@ -2195,7 +2174,7 @@ function PlaygroundWorkbench() {
               walletBusy={walletBusy()}
               onSelect={(acct) => setActiveAccount(acct)}
               onFaucet={(acct) => {
-                void session.fundAccount(acct, 100_000, 5_000).then(async () => {
+                void session.call("fundAccount", [acct, 100_000, 5_000]).then(async () => {
                   await syncSimulatorState();
                   toast.success(`Credited ${acct} +100,000 NIGHT / +5,000 DUST`);
                 });
@@ -2264,14 +2243,15 @@ function PlaygroundWorkbench() {
                     </StatusBarItem>
                   )}
                 </Show>
-                <Show when={lsp.status() !== "ready"}>
-                  <StatusBarItem>
-                    {lsp.status() === "failed" ? "LSP offline" : "LSP starting…"}
-                  </StatusBarItem>
-                </Show>
               </>
             }
-            language={languageDisplayName(docs.active())}
+            language={
+              isContractTab(docs.active() ?? "")
+                ? "Compact Inspector"
+                : languageLabel(languageOfPath(docs.active() ?? ""))
+            }
+            server={lsp}
+            serverName="Compact language server"
             cursor={cursor()}
             problems={problemCounts(problems())}
             onProblemsClick={() => layout?.showPanel("problems")}

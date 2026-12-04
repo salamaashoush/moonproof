@@ -9,8 +9,6 @@ import { RotateCw } from "@barqjs/lucide/icons/rotate-cw";
 import type { NetworkStateInfo } from "../compact/protocol.ts";
 import {
   NETWORK_PRESETS,
-  getBlockfrostProjectId,
-  setBlockfrostProjectId,
   type NetworkTarget,
   type RemoteNetworkStatus,
 } from "../compact/remote.ts";
@@ -24,6 +22,9 @@ export interface NetworkSwitcherProps {
   readonly remoteStatus: RemoteNetworkStatus | undefined;
   readonly onSelect: (target: NetworkTarget) => void;
   readonly onRefreshRemote: () => void;
+  /** The Blockfrost project id kept for a network, empty for none. */
+  readonly blockfrostKey: (networkId: string) => string;
+  readonly onApplyBlockfrostKey: (networkId: string, key: string) => void;
   readonly onWarp: (secs: number) => void;
   readonly onReset: () => void;
 }
@@ -161,7 +162,7 @@ export function NetworkSwitcher(props: NetworkSwitcherProps) {
                       class={`${shell.optionRow} ${active() ? shell.optionRowActive : ""}`}
                       onClick={() => {
                         if (preset.kind === "remote" && preset.requiresProjectId) {
-                          setProjectIdInput(getBlockfrostProjectId(preset.networkId));
+                          setProjectIdInput(props.blockfrostKey(preset.networkId));
                         }
                         props.onSelect(preset);
                         if (preset.kind === "local" || !preset.requiresProjectId) {
@@ -261,8 +262,7 @@ export function NetworkSwitcher(props: NetworkSwitcherProps) {
                     size="sm"
                     variant="outline"
                     onPress={() => {
-                      setBlockfrostProjectId(props.target.networkId, projectIdInput());
-                      props.onRefreshRemote();
+                      props.onApplyBlockfrostKey(props.target.networkId, projectIdInput());
                     }}
                   >
                     Apply

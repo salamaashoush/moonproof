@@ -148,26 +148,6 @@ const CONTRACT_ACTION_QUERY = `query ContractActionQuery($address: HexEncoded!) 
   }
 }`;
 
-const BLOCKFROST_KEY_PREFIX = "moonproof.blockfrost.";
-
-export function getBlockfrostProjectId(networkId: string): string {
-  try {
-    return sessionStorage.getItem(BLOCKFROST_KEY_PREFIX + networkId) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function setBlockfrostProjectId(networkId: string, projectId: string): void {
-  try {
-    const clean = projectId.trim();
-    if (clean) sessionStorage.setItem(BLOCKFROST_KEY_PREFIX + networkId, clean);
-    else sessionStorage.removeItem(BLOCKFROST_KEY_PREFIX + networkId);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 async function postGraphql<T>(
   indexerUrl: string,
   query: string,
@@ -214,9 +194,10 @@ async function postGraphql<T>(
  */
 export async function probeRemoteNetwork(
   target: RemoteNetworkTarget,
+  blockfrostKey: string,
   signal?: AbortSignal,
 ): Promise<RemoteNetworkStatus> {
-  const projectId = target.requiresProjectId ? getBlockfrostProjectId(target.networkId) : undefined;
+  const projectId = target.requiresProjectId ? blockfrostKey : undefined;
   if (target.requiresProjectId && !projectId) {
     return {
       targetId: target.id,
@@ -286,10 +267,9 @@ export async function probeRemoteNetwork(
 export async function queryRemoteContractAction(
   indexerUrl: string,
   address: string,
-  networkId?: string,
+  projectId: string,
 ): Promise<RemoteContractAction | null> {
   const clean = address.trim().replace(/^0x/i, "");
-  const projectId = networkId ? getBlockfrostProjectId(networkId) : undefined;
   const { data } = await postGraphql<{
     contractAction?: {
       __typename?: string;

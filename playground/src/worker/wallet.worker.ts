@@ -1,14 +1,29 @@
-/// <reference lib="webworker" />
 /**
  * Dedicated Web Worker running `@moonproof/node/browser` WASM (`ConnectedWallet`,
  * `connect`, `load`, contract deploy/join/call, and live Indexer chain sync)
  * completely off the UI main thread so syncing 360k+ Midnight Preview blocks
  * or proving transactions NEVER freezes the browser UI.
  */
-declare const self: DedicatedWorkerGlobalScope;
+import { serveSession } from "@barqjs/primitives/worker";
 
 import type { CallOutcome, ContractSurface } from "../compact/protocol.ts";
 import type { RemoteNetworkTarget } from "../compact/remote.ts";
+
+interface OpenInApp {
+  profile: { id: string; name: string; kind: "seed" | "mnemonic"; secret: string };
+  target: RemoteNetworkTarget;
+  projectId: string;
+  proofServerUrl: string;
+  origin: string;
+}
+
+interface ContractOptions {
+  surface: ContractSurface;
+  privateState: unknown;
+  witnesses: Record<string, unknown>;
+}
+
+type WalletSnapshot = Awaited<ReturnType<typeof readSnapshot>>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type BrowserSdk = Record<string, any>;
@@ -217,24 +232,17 @@ function wrapWitnesses(witnesses?: Record<string, unknown>) {
   return wrapped;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function handleRpc(method: string, params: any): Promise<unknown> {
-  if (method === "openInApp") {
+const api = {
+  async openInApp(params: OpenInApp) {
     const sdk = await getSdk();
-    const target = params.target as RemoteNetworkTarget;
-    const profile = params.profile as {
-      id: string;
-      name: string;
-      kind: "seed" | "mnemonic";
-      secret: string;
-    };
-    activeOrigin = String(params.origin ?? "").replace(/\/$/, "");
-    activeProjectId = String(params.projectId ?? "");
+    const { target, profile } = params;
+    activeOrigin = params.origin.replace(/\/$/, "");
+    activeProjectId = params.projectId;
     activeTarget = target;
     activeWalletId = profile.id;
     activeWalletName = profile.name;
     activeProofServerUrl =
-      String(params.proofServerUrl ?? "").trim() ||
+      params.proofServerUrl.trim() ||
       target.proofServerUrl ||
       "http://127.0.0.1:6300";
 
@@ -282,19 +290,19 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
 
     walletHandle = await sdk.ConnectedWallet.open(openOpts);
     return readSnapshot();
-  }
+  },
 
-  if (method === "sync") {
+  async sync(): Promise<WalletSnapshot> {
     if (!walletHandle) throw new Error("Wallet not connected.");
     await walletHandle.sync();
     return readSnapshot();
-  }
+  },
 
-  if (method === "snapshot") {
+  async snapshot(): Promise<WalletSnapshot> {
     return readSnapshot();
-  }
+  },
 
-  if (method === "sendTransfer") {
+  async sendTransfer(params: { kind: "unshielded" | "shielded"; recipient: string; amount: string }) {
     if (!walletHandle) throw new Error("Wallet not connected.");
     const desired = [
       {
@@ -311,20 +319,20 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
       txPrefix: txHex.slice(0, 64),
       snapshot: await readSnapshot(),
     };
-  }
+  },
 
-  if (method === "balanceUnsealedTransaction") {
+  async balanceUnsealedTransaction(params: { txHex: string; payFees: boolean }) {
     if (!walletHandle) throw new Error("Wallet not connected.");
     return await walletHandle.balanceUnsealedTransaction(params.txHex, params.payFees ?? true);
-  }
+  },
 
-  if (method === "submitTransaction") {
+  async submitTransaction(params: { txHex: string }) {
     if (!walletHandle) throw new Error("Wallet not connected.");
     await walletHandle.submitTransaction(params.txHex);
     return true;
-  }
+  },
 
-  if (method === "deployContract") {
+  async deployContract(params: ContractOptions & { args: readonly unknown[] }) {
     const sdk = await getSdk();
     const chain = await getChain();
     const surface = params.surface as ContractSurface;
@@ -358,9 +366,9 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
       ledger,
       snapshot: await readSnapshot(),
     };
-  }
+  },
 
-  if (method === "joinContract") {
+  async joinContract(params: ContractOptions & { address: string }) {
     const sdk = await getSdk();
     const chain = await getChain();
     const surface = params.surface as ContractSurface;
@@ -387,9 +395,9 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
     });
 
     return { address, ledger };
-  }
+  },
 
-  if (method === "callCircuit") {
+  async callCircuit(params: { address: string; circuitName: string; args: readonly unknown[] }) {
     const addr = String(params.address);
     const circuitName = String(params.circuitName);
     const args = Array.isArray(params.args) ? params.args : [];
@@ -522,43 +530,9 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
         snapshot: await readSnapshot().catch(() => undefined),
       };
     }
-  }
-
-  if (method === "readState") {
-    const entry = contracts.get(String(params.address));
-    if (!entry) throw new Error("Contract not found in worker.");
-    const raw = await entry.handle.state();
-    entry.ledger = (normalizeSdkValue(raw) as Record<string, unknown>) ?? {};
-    return entry.ledger;
-  }
-
-  if (method === "dispose") {
-    contracts.clear();
-    chainPromise = undefined;
-    if (walletHandle && typeof walletHandle.free === "function") {
-      try {
-        walletHandle.free();
-      } catch {
-        // ignore
-      }
-    }
-    walletHandle = undefined;
-    return true;
-  }
-
-  throw new Error(`Unknown wallet worker method: ${method}`);
-}
-
-self.onmessage = (ev: MessageEvent<{ id: number; method: string; params: unknown }>) => {
-  const { id, method, params } = ev.data;
-  void handleRpc(method, params)
-    .then((result) => {
-      self.postMessage({ id, ok: true, result });
-    })
-    .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      self.postMessage({ id, ok: false, error: message });
-    });
+  },
 };
 
-export {};
+export type WalletApi = typeof api;
+
+serveSession(api);

@@ -10,11 +10,11 @@
  *   proving modes (`local-proof-server` / `remote-proof-server` / `custom`).
  */
 
+import { SessionStopped, type WorkerSession, workerSession } from "@barqjs/primitives/worker";
+
+import type { WalletApi } from "../worker/wallet.worker.ts";
 import type { CallOutcome, ContractSurface, DeployedSummary } from "./protocol.ts";
-import {
-  getBlockfrostProjectId,
-  type RemoteNetworkTarget,
-} from "./remote.ts";
+import type { RemoteNetworkTarget } from "./remote.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type MoonproofBrowserSdk = Record<string, any>;
@@ -144,25 +144,16 @@ export interface RemoteDeployedInstance {
   readonly handle?: any;
 }
 
-const VAULT_STORAGE_KEY = "moonproof.playground.walletVault.v1";
+/** Where the in-app wallets are kept. */
+export const WALLET_VAULT_KEY = "moonproof.playground.walletVault.v1";
 
 /** Default localdev genesis mint wallet seed (canonical Midnight dev-stack seed). */
 export const LOCALDEV_GENESIS_SEED =
   "0000000000000000000000000000000000000000000000000000000000000001";
 
-export function loadWalletVault(): InAppWalletProfile[] {
-  try {
-    const raw = localStorage.getItem(VAULT_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as InAppWalletProfile[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Fall back to default vault
-  }
-  const initial: InAppWalletProfile[] = [
+/** The vault before any wallet was added: the localdev genesis wallet. */
+export function initialWalletVault(): InAppWalletProfile[] {
+  return [
     {
       id: "localdev-genesis",
       name: "Localdev Genesis",
@@ -172,16 +163,6 @@ export function loadWalletVault(): InAppWalletProfile[] {
       createdAt: Date.now(),
     },
   ];
-  saveWalletVault(initial);
-  return initial;
-}
-
-export function saveWalletVault(profiles: readonly InAppWalletProfile[]): void {
-  try {
-    localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(profiles));
-  } catch {
-    // Ignore storage quota errors
-  }
 }
 
 export function randomSeedHex(): string {
@@ -190,10 +171,8 @@ export function randomSeedHex(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function withProjectId(url: string, target: RemoteNetworkTarget): string {
-  if (!target.requiresProjectId) return url;
-  const pid = getBlockfrostProjectId(target.networkId);
-  if (!pid) return url;
+function withProjectId(url: string, target: RemoteNetworkTarget, pid: string): string {
+  if (!target.requiresProjectId || !pid) return url;
   try {
     const u = new URL(url);
     if (!u.searchParams.has("project_id")) {
@@ -257,68 +236,20 @@ export function normalizeSdkValue(value: unknown): unknown {
   return value;
 }
 
-/** Tiny RPC client over the dedicated `wallet.worker.ts` Web Worker. */
-class WalletWorkerClient {
-  private readonly worker: Worker;
-  private nextId = 1;
-  private disposed = false;
-  private readonly pending = new Map<
-    number,
-    { resolve: (v: unknown) => void; reject: (e: Error) => void }
-  >();
+type WalletWorker = WorkerSession<WalletApi>;
 
-  constructor() {
-    this.worker = new Worker(new URL("../worker/wallet.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    this.worker.onmessage = (
-      ev: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>,
-    ) => {
-      const { id, ok, result, error } = ev.data;
-      const entry = this.pending.get(id);
-      if (!entry) return;
-      this.pending.delete(id);
-      if (ok) entry.resolve(result);
-      else entry.reject(new Error(error ?? "Wallet worker RPC failed"));
-    };
-    this.worker.onerror = (ev) => {
-      const err = new Error(ev.message || "Wallet worker crashed");
-      for (const [, p] of this.pending) p.reject(err);
-      this.pending.clear();
-    };
-  }
-
-  call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (this.disposed) {
-      return Promise.reject(new Error("Wallet sync cancelled."));
-    }
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, {
-        resolve: resolve as (v: unknown) => void,
-        reject,
-      });
-      this.worker.postMessage({ id, method, params });
-    });
-  }
-
-  terminate(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    for (const [, p] of this.pending) {
-      p.reject(new Error("Wallet connection cancelled."));
-    }
-    this.pending.clear();
-    this.worker.terminate();
-  }
+function startWalletWorker(): WalletWorker {
+  return workerSession<WalletApi>(
+    () => new Worker(new URL("../worker/wallet.worker.ts", import.meta.url), { type: "module" }),
+  );
 }
 
 /** Active in-flight in-app wallet worker (allows instant cancellation while syncing!). */
-let activeConnectingWorker: WalletWorkerClient | undefined;
+let activeConnectingWorker: WalletWorker | undefined;
 
 export function cancelPendingWalletConnect(): void {
   if (activeConnectingWorker) {
-    activeConnectingWorker.terminate();
+    activeConnectingWorker.dispose();
     activeConnectingWorker = undefined;
   }
 }
@@ -334,11 +265,12 @@ export class LiveWalletSession {
   readonly name: string;
   readonly target: RemoteNetworkTarget;
   readonly proofServerUrl: string;
+  readonly blockfrostKey: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly walletHandle: any;
   readonly sdk: MoonproofBrowserSdk;
 
-  private readonly workerClient?: WalletWorkerClient;
+  private readonly workerClient?: WalletWorker;
   private cachedSnapshot?: LiveWalletSnapshot;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private chainPromise?: Promise<any>;
@@ -349,10 +281,11 @@ export class LiveWalletSession {
     name: string;
     target: RemoteNetworkTarget;
     proofServerUrl: string;
+    blockfrostKey: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     walletHandle: any;
     sdk: MoonproofBrowserSdk;
-    workerClient?: WalletWorkerClient;
+    workerClient?: WalletWorker;
     initialSnapshot?: LiveWalletSnapshot;
   }) {
     this.source = params.source;
@@ -360,6 +293,7 @@ export class LiveWalletSession {
     this.name = params.name;
     this.target = params.target;
     this.proofServerUrl = params.proofServerUrl;
+    this.blockfrostKey = params.blockfrostKey;
     this.walletHandle = params.walletHandle;
     this.sdk = params.sdk;
     this.workerClient = params.workerClient;
@@ -373,26 +307,27 @@ export class LiveWalletSession {
   static async openInApp(
     profile: InAppWalletProfile,
     target: RemoteNetworkTarget,
+    blockfrostKey: string,
     proofServerUrlOverride?: string,
   ): Promise<LiveWalletSession> {
     cancelPendingWalletConnect();
-    const client = new WalletWorkerClient();
+    const client = startWalletWorker();
     activeConnectingWorker = client;
 
     const proofServerUrl =
       proofServerUrlOverride?.trim() ||
       target.proofServerUrl ||
       LOCAL_PROOF_SERVER_URL;
-    const projectId = target.requiresProjectId ? getBlockfrostProjectId(target.networkId) : "";
+    const projectId = target.requiresProjectId ? blockfrostKey : "";
 
     try {
-      const snap = await client.call<LiveWalletSnapshot>("openInApp", {
+      const snap = await client.call("openInApp", [{
         profile,
         target,
         projectId,
         proofServerUrl,
         origin: globalThis.location.origin,
-      });
+      }]);
 
       if (activeConnectingWorker === client) {
         activeConnectingWorker = undefined;
@@ -403,10 +338,10 @@ export class LiveWalletSession {
       const sdk = await loadMoonproofBrowserSdk();
       const workerConnector = {
         getConfiguration: async () => ({
-          indexerUri: withProjectId(target.indexerUrl, target),
-          indexerWsUri: withProjectId(target.indexerUrl, target).replace(/^http/, "ws"),
+          indexerUri: withProjectId(target.indexerUrl, target, blockfrostKey),
+          indexerWsUri: withProjectId(target.indexerUrl, target, blockfrostKey).replace(/^http/, "ws"),
           proverServerUri: proofServerUrl,
-          substrateNodeUri: withProjectId(target.nodeWsUrl, target),
+          substrateNodeUri: withProjectId(target.nodeWsUrl, target, blockfrostKey),
           networkId: target.networkId,
         }),
         getShieldedAddresses: async () => ({
@@ -417,24 +352,24 @@ export class LiveWalletSession {
         getUnshieldedAddress: async () => ({ unshieldedAddress: snap.unshieldedAddress }),
         getDustAddress: async () => ({ dustAddress: snap.dustAddress }),
         getUnshieldedBalances: async () => {
-          const latest = await client.call<LiveWalletSnapshot>("snapshot");
+          const latest = await client.call("snapshot", []);
           return { ["0".repeat(64)]: latest.nightBalance };
         },
         getShieldedBalances: async () => {
-          const latest = await client.call<LiveWalletSnapshot>("snapshot");
+          const latest = await client.call("snapshot", []);
           return latest.shieldedBalances;
         },
         getDustBalance: async () => {
-          const latest = await client.call<LiveWalletSnapshot>("snapshot");
+          const latest = await client.call("snapshot", []);
           return { balance: latest.dustBalance, cap: latest.dustCap };
         },
         balanceUnsealedTransaction: async (txHex: string, options?: { payFees?: boolean } | boolean) => {
           const payFees = typeof options === "boolean" ? options : (options?.payFees ?? true);
-          const tx = await client.call<string>("balanceUnsealedTransaction", { txHex, payFees });
+          const tx = await client.call("balanceUnsealedTransaction", [{ txHex, payFees }]);
           return { tx };
         },
         submitTransaction: async (txHex: string) => {
-          await client.call("submitTransaction", { txHex });
+          await client.call("submitTransaction", [{ txHex }]);
         },
       };
 
@@ -444,17 +379,17 @@ export class LiveWalletSession {
         name: profile.name,
         target,
         proofServerUrl,
+        blockfrostKey,
         walletHandle: workerConnector,
         sdk,
         workerClient: client,
         initialSnapshot: snap,
       });
     } catch (err) {
-      if (activeConnectingWorker === client) {
-        activeConnectingWorker = undefined;
-      }
-      client.terminate();
-      throw err;
+      const cancelled = err instanceof SessionStopped && activeConnectingWorker !== client;
+      if (activeConnectingWorker === client) activeConnectingWorker = undefined;
+      client.dispose();
+      throw cancelled ? new Error("Wallet connection cancelled.") : err;
     }
   }
 
@@ -462,6 +397,7 @@ export class LiveWalletSession {
   static async openExtension(
     key: string,
     target: RemoteNetworkTarget,
+    blockfrostKey: string,
     proofServerUrlOverride?: string,
   ): Promise<LiveWalletSession> {
     const sdk = await loadMoonproofBrowserSdk();
@@ -500,6 +436,7 @@ export class LiveWalletSession {
       name: provider.name ?? key,
       target,
       proofServerUrl,
+      blockfrostKey,
       walletHandle: api,
       sdk,
     });
@@ -508,7 +445,7 @@ export class LiveWalletSession {
   /** Fold latest chain blocks from the Indexer (non-blocking inside Web Worker for in-app wallet). */
   async sync(): Promise<LiveWalletSnapshot> {
     if (this.workerClient) {
-      const snap = await this.workerClient.call<LiveWalletSnapshot>("sync");
+      const snap = await this.workerClient.call("sync", []);
       this.cachedSnapshot = snap;
       return snap;
     }
@@ -518,7 +455,7 @@ export class LiveWalletSession {
   /** Read live addresses, NIGHT/shielded/DUST balances, and tx history. */
   async snapshot(): Promise<LiveWalletSnapshot> {
     if (this.workerClient) {
-      const snap = await this.workerClient.call<LiveWalletSnapshot>("snapshot");
+      const snap = await this.workerClient.call("snapshot", []);
       this.cachedSnapshot = snap;
       return snap;
     }
@@ -603,14 +540,11 @@ export class LiveWalletSession {
     amount: bigint;
   }): Promise<string> {
     if (this.workerClient) {
-      const res = await this.workerClient.call<{ txPrefix: string; snapshot: LiveWalletSnapshot }>(
-        "sendTransfer",
-        {
-          kind: params.kind,
-          recipient: params.recipient,
-          amount: params.amount.toString(),
-        },
-      );
+      const res = await this.workerClient.call("sendTransfer", [{
+        kind: params.kind,
+        recipient: params.recipient,
+        amount: params.amount.toString(),
+      }]);
       this.cachedSnapshot = res.snapshot;
       return res.txPrefix;
     }
@@ -636,7 +570,7 @@ export class LiveWalletSession {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async getChain(): Promise<any> {
     if (!this.chainPromise) {
-      const indexerUrl = withProjectId(this.target.indexerUrl, this.target);
+      const indexerUrl = withProjectId(this.target.indexerUrl, this.target, this.blockfrostKey);
       this.chainPromise = this.sdk.connect(this.walletHandle, {
         indexerUrl,
         proofServerUrl: this.proofServerUrl,
@@ -660,16 +594,12 @@ export class LiveWalletSession {
     } = {},
   ): Promise<RemoteDeployedInstance> {
     if (this.workerClient) {
-      const res = await this.workerClient.call<{
-        address: string;
-        ledger: Record<string, unknown>;
-        snapshot: LiveWalletSnapshot;
-      }>("deployContract", {
+      const res = await this.workerClient.call("deployContract", [{
         surface,
         args: options.args ?? [],
         privateState: options.privateState ?? null,
         witnesses: options.witnesses ?? {},
-      });
+      }]);
       this.cachedSnapshot = res.snapshot;
       return {
         networkId: this.target.networkId,
@@ -727,15 +657,12 @@ export class LiveWalletSession {
     } = {},
   ): Promise<RemoteDeployedInstance> {
     if (this.workerClient) {
-      const res = await this.workerClient.call<{
-        address: string;
-        ledger: Record<string, unknown>;
-      }>("joinContract", {
+      const res = await this.workerClient.call("joinContract", [{
         surface,
         address,
         privateState: options.privateState ?? null,
         witnesses: options.witnesses ?? {},
-      });
+      }]);
       return {
         networkId: this.target.networkId,
         contractName: surface.name,
@@ -785,16 +712,11 @@ export class LiveWalletSession {
     args: readonly unknown[],
   ): Promise<{ outcome: CallOutcome; updated: RemoteDeployedInstance }> {
     if (this.workerClient) {
-      const res = await this.workerClient.call<{
-        outcome: CallOutcome;
-        ledger: Record<string, unknown>;
-        callCount: number;
-        snapshot?: LiveWalletSnapshot;
-      }>("callCircuit", {
+      const res = await this.workerClient.call("callCircuit", [{
         address: inst.address,
         circuitName,
         args,
-      });
+      }]);
       if (res.snapshot) this.cachedSnapshot = res.snapshot;
       return {
         outcome: res.outcome,
@@ -926,7 +848,7 @@ export class LiveWalletSession {
   /** Clean up worker / WASM handle immediately (cancels any active sync!). */
   dispose(): void {
     if (this.workerClient) {
-      this.workerClient.terminate();
+      this.workerClient.dispose();
     }
   }
 }

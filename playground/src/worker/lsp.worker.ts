@@ -1,62 +1,16 @@
-/// <reference lib="webworker" />
 /**
- * Midnight Compact Language Server running in a Web Worker:
- * speaks standard LSP JSON-RPC 2.0 strings over `postMessage` (`portTransport`).
+ * The Compact language server in a worker: standard LSP JSON-RPC, one
+ * message per `postMessage`, as a string each way.
  */
-declare const self: DedicatedWorkerGlobalScope;
+import { serveWasmLanguageServer } from "@barqjs/arc-code/worker";
 
-import { loadWasm, type PlaygroundWasm } from "../compact/wasm.ts";
+import { loadWasm } from "../compact/wasm.ts";
 
-let server: InstanceType<PlaygroundWasm["LanguageServer"]> | undefined;
-let idleTimer: ReturnType<typeof setTimeout> | undefined;
-const pending: string[] = [];
-
-function emit(messages: readonly string[]): void {
-  for (const msg of messages) {
-    self.postMessage(msg);
-  }
-}
-
-function scheduleIdle(): void {
-  if (idleTimer !== undefined) clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    idleTimer = undefined;
-    if (server) emit(server.idle());
-  }, 120);
-}
-
-function handleMessage(raw: string): void {
-  if (!server) {
-    pending.push(raw);
-    return;
-  }
-  emit(server.handle(raw));
-  scheduleIdle();
-}
-
-self.onmessage = (ev: MessageEvent<unknown>) => {
-  const raw = typeof ev.data === "string" ? ev.data : JSON.stringify(ev.data);
-  handleMessage(raw);
-};
-
-void loadWasm()
-  .then((wasm) => {
-    server = new wasm.LanguageServer();
-    while (pending.length > 0) {
-      const next = pending.shift()!;
-      emit(server.handle(next));
-    }
-    scheduleIdle();
-  })
-  .catch((err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
-    self.postMessage(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        method: "window/showMessage",
-        params: { type: 1, message: `Compact LSP failed to start: ${message}` },
-      }),
-    );
-  });
-
-export {};
+serveWasmLanguageServer({
+  name: "Compact language server",
+  load: async () => {
+    const { LanguageServer, takePanic } = await loadWasm();
+    return { server: new LanguageServer(), panic: takePanic };
+  },
+  flushOn: ["workspace/didChangeConfiguration"],
+});

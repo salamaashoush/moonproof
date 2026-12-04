@@ -21,9 +21,7 @@ import {
 } from "../compact/live-sdk.ts";
 import type { ContractSurface, DeployedSummary, NetworkStateInfo } from "../compact/protocol.ts";
 import {
-  getBlockfrostProjectId,
   queryRemoteContractAction,
-  setBlockfrostProjectId,
   type NetworkTarget,
   type RemoteContractAction,
   type RemoteNetworkStatus,
@@ -48,6 +46,9 @@ export interface DeployViewProps {
   readonly onChangeProofServerUrl: (url: string) => void;
   readonly onProbeProofServer: () => void;
   readonly onRefreshRemote?: () => void;
+  /** The Blockfrost project id kept for a network, empty for none. */
+  readonly blockfrostKey: (networkId: string) => string;
+  readonly onApplyBlockfrostKey: (networkId: string, key: string) => void;
   readonly onOpenWallet: () => void;
   readonly onQuickConnectGenesis: () => Promise<void>;
   readonly onDeploy: (
@@ -111,7 +112,7 @@ export function DeployView(props: DeployViewProps) {
     () => props.target,
     (t) => {
       if (t.kind === "remote" && t.requiresProjectId) {
-        setProjectIdInput(getBlockfrostProjectId(t.networkId));
+        setProjectIdInput(props.blockfrostKey(t.networkId));
       }
     },
   );
@@ -223,7 +224,7 @@ export function DeployView(props: DeployViewProps) {
       const action = await queryRemoteContractAction(
         props.target.indexerUrl,
         addr,
-        props.target.networkId,
+        props.blockfrostKey(props.target.networkId),
       );
       setLookupResult(action);
       if (!action) {
@@ -330,8 +331,7 @@ export function DeployView(props: DeployViewProps) {
                       size="sm"
                       variant="outline"
                       onPress={() => {
-                        setBlockfrostProjectId(props.target.networkId, projectIdInput());
-                        props.onRefreshRemote?.();
+                        props.onApplyBlockfrostKey(props.target.networkId, projectIdInput());
                       }}
                     >
                       Apply

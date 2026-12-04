@@ -1,22 +1,28 @@
+import { registerLanguageFiles } from "@barqjs/arc-code/language";
 import * as monaco from "monaco-editor";
+
+const COMPACT = { name: "compact", label: "Compact", extensions: [".compact"] } as const;
 
 let registered = false;
 
 /**
- * Registers the Midnight Compact language (`compact`) and TOML (`toml`) with
- * Monaco using token classes aligned with `@barqjs/arc-monaco`'s theme palettes
- * (`keyword`, `macro`, `type`, `function`, `function.defaultLibrary`, `method`,
- * `property`, `constant`, `number`, `string`, `comment`, `comment.doc`,
- * `operator`, `delimiter`).
+ * Registers Midnight Compact with Monaco using token classes aligned with
+ * `@barqjs/arc-monaco`'s theme palettes (`keyword`, `macro`, `type`,
+ * `function`, `function.defaultLibrary`, `method`, `property`, `constant`,
+ * `number`, `string`, `comment`, `comment.doc`, `operator`, `delimiter`).
+ * The grammar is Monarch's own rather than `defineMonacoLanguage`'s, since it
+ * tells calls, members and declarations apart, and the Compact server sends
+ * no semantic tokens to draw them.
  */
-export function registerCompactLanguages(): void {
+export function registerCompact(): void {
   if (registered) return;
   registered = true;
+  registerLanguageFiles(COMPACT);
 
   monaco.languages.register({
-    id: "compact",
-    extensions: [".compact"],
-    aliases: ["Compact", "compact", "Midnight Compact"],
+    id: COMPACT.name,
+    extensions: [...COMPACT.extensions],
+    aliases: [COMPACT.label, COMPACT.name, "Midnight Compact"],
   });
 
   monaco.languages.setLanguageConfiguration("compact", {
@@ -259,42 +265,4 @@ export function registerCompactLanguages(): void {
       ],
     },
   });
-
-  // Register TOML highlighting aligned with arc-monaco theme tokens
-  if (!monaco.languages.getLanguages().some((l) => l.id === "toml")) {
-    monaco.languages.register({ id: "toml", extensions: [".toml"], aliases: ["TOML", "toml"] });
-    monaco.languages.setLanguageConfiguration("toml", {
-      comments: { lineComment: "#" },
-      brackets: [
-        ["[", "]"],
-        ["{", "}"],
-      ],
-      autoClosingPairs: [
-        { open: "[", close: "]" },
-        { open: "{", close: "}" },
-        { open: '"', close: '"' },
-        { open: "'", close: "'" },
-      ],
-    });
-    monaco.languages.setMonarchTokensProvider("toml", {
-      tokenizer: {
-        root: [
-          [/#.*$/, "comment"],
-          [/^\s*\[\[[^\]]+\]\]/, "type"],
-          [/^\s*\[[^\]]+\]/, "type"],
-          [/"/, { token: "string", bracket: "@open", next: "@tomlString" }],
-          [/'[^']*'/, "string"],
-          [/\b(?:true|false)\b/, "constant"],
-          [/-?\d+(?:\.\d+)?/, "number"],
-          [/[A-Za-z0-9_-]+(?=\s*=)/, "property"],
-          [/[=,.[\]{}]/, "delimiter"],
-        ],
-        tomlString: [
-          [/[^\\"]+/, "string"],
-          [/\\./, "string.escape"],
-          [/"/, { token: "string", bracket: "@close", next: "@pop" }],
-        ],
-      },
-    });
-  }
 }

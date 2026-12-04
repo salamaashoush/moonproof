@@ -11,7 +11,6 @@ export interface SavedProject {
 
 const DB_NAME = "moonproof-playground-v1";
 const STORE_PROJECTS = "projects";
-const LAST_PROJECT_KEY = "moonproof-playground-last-project";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -75,23 +74,6 @@ export async function loadSavedProject(id: string): Promise<SavedProject | undef
     });
   } catch {
     return undefined;
-  }
-}
-
-export function getLastProjectId(): string | null {
-  try {
-    return localStorage.getItem(LAST_PROJECT_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setLastProjectId(id: string | null): void {
-  try {
-    if (id === null) localStorage.removeItem(LAST_PROJECT_KEY);
-    else localStorage.setItem(LAST_PROJECT_KEY, id);
-  } catch {
-    // Ignore storage quota errors
   }
 }
 

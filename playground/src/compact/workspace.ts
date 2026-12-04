@@ -40,26 +40,6 @@ export function parseContractTab(uri: string): { contractName: string; address?:
   return { contractName: rest.slice(0, at), address: rest.slice(at + 1) };
 }
 
-export function languageOf(path: string): string {
-  if (path.endsWith(".compact")) return "compact";
-  if (path.endsWith(".toml")) return "toml";
-  if (path.endsWith(".tsx")) return "typescript";
-  if (path.endsWith(".ts")) return "typescript";
-  if (path.endsWith(".jsx") || path.endsWith(".js") || path.endsWith(".mjs")) return "javascript";
-  if (path.endsWith(".json") || path.endsWith(".zkir")) return "json";
-  if (path.endsWith(".md")) return "markdown";
-  if (path.endsWith(".css")) return "css";
-  if (path.endsWith(".rs")) return "rust";
-  if (path.endsWith(".py")) return "python";
-  if (path.endsWith(".go")) return "go";
-  if (path.endsWith(".kt")) return "kotlin";
-  if (path.endsWith(".swift")) return "swift";
-  if (path.endsWith(".cs")) return "csharp";
-  if (path.endsWith(".rb")) return "ruby";
-  if (path.endsWith(".dart")) return "dart";
-  return "plaintext";
-}
-
 export function appEntryOf(files: Files): string | undefined {
   const candidates = ["src/App.tsx", "src/App.jsx", "app/App.tsx", "App.tsx"];
   return candidates.find((c) => typeof files[c] === "string");

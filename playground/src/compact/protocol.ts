@@ -250,15 +250,62 @@ export const CODEGEN_LANGUAGES = [
 
 export type CodegenLangId = (typeof CODEGEN_LANGUAGES)[number]["id"];
 
-export interface WorkerRequest {
-  readonly id: number;
-  readonly method: string;
-  readonly args: readonly unknown[];
+export interface CircuitCallOptions {
+  readonly witnesses?: Readonly<Record<string, unknown>> | null;
+  readonly privateState?: unknown;
+  readonly simulate?: boolean;
 }
 
-export interface WorkerResponse {
-  readonly id: number;
-  readonly ok: boolean;
-  readonly value?: unknown;
-  readonly error?: string;
-}
+/** What the simulator worker serves, the one contract between it and the page. */
+export type SessionApi = {
+  networkInfo(): NetworkStateInfo;
+  resetNetwork(): NetworkStateInfo;
+  clearAll(): NetworkStateInfo;
+  devAccounts(): DevAccount[];
+  fundAccount(name: string, night: number, dust: number): DevAccount;
+  transferNight(
+    from: string,
+    to: string,
+    amount: number,
+  ): { from: string; to: string; amount: number; blockHeight: number };
+  createWalletAccount(name: string, mnemonic?: string): DevAccount;
+  generateMnemonic(words: 12 | 24): string;
+  warp(deltaSecs: number): NetworkStateInfo;
+  mineBlocks(blocks: number): NetworkStateInfo;
+  snapshot(label?: string): SnapshotSummary;
+  revertSnapshot(id: number): NetworkStateInfo;
+  registerCborBase64(
+    name: string,
+    cborBase64: string,
+    zkir: Readonly<Record<string, string>>,
+  ): ContractSurface;
+  registerLifted(
+    name: string,
+    indexJs: string,
+    contractInfoJson: string,
+    zkir: Readonly<Record<string, string>>,
+  ): ContractSurface;
+  listCompiled(): ContractSurface[];
+  deploy(
+    contractName: string,
+    sender: string,
+    args: readonly unknown[],
+    privateState: unknown,
+    witnesses: Readonly<Record<string, unknown>>,
+  ): DeployedSummary;
+  listDeployed(): DeployedSummary[];
+  readLedger(address: string): Record<string, unknown>;
+  readPrivateState(address: string, account: string): unknown;
+  setPrivateState(address: string, account: string, value: unknown): unknown;
+  callCircuit(
+    address: string,
+    circuit: string,
+    sender: string,
+    args: readonly unknown[],
+    options: CircuitCallOptions,
+  ): CallOutcome;
+  coverage(address: string): CoverageSummary;
+  audit(name: string): AuditResultBundle;
+  profile(name: string): ContractProfileReport;
+  codegen(name: string, lang: string): GeneratedBinding;
+};
