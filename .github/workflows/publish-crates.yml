@@ -8,6 +8,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish remaining workspace crates to crates.io (default false runs dry-run only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -50,8 +56,8 @@ jobs:
       - name: Dry-run package verification
         run: cargo publish --workspace --dry-run --locked
 
-      - name: Publish workspace to crates.io (tag push only, rate-limit aware)
-        if: github.event_name == 'push'
+      - name: Publish workspace to crates.io (tag push or publish=true, rate-limit aware)
+        if: github.event_name == 'push' || inputs.publish == true
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
@@ -62,10 +68,14 @@ jobs:
               print("CARGO_REGISTRY_TOKEN is not set; skipping crates.io publish.")
               sys.exit(0)
 
-          for attempt in range(1, 50):
-              print(f"=== cargo publish attempt {attempt} ===", flush=True)
+          excluded = []
+          for attempt in range(1, 60):
+              cmd = ["cargo", "publish", "--workspace", "--locked", "--no-verify"]
+              for ex in excluded:
+                  cmd.extend(["--exclude", ex])
+              print(f"=== cargo publish attempt {attempt} (excluded={len(excluded)}) ===", flush=True)
               proc = subprocess.Popen(
-                  ["cargo", "publish", "--workspace", "--locked", "--no-verify"],
+                  cmd,
                   stdout=subprocess.PIPE,
                   stderr=subprocess.STDOUT,
                   text=True,
@@ -80,7 +90,20 @@ jobs:
                   print("All workspace crates published cleanly!", flush=True)
                   sys.exit(0)
               output = "".join(buf)
+              already = re.findall(r"crate ([a-zA-Z0-9_-]+)@[^\s]+ already exists", output)
+              if already:
+                  added = False
+                  for name in already:
+                      if name not in excluded:
+                          excluded.append(name)
+                          added = True
+                  if added:
+                      print(f"Skipping already-published crates: {already}", flush=True)
+                      continue
               if "429 Too Many Requests" in output or "published too many" in output:
+                  for uploaded in re.findall(r"Uploaded ([a-zA-Z0-9_-]+) v", output):
+                      if uploaded not in excluded:
+                          excluded.append(uploaded)
                   m = re.search(r"Please try again after ([^\n]+? GMT)", output)
                   wait_s = 160
                   if m:
