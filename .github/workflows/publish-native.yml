@@ -27,6 +27,11 @@ on:
           - all
           - node
           - runtime
+      publish:
+        description: "Publish all @moonproof/* packages to npm (default false runs dry-run pack only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -238,11 +243,11 @@ jobs:
         run: npm pack --dry-run
 
       - name: Configure npm auth
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.publish == true
         run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
-      - name: Publish @moonproof/${{ matrix.package }} (tag push only)
-        if: github.event_name == 'push'
+      - name: Publish @moonproof/${{ matrix.package }} (tag push or publish=true)
+        if: github.event_name == 'push' || inputs.publish == true
         working-directory: packages/${{ matrix.package }}
         run: npm publish --access public --provenance
         env:
@@ -307,11 +312,11 @@ jobs:
           (cd packages/midnight-js-provider && npm pack --dry-run)
 
       - name: Configure npm auth
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.publish == true
         run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
-      - name: Publish TS/UI/WASM packages (tag push only)
-        if: github.event_name == 'push'
+      - name: Publish TS/UI/WASM packages (tag push or publish=true)
+        if: github.event_name == 'push' || inputs.publish == true
         run: |
           (cd packages/wallet && npm publish --access public --provenance --ignore-scripts)
           (cd packages/wallet-ui && npm publish --access public --provenance --ignore-scripts)
