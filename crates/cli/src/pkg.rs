@@ -1381,6 +1381,7 @@ mod tests {
         let opts = moonproof_compactc_runner::CompileOptions {
             compact_paths: vec![deps_dir(&project)],
             skip_zk: true,
+            ..moonproof_compactc_runner::CompileOptions::default()
         };
         let outcome = moonproof_compactc_runner::ensure_runtime_ir_with_options(
             &out_dir,

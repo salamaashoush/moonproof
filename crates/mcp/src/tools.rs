@@ -330,6 +330,7 @@ fn run_compact_check_blocking(
     let compile_opts = CompileOptions {
         compact_paths: project.compact_paths,
         skip_zk: true,
+        ..CompileOptions::default()
     };
 
     let check_out = check_source_with_options(&compile_target, &out_dir, &compile_opts)?;

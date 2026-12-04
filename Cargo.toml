@@ -23,6 +23,7 @@ members = [
     "crates/codegen-build",
     "crates/compactc-runner",
     "crates/compact-lift",
+    "crates/conformance",
     "crates/lsp",
     "crates/mcp",
     "crates/session",

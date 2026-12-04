@@ -6256,6 +6256,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-conformance"
+version = "0.2.2"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "moonproof-compact-lift",
+ "moonproof-compactc-runner",
+ "moonproof-ledger",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "moonproof-contracts"
 version = "0.2.2"
 dependencies = [

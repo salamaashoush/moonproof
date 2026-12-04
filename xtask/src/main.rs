@@ -70,12 +70,27 @@ enum Cmd {
     /// the inner buffer.
     CheckDebugSecrets,
 
-    /// Keep every Midnight ledger crate behind `crates/ledger`.
-    /// moonproof builds against two ledger generations, selected by a
-    /// feature on `moonproof-ledger`; a crate reaching for `midnight-*`
-    /// directly pins itself to one of them and drops out of the other
-    /// build.
+    /// Keep every Midnight ledger crate behind `crates/ledger`, so a
+    /// ledger upgrade is a change to the facade and its pins rather than
+    /// to every crate.
     CheckLedgerBoundary,
+
+    /// Regenerate every committed contract fixture with the installed
+    /// compactc and the lifter (`moonproof-conformance`'s `fixtures`).
+    Fixtures {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+
+    /// Compile the official Compact repository's examples and
+    /// test-contracts with the installed compactc and run each through
+    /// moonproof and the official compact-runtime, against the committed
+    /// baseline. `--src <checkout>`, `--filter <path>` and
+    /// `--update-baseline` pass through.
+    CompactCorpus {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 
     /// Enforce strict runtime vs. toolchain dependency isolation and the
     /// `@moonproof/runtime` gzipped WASM size budget.
@@ -150,6 +165,8 @@ fn main() -> Result<()> {
         }
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
         Cmd::CheckLedgerBoundary => check_ledger_boundary::run(&workspace_root()?),
+        Cmd::Fixtures { args } => conformance_bin("fixtures", &args),
+        Cmd::CompactCorpus { args } => conformance_bin("corpus", &args),
         Cmd::CheckRuntimeBoundary => check_runtime_boundary::run(&workspace_root()?),
         Cmd::Pgo { args } => run_script("scripts/pgo-build.sh", &args),
         Cmd::AuditSurface => print_audit_surface(),
@@ -157,6 +174,26 @@ fn main() -> Result<()> {
         Cmd::BuildPythonWheel => build_python_wheel(),
         Cmd::ReleaseBindings { args } => release_bindings(&args),
     }
+}
+
+/// Run one of `moonproof-conformance`'s binaries, release-built: they
+/// lift and execute hundreds of contracts.
+fn conformance_bin(bin: &str, args: &[String]) -> Result<()> {
+    let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
+        .args([
+            "run",
+            "--release",
+            "-p",
+            "moonproof-conformance",
+            "--bin",
+            bin,
+            "--",
+        ])
+        .args(args)
+        .current_dir(workspace_root()?)
+        .status()
+        .with_context(|| format!("failed to spawn cargo run --bin {bin}"))?;
+    require_success(status, bin)
 }
 
 fn release_bindings(args: &[String]) -> Result<()> {

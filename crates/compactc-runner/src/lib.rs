@@ -51,6 +51,9 @@ pub struct CompileOptions {
     /// Forward `--skip-zk` to skip proving key generation (useful for fast
     /// typechecking or stock JS-only lifts).
     pub skip_zk: bool,
+    /// Capture compactc's output instead of passing it through; a failed
+    /// compile then carries it in its error.
+    pub quiet: bool,
 }
 
 /// Join `compact_paths` with any pre-existing `COMPACT_PATH` environment
@@ -149,9 +152,21 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
     if let Some(compact_path) = build_compact_path(&options.compact_paths)? {
         cmd.arg("--compact-path").arg(compact_path);
     }
+    cmd.arg(source).arg(out_dir);
+    if options.quiet {
+        let out = cmd
+            .output()
+            .with_context(|| format!("invoking {}", compactc.display()))?;
+        if !out.status.success() {
+            bail!(
+                "compactc exited with status {}: {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        return Ok(());
+    }
     let status = cmd
-        .arg(source)
-        .arg(out_dir)
         .status()
         .with_context(|| format!("invoking {}", compactc.display()))?;
     if !status.success() {

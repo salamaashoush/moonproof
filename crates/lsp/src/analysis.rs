@@ -115,6 +115,7 @@ pub fn analyze_document(
     let options = CompileOptions {
         compact_paths: project.compact_paths.clone(),
         skip_zk: true,
+        ..CompileOptions::default()
     };
 
     let Ok(check) = check_source_with_options(&compile_target, &out_dir, &options) else {

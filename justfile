@@ -30,9 +30,18 @@ runtime-check:
     cargo xtask check-runtime-boundary
     cd packages/runtime && bun test
 
-# Run 3-way differential conformance (Upstream compact-runtime JS == Fork IR == Lifted IR).
+# Run 3-way conformance on the fixtures: official compact-runtime vs the
+# built contract.mpir on the interpreter vs freshly lifted IR on the VM.
 conformance:
     MOONPROOF_REQUIRE_CONFORMANCE=1 cargo test -p moonproof-compact-lift --test upstream_conformance -- --nocapture
+
+# Run the official Compact corpus through moonproof against its baseline.
+corpus *args:
+    cargo xtask compact-corpus {{args}}
+
+# Regenerate every contract fixture with compactc and the lifter.
+fixtures *args:
+    cargo xtask fixtures {{args}}
 
 # Build profile-guided optimized production binaries (requires rustup llvm-tools).
 pgo:
