@@ -10,7 +10,6 @@ pub use midnight_base_crypto as base_crypto;
 pub use midnight_coin_structure as coin_structure;
 pub use midnight_ledger as ledger;
 pub use midnight_onchain_runtime as onchain_runtime;
-pub use midnight_serialize as serialize;
 pub use midnight_storage as storage;
 pub use midnight_transient_crypto as transient_crypto;
 pub use midnight_zswap as zswap;
@@ -27,6 +26,25 @@ pub use midnight_zkir_v2 as zkir_v2;
 pub use midnight_zkir_v3 as zkir_v3;
 
 pub mod foreign_curve;
+
+/// `midnight-serialize`, with `tagged_deserialize` decoding the way the
+/// ledger's own client libraries do.
+pub mod serialize {
+    pub use midnight_serialize::*;
+
+    /// Decode a tagged value, accepting the short Merkle-Patricia
+    /// extension chains an ordinary contract map write can leave behind
+    /// (ledger 9.1.0.2, midnight-ledger #856). The ledger's JS client
+    /// decodes everything under this flag; storage forbids it only for
+    /// code that validates data for consensus, which moonproof never
+    /// does.
+    pub fn tagged_deserialize<T: Deserializable + Tagged>(
+        reader: impl std::io::Read,
+    ) -> std::io::Result<T> {
+        crate::storage::merkle_patricia_trie::ALLOW_SHORT_EXTENSION_CHAINS
+            .set(&(), || midnight_serialize::tagged_deserialize(reader))
+    }
+}
 
 /// The ledger generation this build speaks, as `moonproof version` and
 /// profile snapshots report it.
