@@ -4086,8 +4086,7 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
 
     // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the
     // value that landed at the top of the stack. Push reads directly
-    // into `popeq_read_results` without an intermediate Vec or clone,
-    // and borrow the last read in place to decode the return value.
+    // into `popeq_read_results` without an intermediate Vec or clone.
     let reads_start = state.popeq_read_results.len();
     for event in events {
         if let GatherEvent::Read(av) = event {
@@ -4120,11 +4119,8 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
             invocation.adt, invocation.operation, invocation.result_type
         )));
     }
-    let av = state
-        .popeq_read_results
-        .last()
-        .expect("len > reads_start guarantees at least one read");
-    let decoded = decode_aligned_value_full(&invocation.result_type, av)?;
+    let av = ledger_op_result(&state.popeq_read_results[reads_start..]);
+    let decoded = decode_aligned_value_full(&invocation.result_type, &av)?;
     if state.trace_level.includes_details() {
         if let Some(trace) = state.trace.as_deref_mut() {
             trace.push(crate::trace::TraceEvent::LedgerOp {
@@ -4138,6 +4134,17 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         }
     }
     Ok(decoded)
+}
+
+/// The value a ledger operation returns: its `popeq` reads concatenated
+/// in the order they fired, as `queryLedgerState` in compact-runtime
+/// builds it. An operation with a structured result (`caller`'s
+/// `is_some` and `value`) pops each field separately.
+pub(crate) fn ledger_op_result(reads: &[AlignedValue]) -> std::borrow::Cow<'_, AlignedValue> {
+    match reads {
+        [single] => std::borrow::Cow::Borrowed(single),
+        many => std::borrow::Cow::Owned(AlignedValue::concat(many)),
+    }
 }
 
 /// Encode the circuit's input arguments as a single concatenated

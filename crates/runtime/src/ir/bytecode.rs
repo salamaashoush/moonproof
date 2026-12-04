@@ -2568,14 +2568,11 @@ impl<'a> BytecodeVm<'a> {
                 site.adt, site.operation, site.result_type
             )));
         }
-        let av = self
-            .popeq_read_results
-            .last()
-            .expect("len > reads_start guarantees at least one read");
+        let av = super::interp::ledger_op_result(&self.popeq_read_results[reads_start..]);
         if let Some(plan) = &site.result_plan {
-            plan.decode_to_vm_val(av)
+            plan.decode_to_vm_val(&av)
         } else {
-            let decoded = decode_aligned_value_full(&site.result_type, av)?;
+            let decoded = decode_aligned_value_full(&site.result_type, &av)?;
             Ok(VmVal::from_owned_runtime_value(decoded))
         }
     }
