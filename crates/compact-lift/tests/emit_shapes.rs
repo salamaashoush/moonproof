@@ -13,18 +13,10 @@ use moonproof_runtime_ir::ir::{
 use oxc_allocator::Allocator;
 
 fn lift_synthetic(js: &str, info_json: &str) -> MoonIr {
-    let dir = std::env::temp_dir().join(format!(
-        "moonproof-emit-shapes-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let info_path = dir.join("contract-info.json");
+    let dir = tempfile::tempdir().unwrap();
+    let info_path = dir.path().join("contract-info.json");
     std::fs::write(&info_path, info_json).unwrap();
     let info = ContractInfo::load(&info_path).expect("load contract-info");
-    let _ = std::fs::remove_dir_all(&dir);
 
     let alloc = Allocator::default();
     let program = parse::parse_module(&alloc, js, Path::new("synthetic/index.js")).expect("parse");
