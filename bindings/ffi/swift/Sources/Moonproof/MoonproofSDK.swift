@@ -13,7 +13,7 @@ import Foundation
 /// NIGHT, the native unshielded token string (64 zero hex digits).
 public let NIGHT: String = nightToken()
 
-/// Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `runtime-ir.cbor`.
+/// Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `contract.mpir`.
 public func load(_ path: String) throws -> Artifact {
     try loadArtifact(path: path)
 }

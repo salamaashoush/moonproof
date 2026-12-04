@@ -31,7 +31,7 @@ Midnight dApps and wallets depend on both Substrate WebSocket RPC (`PolkadotNode
 - **Option B — Native process orchestrator:** Download and supervise native `midnight-node` + `midnight-indexer` (SQLite standalone mode) + `moonproof-server` with instant SQLite snapshot/reset.
 
 ### 2. Real Browser Playground (Zero Mocks)
-- Execute real compiled `runtime-ir.cbor` via `@moonproof/node` browser WASM (`ContractChain` simulator) and `@moonproof/runtime` WASM.
+- Execute real compiled `contract.mpir` via `@moonproof/node` browser WASM (`ContractChain` simulator) and `@moonproof/runtime` WASM.
 - Run `moonproof-keystore` + `moonproof-wallet` inside an isolated Wallet Web Worker with Rust-enforced network guardrails (mainnet permanently refused, testnet opt-in).
 - Pair a real editor (`CodeMirror 6` + `tree-sitter-compact`) with schema-driven circuit call forms from `RuntimeIrHandle` and either a lightweight `moonproof compile-server` endpoint or precompiled IR bundles.
 

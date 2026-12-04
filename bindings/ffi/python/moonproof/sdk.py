@@ -1370,7 +1370,7 @@ async def async_chain_from_env() -> AsyncChain:
 
 
 def load(path: str) -> Artifact:
-    """Load a compiled contract artifact from disk (`.compact`, `managed/<name>/`, or `runtime-ir.cbor`)."""
+    """Load a compiled contract artifact from disk (`.compact`, `managed/<name>/`, or `contract.mpir`)."""
     return _native.load_artifact(path)
 
 

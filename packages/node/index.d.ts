@@ -414,7 +414,7 @@ export declare class ContractMaintenanceTx {
  */
 export declare class ContractModule {
   /**
-   * Build from the contract's `runtime-ir.cbor` bytes and its ZK
+   * Build from the contract's `contract.mpir` bytes and its ZK
    * artifacts.
    */
   constructor(runtimeIrCborBytes: Uint8Array, zkConfig: ZkConfigProvider)
@@ -1890,7 +1890,7 @@ export declare function listNetworkPresets(): Array<NetworkConfig>
 
 /**
  * `load(path)`: the compiled contract at `path`: a `.compact` source
- * (compiled on demand), its output directory, or its `runtime-ir.cbor`.
+ * (compiled on demand), its output directory, or its `contract.mpir`.
  */
 export declare function load(path: string): ContractArtifact
 

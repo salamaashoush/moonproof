@@ -104,7 +104,7 @@ All `midnight-*` ledger crates are pinned in the root `Cargo.toml` and re-export
 | `crates/codegen-core`, `codegen`, `codegen-build` | Compact contract → typed bindings across 9 languages |
 | `crates/compact-lift` | Stock `compactc` `contract/index.js` → `RuntimeIr` lifter + conformance harness |
 | `crates/compactc-runner` | `compactc`, `format-compact`, `fixup-compact` wrappers + deterministic error remediation |
-| `crates/runtime-ir` | `runtime-ir.cbor` parser + IR types |
+| `crates/runtime-ir` | `contract.mpir` parser + IR types |
 | `crates/contracts` | Contract deploy/call pipelines, static `MP001`–`MP005` privacy auditor, circuit/DUST profiler |
 | `crates/session` | Sans-I/O deploy engine (`DeployMachine`), atomic deployment journals, wallet session helpers |
 | `crates/testkit`, `crates/test`, `crates/test-macros` | Offline contract test harness, coverage/audit aggregation, Rust test proc-macros |

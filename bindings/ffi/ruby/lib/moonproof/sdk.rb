@@ -9,7 +9,7 @@ module Moonproof
   NIGHT = night_token
 
   class << self
-    # Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `runtime-ir.cbor`.
+    # Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `contract.mpir`.
     def load(path)
       load_artifact(path)
     end

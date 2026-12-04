@@ -99,7 +99,7 @@ pub struct IrExecutable {
 
 #[napi]
 impl IrExecutable {
-    /// Build from a parsed `runtime-ir.cbor` byte slice plus a JS
+    /// Build from a parsed `contract.mpir` byte slice plus a JS
     /// witnesses dispatcher.
     #[napi(factory)]
     pub fn from_cbor_slice(

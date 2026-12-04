@@ -33,7 +33,7 @@ const SERVED_CONTRACTS = [
 ];
 
 /**
- * Serves real compiled Midnight contract artifacts (`runtime-ir.cbor`,
+ * Serves real compiled Midnight contract artifacts (`contract.mpir`,
  * `keys/*.verifier`, `keys/*.prover`, `zkir/*.bzkir`) at `/contracts/<name>/...`
  * so `@moonproof/node/browser`'s `load("/contracts/counter")` and
  * `HttpZkConfigProvider` work identically in dev and production builds.
@@ -63,7 +63,7 @@ function serveContractArtifacts(): PluginOption {
         if (!existsSync(src)) continue;
         const dst = path.join(outDir, "contracts", name);
         mkdirSync(dst, { recursive: true });
-        for (const sub of ["contract.mpir", "runtime-ir.cbor", "keys", "zkir"]) {
+        for (const sub of ["contract.mpir", "keys", "zkir"]) {
           const from = path.join(src, sub);
           if (existsSync(from)) {
             cpSync(from, path.join(dst, sub), { recursive: true });

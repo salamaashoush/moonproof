@@ -399,5 +399,5 @@ export const Artifact: (abstract new () => Artifact<any>) & {
   fromBytes<S extends ContractShape = UntypedContract>(name: string, runtimeIr: Uint8Array): Artifact<S>;
 };
 
-/** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
+/** Load a compiled contract: a `.compact` source, its output directory, or its `contract.mpir`. */
 export function load<S extends ContractShape = UntypedContract>(path: string): Artifact<S>;

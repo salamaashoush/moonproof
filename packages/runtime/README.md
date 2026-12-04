@@ -114,7 +114,7 @@ bun test
 ```
 
 Five smoke tests + one generated-contract test exercise:
-1. `IrExecutable.fromCborSlice` from `crates/test-fixtures/contracts/counter/runtime-ir.cbor`
+1. `IrExecutable.fromCborSlice` from `crates/test-fixtures/contracts/counter/contract.mpir`
 2. `initialize → executeCircuit("increment") → ContractStateHandle.readCounterField` returning `1n`
 3. round-trip through `toBytes` / `toHex` / `fromBytes` / `fromHex`
 4. the codegen-emitted `Contract<PS, W>` class running off-chain via the same surface
@@ -133,7 +133,7 @@ Everything `moonproof_runtime` (the underlying Rust crate) marks
 `index.d.ts` for the full API. Highlights:
 
 - `IrExecutable.fromCborSlice(cbor, witnesses)` — parse a
-  `runtime-ir.cbor` + bind a JS witnesses dispatcher
+  `contract.mpir` + bind a JS witnesses dispatcher
 - `executable.initialize(ctx, args)` / `.executeCircuit(name, ctx, stateBytes, args)`
 - `ContractStateHandle.fromBytes(bytes)` / `.fromHex(hex)` — opaque
   state handle with `read{Counter,Cell,Map,Set,List,MerkleTree,HistoricMerkleTree}Field`

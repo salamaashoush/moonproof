@@ -952,7 +952,7 @@ function PlaygroundWorkbench() {
         await session.registerCborBase64(name, art.cborBase64, art.zkir);
         log(
           "info",
-          `Loaded ${name} runtime-ir.cbor + ${Object.keys(art.zkir).length} ZKIR circuit(s)`,
+          `Loaded ${name} contract.mpir + ${Object.keys(art.zkir).length} ZKIR circuit(s)`,
         );
       }
 
@@ -2097,7 +2097,7 @@ function PlaygroundWorkbench() {
                     try {
                       await session.registerCborBase64(name, b64, zkirMap);
                       await syncSimulatorState();
-                      toast.success(`Registered compiled runtime-ir.cbor: ${name}`);
+                      toast.success(`Registered compiled contract.mpir: ${name}`);
                       openContractInspector(name);
                     } finally {
                       setBusy(false);

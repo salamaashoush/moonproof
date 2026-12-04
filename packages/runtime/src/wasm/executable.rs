@@ -31,7 +31,7 @@ pub struct IrExecutable {
 
 #[wasm_bindgen]
 impl IrExecutable {
-    /// Build from a parsed `runtime-ir.cbor` byte slice + a JS
+    /// Build from a parsed `contract.mpir` byte slice + a JS
     /// witnesses dispatcher.
     #[wasm_bindgen(js_name = "fromCborSlice")]
     pub fn from_cbor_slice(cbor: &[u8], witnesses: &Witnesses) -> Result<IrExecutable, JsValue> {

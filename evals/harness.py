@@ -78,7 +78,7 @@ def resolve_compactc_bin() -> str:
             for candidate in (home / "versions" / ver).glob(pat):
                 if candidate.is_file() and os.access(candidate, os.X_OK):
                     return str(candidate)
-    # Prefer runtime-ir fork installs (emit `runtime-ir.cbor` directly with `--skip-zk`)
+    # Prefer runtime-ir fork installs (emit `contract.mpir` directly with `--skip-zk`)
     for pat in ("*runtime-ir*/**/compactc", "*runtime-ir*/**/compactc.bin"):
         for candidate in sorted((home / "versions").glob(pat), reverse=True):
             if candidate.is_file() and os.access(candidate, os.X_OK):

@@ -135,7 +135,7 @@ pub async fn connect(network: Option<String>, wallet: Option<String>) -> Result<
 }
 
 /// `load(path)`: the compiled contract at `path`: a `.compact` source
-/// (compiled on demand), its output directory, or its `runtime-ir.cbor`.
+/// (compiled on demand), its output directory, or its `contract.mpir`.
 #[napi]
 pub fn load(
     #[expect(

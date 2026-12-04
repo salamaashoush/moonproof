@@ -129,7 +129,7 @@ export declare class ContractStateHandle {
 
 export declare class IrExecutable {
   /**
-   * Build from a parsed `runtime-ir.cbor` byte slice plus a JS
+   * Build from a parsed `contract.mpir` byte slice plus a JS
    * witnesses dispatcher.
    */
   static fromCborSlice(cbor: Uint8Array, witnesses: Witnesses): IrExecutable
@@ -186,7 +186,7 @@ export declare class IrExecutable {
 export declare class LedgerSchemas {}
 
 export declare class RuntimeIrHandle {
-  /** Load a `runtime-ir.cbor` from a UTF-8 file path. */
+  /** Load a `contract.mpir` from a UTF-8 file path. */
   static fromPath(path: string): RuntimeIrHandle
   /** Parse an in-memory CBOR byte buffer. */
   static fromCbor(bytes: Uint8Array): RuntimeIrHandle

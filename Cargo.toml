@@ -86,7 +86,7 @@ moonproof-utils = { version = "0.2.2", path = "crates/utils" }
 moonproof-macros = { version = "0.2.2", path = "crates/macros" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
-# emission on .compact / runtime-ir.cbor edits.
+# emission on .compact / contract.mpir edits.
 notify = "9"
 
 # Archive extraction for `moonproof toolchain install` — the fork ships
@@ -246,7 +246,7 @@ vergen-gix = { version = "=10.1.0", features = ["build", "cargo", "rustc"] }
 criterion = { version = "0.8", features = ["html_reports"] }
 
 # Source-code generation toolchain — used by `crates/codegen` to
-# emit per-contract typed bindings from runtime-ir.cbor.  `quote` +
+# emit per-contract typed bindings from contract.mpir.  `quote` +
 # `proc-macro2` build the TokenStream; `syn` parses dynamic
 # Rust-expression strings (field types like `[u8; 32]`, custom
 # struct names) into typed AST nodes; `prettyplease` formats the

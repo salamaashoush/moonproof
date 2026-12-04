@@ -1,7 +1,7 @@
 /**
  * Bundles real compiled Midnight Compact fixtures from `crates/test-fixtures/contracts/`
  * into `playground/src/examples/bundled-artifacts.ts` so the browser playground ships
- * genuine `runtime-ir.cbor` + `.zkir` + `.compact` + `contract-info.json` with zero
+ * genuine `contract.mpir` + `.zkir` + `.compact` + `contract-info.json` with zero
  * server round-trips or mocking.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,7 +38,7 @@ const bundled: Record<string, BundledContractArtifact> = {};
 for (const name of CONTRACTS) {
   const dir = path.join(FIXTURES_DIR, name);
   const compactPath = path.join(dir, `${name}.compact`);
-  const cborPath = path.join(dir, "runtime-ir.cbor");
+  const cborPath = path.join(dir, "contract.mpir");
   const zkirDir = path.join(dir, "zkir");
   const infoPath = path.join(dir, "compiler", "contract-info.json");
 

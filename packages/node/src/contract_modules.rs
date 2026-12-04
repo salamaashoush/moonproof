@@ -52,7 +52,7 @@ pub struct ContractModule {
 
 #[napi]
 impl ContractModule {
-    /// Build from the contract's `runtime-ir.cbor` bytes and its ZK
+    /// Build from the contract's `contract.mpir` bytes and its ZK
     /// artifacts.
     #[napi(constructor)]
     pub fn new(

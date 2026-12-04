@@ -87,10 +87,10 @@ suspend fun connectEndpoint(
 /** Open the chain selected by `MOONPROOF_CHAIN` (`simulator` by default). */
 suspend fun chainFromEnv(): Chain = Chain(uniffi.moonproof.chainFromEnv())
 
-/** Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `runtime-ir.cbor`. */
+/** Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `contract.mpir`. */
 fun load(path: String): Artifact = uniffi.moonproof.loadArtifact(path)
 
-/** Construct an [Artifact] directly from raw `runtime-ir.cbor` bytes and verifier keys. */
+/** Construct an [Artifact] directly from raw `contract.mpir` bytes and verifier keys. */
 fun artifactFromBytes(
     name: String,
     runtimeIr: ByteArray,

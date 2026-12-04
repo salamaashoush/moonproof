@@ -30,7 +30,7 @@ describe("@moonproof/runtime", () => {
     expect(version()).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  test("RuntimeIrHandle parses counter runtime-ir.cbor", () => {
+  test("RuntimeIrHandle parses counter contract.mpir", () => {
     const ir = RuntimeIrHandle.fromCbor(Buffer.from(CBOR));
     expect(ir.compilerVersion()).toMatch(/^\d/);
     expect(ir.circuitNames()).toContain("increment");

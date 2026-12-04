@@ -249,9 +249,9 @@ export function DeployView(props: DeployViewProps) {
       }
     }
 
-    const cborFile = files.find((f) => f.name.endsWith(".cbor"));
+    const cborFile = files.find((f) => f.name.endsWith(".mpir") || f.name.endsWith(".cbor"));
     if (cborFile) {
-      const base = cborFile.name.replace(/\.cbor$/, "").replace(/^runtime-ir$/, "uploaded_contract");
+      const base = cborFile.name.replace(/\.(mpir|cbor)$/, "").replace(/^contract$/, "uploaded_contract");
       const bytes = new Uint8Array(await cborFile.arrayBuffer());
       await props.onUploadCbor(base, bytesToBase64(bytes), zkirMap);
       return;
@@ -266,7 +266,7 @@ export function DeployView(props: DeployViewProps) {
     }
 
     toast.error(
-      "Drop either runtime-ir.cbor (+ optional .zkir/.bzkir) OR stock compactc index.js + contract-info.json",
+      "Drop either contract.mpir (+ optional .zkir/.bzkir) OR stock compactc index.js + contract-info.json",
     );
   };
 
@@ -761,7 +761,7 @@ export function DeployView(props: DeployViewProps) {
             }}
             type="file"
             multiple
-            accept=".cbor,.js,.json,.zkir,.bzkir"
+            accept=".mpir,.cbor,.js,.json,.zkir,.bzkir"
             style="display:none;"
             onChange={(e) => {
               void handleFilesSelected(e.currentTarget.files);
@@ -780,7 +780,7 @@ export function DeployView(props: DeployViewProps) {
           >
             <Upload size={16} />
             <strong style="font-size:12px;">
-              Load runtime-ir.cbor or stock compactc index.js
+              Load contract.mpir or stock compactc index.js
             </strong>
             <span style="font-size:11px;color:var(--muted-foreground);">
               Drop index.js + contract-info.json (+ .zkir) to lift directly in browser WASM

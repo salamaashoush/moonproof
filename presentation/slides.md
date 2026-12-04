@@ -175,7 +175,7 @@ layout: default
 ```mermaid
 flowchart LR
   SRC["Stock compactc 0.36\ncontract/index.js"] --> OXC["moonproof-compact-lift\nOXC Zero-Clone AST"]
-  OXC --> IR["Canonical\nruntime-ir.cbor"]
+  OXC --> IR["Canonical\ncontract.mpir"]
   IR --> EXEC["IrExecutable\nRust Interpreter"]
   UP["Upstream\ncompact-runtime@0.21"] --> DIFF{"3-Way Oracle\n14 Contracts · 0.6s"}
   EXEC --> DIFF
@@ -201,7 +201,7 @@ flowchart LR
 </div>
 
 <!--
-Moonproof lifts stock upstream compactc's index.js using OXC directly into canonical runtime-ir.cbor — zero compiler fork needed. Our 3-way differential harness executes upstream compact-runtime, fork IR, and lifted IR across 14 real contracts in 0.6 seconds so semantic drift is impossible.
+Moonproof lifts stock upstream compactc's index.js using OXC directly into canonical contract.mpir — zero compiler fork needed. Our 3-way differential harness executes upstream compact-runtime, fork IR, and lifted IR across 14 real contracts in 0.6 seconds so semantic drift is impossible.
 -->
 
 ---
@@ -531,7 +531,7 @@ layout: default
 </div>
 
 <!--
-Notice the principle across all three: zero toy regexes and zero mocked runtimes. The LSP wraps official compactc and tree-sitter; the Zero-Docker devnet runs native Rust binaries with instant directory-clone snapshots; the Browser Playground executes real runtime-ir.cbor inside our 532 KB WASM bundle.
+Notice the principle across all three: zero toy regexes and zero mocked runtimes. The LSP wraps official compactc and tree-sitter; the Zero-Docker devnet runs native Rust binaries with instant directory-clone snapshots; the Browser Playground executes real contract.mpir inside our 532 KB WASM bundle.
 -->
 
 ---

@@ -33,7 +33,7 @@ pub struct PageArtifact {
 
 #[wasm_bindgen(js_class = Artifact)]
 impl PageArtifact {
-    /// The contract `name` from its `runtime-ir.cbor` and the verifier
+    /// The contract `name` from its `contract.mpir` and the verifier
     /// key of each provable circuit, `{ [circuit]: Uint8Array }`.
     /// When `base_url` is provided, network chains fetch proving keys
     /// and ZKIR lazily from it.

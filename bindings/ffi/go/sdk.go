@@ -13,7 +13,7 @@ import (
 )
 
 // Load loads a compiled contract artifact from a `.compact` source, its
-// `managed/<name>/` output directory, or `runtime-ir.cbor`.
+// `managed/<name>/` output directory, or `contract.mpir`.
 func Load(path string) (*Artifact, error) {
 	return LoadArtifact(path)
 }

@@ -59,10 +59,10 @@ public static class MoonproofSdk {
         walletSeedHex
     ));
 
-    /// <summary>Load a compiled contract artifact from `.compact`, `managed/&lt;name&gt;/`, or `runtime-ir.cbor`.</summary>
+    /// <summary>Load a compiled contract artifact from `.compact`, `managed/&lt;name&gt;/`, or `contract.mpir`.</summary>
     public static Artifact Load(string path) => MoonproofMethods.LoadArtifact(path);
 
-    /// <summary>Construct an Artifact directly from raw `runtime-ir.cbor` bytes and verifier keys.</summary>
+    /// <summary>Construct an Artifact directly from raw `contract.mpir` bytes and verifier keys.</summary>
     public static Artifact ArtifactFromBytes(
         string name,
         byte[] runtimeIr,
