@@ -18,7 +18,7 @@ use moonproof_runtime::{
     CalleeContract, ExecutionTrace, IrCoverageSnapshot, IrExecutable, TraceLevel,
 };
 use moonproof_runtime_ir::RuntimeValue;
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 use moonproof_simulator::ZkirVerifier;
 use moonproof_simulator::{
     diff_ledger, inspect_ledger, CallSample, CircuitProfile, CircuitSimulator, ContractAuditReport,
@@ -265,7 +265,7 @@ struct Deployed {
     /// The key this chain signs the contract's maintenance with, on the
     /// deployment's handle; replacing the authority replaces it.
     authority: Option<SigningKey>,
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     zkir_verifier: Option<Arc<ZkirVerifier>>,
 }
 
@@ -410,9 +410,9 @@ impl Chain {
     /// (builder form).
     #[must_use]
     pub fn with_zkir_check(self, enabled: bool) -> Self {
-        #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+        #[cfg(feature = "zkir-check")]
         self.zkir_check.store(enabled, Ordering::Relaxed);
-        #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+        #[cfg(not(feature = "zkir-check"))]
         let _ = enabled;
         self
     }
@@ -422,14 +422,14 @@ impl Chain {
     /// # Errors
     ///
     /// Returns [`Error::Unsupported`] when `enabled` is `true` on a build
-    /// compiled without `zkir-check` or against `ledger8`.
+    /// compiled without `zkir-check`.
     pub fn set_zkir_check(&self, enabled: bool) -> Result<()> {
-        #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+        #[cfg(feature = "zkir-check")]
         {
             self.zkir_check.store(enabled, Ordering::Relaxed);
             Ok(())
         }
-        #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+        #[cfg(not(feature = "zkir-check"))]
         {
             if enabled {
                 return Err(Error::Unsupported {
@@ -575,7 +575,7 @@ impl Chain {
             witnesses: dynamic_witnesses,
             on: id.0,
             authority: Some(authority),
-            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            #[cfg(feature = "zkir-check")]
             zkir_verifier: None,
         });
         if let Some(coverage) = &self.coverage {
@@ -634,7 +634,7 @@ impl Chain {
             witnesses: dynamic_witnesses,
             on,
             authority: None,
-            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            #[cfg(feature = "zkir-check")]
             zkir_verifier: None,
         });
         Ok(id)
@@ -962,7 +962,7 @@ struct VerifiedCallTree {
     callee_stats: Vec<Option<(usize, u32)>>,
 }
 
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 fn get_or_compile_verifier(deployed: &mut Deployed) -> Result<Arc<ZkirVerifier>> {
     if let Some(verifier) = &deployed.zkir_verifier {
         return Ok(Arc::clone(verifier));
@@ -978,7 +978,7 @@ fn get_or_compile_verifier(deployed: &mut Deployed) -> Result<Arc<ZkirVerifier>>
     Ok(compiled)
 }
 
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 fn verify_call_tree(
     contracts: &mut [Deployed],
     root_on: usize,
@@ -1052,7 +1052,7 @@ fn verify_call_tree(
     })
 }
 
-#[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+#[cfg(not(feature = "zkir-check"))]
 #[allow(clippy::unnecessary_wraps)]
 fn verify_call_tree(
     _contracts: &mut [Deployed],
@@ -1406,7 +1406,9 @@ impl Chain {
                 _ => return Err(format!("the verifier key for `{circuit}` was not present")),
             };
             let next = moonproof_ledger::with_installed_verifier_key(&op, None);
-            state.operations = if next == moonproof_ledger::contract_operation(None) {
+            state.operations = if next
+                == moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None)
+            {
                 state.operations.remove(&entry)
             } else {
                 state.operations.insert(entry, next)
@@ -1435,7 +1437,7 @@ impl Chain {
                     .map_err(|e| format!("the verifier key does not decode: {e}"))?;
             let entry: EntryPointBuf = circuit.as_bytes().into();
             let op = state.operations.get(&entry).map_or_else(
-                || moonproof_ledger::contract_operation(None),
+                || moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
                 |op| (*op).clone(),
             );
             if moonproof_ledger::has_installed_verifier_key(&op) {

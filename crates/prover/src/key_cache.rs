@@ -10,22 +10,16 @@
 //!    skip tagged ZKIR deserialization altogether.
 
 use std::collections::{HashMap, VecDeque};
-#[cfg(not(feature = "ledger8"))]
 use std::io::Cursor;
 use std::sync::Arc;
 
-#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 
-#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::serialize::{tagged_deserialize, Deserializable, Serializable};
-#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::transient_crypto::proofs::{ProverKey, VerifierKey, Zkir};
-#[cfg(not(feature = "ledger8"))]
-use moonproof_ledger::zkir::{IrMinorVersion, IrSource as IrSourceV2};
-#[cfg(not(feature = "ledger8"))]
+use moonproof_ledger::zkir_v2::{IrMinorVersion, IrSource as IrSourceV2};
 use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
 
 use crate::error::ProverError;
@@ -39,7 +33,6 @@ pub const DEFAULT_IR_CACHE_CAPACITY: usize = 64;
 
 /// A fully parsed and initialized ZKIR v3 circuit ready for immediate proving
 /// and self-verification with zero deserialization or key decompression.
-#[cfg(not(feature = "ledger8"))]
 pub struct CachedV3Circuit {
     pub ir: IrSourceV3,
     pub pk: ProverKey<IrSourceV3>,
@@ -50,11 +43,10 @@ pub struct CachedV3Circuit {
 /// A fully parsed and initialized ZKIR v2 (V0/V1 legacy or V2) circuit ready
 /// for direct proving without `LocalProvingProvider`'s per-call `ProverKey` /
 /// SRS re-serialization bridge.
-#[cfg(not(feature = "ledger8"))]
 pub enum CachedV2Circuit {
     V1 {
         ir: IrSourceV2,
-        pk: moonproof_ledger::transient_crypto_v1::proofs::ProverKey<IrSourceV2>,
+        pk: moonproof_ledger::transient_crypto_old::proofs::ProverKey<IrSourceV2>,
     },
     V2 {
         ir: IrSourceV2,
@@ -106,23 +98,15 @@ impl<K: Eq + std::hash::Hash + Clone, V: Clone> BoundedLru<K, V> {
 /// Thread-safe cache for parsed IRs and initialized ZKIR v2/v3 circuit bundles.
 pub struct ParsedCircuitCache {
     ir_cache: Mutex<BoundedLru<[u8; 32], Arc<VersionedIr>>>,
-    #[cfg(not(feature = "ledger8"))]
     v2_circuits: Mutex<BoundedLru<[u8; 32], Arc<CachedV2Circuit>>>,
-    #[cfg(not(feature = "ledger8"))]
     v3_circuits: Mutex<BoundedLru<[u8; 32], Arc<CachedV3Circuit>>>,
 }
 
 impl std::fmt::Debug for ParsedCircuitCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let ir_len = self.ir_cache.lock().entries.len();
-        #[cfg(not(feature = "ledger8"))]
         let v2_len = self.v2_circuits.lock().entries.len();
-        #[cfg(feature = "ledger8")]
-        let v2_len = 0usize;
-        #[cfg(not(feature = "ledger8"))]
         let v3_len = self.v3_circuits.lock().entries.len();
-        #[cfg(feature = "ledger8")]
-        let v3_len = 0usize;
         f.debug_struct("ParsedCircuitCache")
             .field("ir_entries", &ir_len)
             .field("v2_circuit_entries", &v2_len)
@@ -150,9 +134,7 @@ impl ParsedCircuitCache {
             .max(1);
         Self {
             ir_cache: Mutex::new(BoundedLru::new(DEFAULT_IR_CACHE_CAPACITY.max(cap))),
-            #[cfg(not(feature = "ledger8"))]
             v2_circuits: Mutex::new(BoundedLru::new(cap)),
-            #[cfg(not(feature = "ledger8"))]
             v3_circuits: Mutex::new(BoundedLru::new(cap)),
         }
     }
@@ -171,7 +153,6 @@ impl ParsedCircuitCache {
 
     /// Return a cached, fully initialized [`CachedV2Circuit`] for `material`,
     /// converting and initializing the v1 or v2 prover key once on miss.
-    #[cfg(not(feature = "ledger8"))]
     pub fn get_or_init_v2(
         &self,
         material: &ProvingKeyMaterial,
@@ -191,7 +172,7 @@ impl ParsedCircuitCache {
                 let mut pk_buf = Vec::with_capacity(material.prover_key.len());
                 Serializable::serialize(&current_pk, &mut pk_buf)
                     .map_err(|e| ProverError::Proving(format!("v1 pk bridge serialize: {e}")))?;
-                let pk: moonproof_ledger::transient_crypto_v1::proofs::ProverKey<IrSourceV2> =
+                let pk: moonproof_ledger::transient_crypto_old::proofs::ProverKey<IrSourceV2> =
                     Deserializable::deserialize(&mut &pk_buf[..], 0).map_err(|e| {
                         ProverError::Proving(format!("v1 pk bridge deserialize: {e}"))
                     })?;
@@ -223,7 +204,6 @@ impl ParsedCircuitCache {
 
     /// Return a cached, fully initialized [`CachedV3Circuit`] for `material`,
     /// decoding and calling `pk.init()` + `vk.force_init()` once on miss.
-    #[cfg(not(feature = "ledger8"))]
     pub fn get_or_init_v3(
         &self,
         material: &ProvingKeyMaterial,
@@ -260,7 +240,6 @@ impl ParsedCircuitCache {
 /// keys (2–43 MiB) hashes 16 evenly-spaced 256-byte windows (including start and
 /// end) so cache lookups stay ~15 µs instead of spending ~50–100 ms hashing
 /// 43 MiB of already-verified key material on every proof.
-#[cfg(not(feature = "ledger8"))]
 fn material_digest(material: &ProvingKeyMaterial) -> [u8; 32] {
     const FULL_HASH_THRESHOLD: usize = 64 * 1024;
     const SAMPLE_WINDOWS: usize = 16;

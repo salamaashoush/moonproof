@@ -227,11 +227,7 @@ impl PlaygroundEngine {
     pub fn network_info(&self) -> NetworkStateInfo {
         NetworkStateInfo {
             network: "local-simulator".to_owned(),
-            ledger_era: if cfg!(feature = "ledger8") {
-                "ledger8".to_owned()
-            } else {
-                "ledger9".to_owned()
-            },
+            ledger_era: moonproof_ledger::GENERATION.to_owned(),
             block_height: self.block_height,
             block_time_secs: self.block_time_secs,
             account_count: self.accounts.len(),

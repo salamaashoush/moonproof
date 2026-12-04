@@ -8,7 +8,6 @@
 #![allow(clippy::similar_names)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-#[cfg(not(feature = "ledger8"))]
 use std::io::Cursor;
 
 use ethnum::{I256, U256};
@@ -80,7 +79,6 @@ pub struct CompiledCircuit {
     /// Total public inputs emitted (`binding_input` + communications commitment + `impact` inputs).
     pub public_inputs: usize,
     /// Deserialized Midnight ZKIR v3 `IrSource`, ready for `check`, `keygen`, and proving.
-    #[cfg(not(feature = "ledger8"))]
     pub ir_source: moonproof_ledger::zkir_v3::IrSource,
 }
 
@@ -257,7 +255,6 @@ pub fn compile_circuit_to_zkir_json(
 }
 
 /// Compile a single named circuit from [`MoonIr`] into a live ZKIR v3 `IrSource`.
-#[cfg(not(feature = "ledger8"))]
 pub fn compile_circuit_to_ir_source(
     ir: &MoonIr,
     circuit_name: &str,
@@ -267,7 +264,6 @@ pub fn compile_circuit_to_ir_source(
 }
 
 /// Deserialize canonical ZKIR v3.2 JSON into [`moonproof_ledger::zkir_v3::IrSource`].
-#[cfg(not(feature = "ledger8"))]
 pub fn zkir_json_to_ir_source(
     json: &JsonValue,
 ) -> Result<moonproof_ledger::zkir_v3::IrSource, CompileError> {
@@ -301,7 +297,6 @@ pub fn compile_contract_to_zkir(
                 });
             }
             let zkir_json = program.to_json();
-            #[cfg(not(feature = "ledger8"))]
             let ir_source = zkir_json_to_ir_source(&zkir_json)?;
             Ok((
                 circuit.name.clone(),
@@ -309,7 +304,6 @@ pub fn compile_contract_to_zkir(
                     name: circuit.name.clone(),
                     zkir_json,
                     public_inputs,
-                    #[cfg(not(feature = "ledger8"))]
                     ir_source,
                 },
             ))

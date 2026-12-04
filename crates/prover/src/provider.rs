@@ -121,7 +121,6 @@ impl ProvingProvider for EngineProvingProvider {
                     overwrite_binding_input,
                     self.engine.params_cache(),
                     self.engine.circuit_cache(),
-                    false,
                 )
                 .await
                 .map_err(|e| anyhow::anyhow!("prove: {e}"))?
@@ -147,7 +146,6 @@ impl ProvingProvider for EngineProvingProvider {
                     overwrite_binding_input,
                     self.engine.params_cache(),
                     self.engine.circuit_cache(),
-                    false,
                 )
                 .await
                 .map_err(|e| anyhow::anyhow!("prove: {e}"))?
@@ -155,7 +153,6 @@ impl ProvingProvider for EngineProvingProvider {
         Ok(proof)
     }
 
-    #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
         &self.resolver
     }

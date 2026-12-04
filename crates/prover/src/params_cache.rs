@@ -28,9 +28,8 @@ pub struct CachingParamsProvider {
     inner: Arc<MidnightDataProvider>,
     prover_slots: [OnceCell<ParamsProver>; MAX_K_SLOTS],
     verifier_slots: [OnceCell<ParamsVerifier>; MAX_K_SLOTS],
-    #[cfg(not(feature = "ledger8"))]
     v1_prover_slots:
-        [OnceCell<moonproof_ledger::transient_crypto_v1::proofs::ParamsProver>; MAX_K_SLOTS],
+        [OnceCell<moonproof_ledger::transient_crypto_old::proofs::ParamsProver>; MAX_K_SLOTS],
 }
 
 impl std::fmt::Debug for CachingParamsProvider {
@@ -56,7 +55,6 @@ impl CachingParamsProvider {
             inner,
             prover_slots: std::array::from_fn(|_| OnceCell::new()),
             verifier_slots: std::array::from_fn(|_| OnceCell::new()),
-            #[cfg(not(feature = "ledger8"))]
             v1_prover_slots: std::array::from_fn(|_| OnceCell::new()),
         }
     }
@@ -92,7 +90,6 @@ impl CachingParamsProvider {
     /// `PARAMS_VERIFIER` directly (zero disk I/O). For larger `k`, reads
     /// once from `MidnightDataProvider` and caches the `Arc`-backed handle.
     pub async fn get_verifier_params(&self, k: u8) -> io::Result<ParamsVerifier> {
-        #[cfg(not(feature = "ledger8"))]
         if k <= moonproof_ledger::transient_crypto::proofs::VERIFIER_MAX_DEGREE {
             return Ok(moonproof_ledger::transient_crypto::proofs::PARAMS_VERIFIER.clone());
         }
@@ -143,13 +140,14 @@ impl ParamsProverProvider for CachingParamsProvider {
     }
 }
 
-#[cfg(not(feature = "ledger8"))]
-impl moonproof_ledger::transient_crypto_v1::proofs::ParamsProverProvider for CachingParamsProvider {
+impl moonproof_ledger::transient_crypto_old::proofs::ParamsProverProvider
+    for CachingParamsProvider
+{
     async fn get_params(
         &self,
         k: u8,
-    ) -> io::Result<moonproof_ledger::transient_crypto_v1::proofs::ParamsProver> {
-        use moonproof_ledger::transient_crypto_v1::proofs::ParamsProver as V1ParamsProver;
+    ) -> io::Result<moonproof_ledger::transient_crypto_old::proofs::ParamsProver> {
+        use moonproof_ledger::transient_crypto_old::proofs::ParamsProver as V1ParamsProver;
 
         let idx = usize::from(k);
         if let Some(slot) = self.v1_prover_slots.get(idx) {

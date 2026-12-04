@@ -111,16 +111,8 @@ async fn with_compiled_verifier_keys(
     executable.with_verifier_keys(keys)
 }
 
-/// Ledger 8 reads only the `verifier-key[v6]` of ZKIR v2, which
-/// compactc 0.36 no longer emits, so there the circuits run without
-/// keys: the refusals asserted on ledger 8 are of the curves, not of
-/// the keys.
 async fn executable() -> IrExecutable<NoWitnesses> {
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        with_compiled_verifier_keys(compiled_ir()).await
-    } else {
-        compiled_ir()
-    }
+    with_compiled_verifier_keys(compiled_ir()).await
 }
 
 fn constructor_context() -> ConstructorContext {
@@ -211,34 +203,13 @@ fn call_preimage(data: &UnsubmittedCallTxData) -> ProofPreimage {
     preimages.remove(0)
 }
 
-/// The circuits that add or multiply foreign points, which ledger 8,
-/// having no ZKIR v3 to do it with, refuses to run.
-const POINT_CIRCUITS: [&str; 6] = [
-    "k1Points",
-    "r1Points",
-    "c25519Points",
-    "verifyK1",
-    "verifyR1",
-    "verifyEd",
-];
-
 #[tokio::test]
-async fn the_compiled_verifier_keys_deploy_on_ledger_9_only() {
-    let init = with_compiled_verifier_keys(compiled_ir())
+async fn the_compiled_verifier_keys_deploy() {
+    with_compiled_verifier_keys(compiled_ir())
         .await
         .initialize(constructor_context(), Value::Null)
-        .await;
-    match (moonproof_ledger::HAS_ZKIR_V3, init) {
-        (true, Ok(_)) => {}
-        (true, Err(e)) => panic!("ledger 9 reads compactc's verifier keys: {e}"),
-        (false, Ok(_)) => panic!("ledger 8 read a verifier-key[v7]"),
-        (false, Err(refusal)) => {
-            assert!(
-                refusal.to_string().contains("verifier-key[v6]"),
-                "{refusal}"
-            );
-        }
-    }
+        .await
+        .unwrap_or_else(|e| panic!("compactc's verifier keys read: {e}"));
 }
 
 #[tokio::test]
@@ -270,26 +241,6 @@ async fn every_call_preimage_satisfies_its_circuit() {
             .unwrap_or_else(|e| panic!("{circuit} ZKIR: {e}"));
         let ir = moonproof_prover::parse_zkir_tagged(&zkir.0);
         let data = Box::pin(call(&deployed, circuit, &case["args"])).await;
-
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            let refusal = ir.expect_err("ledger 8 has no ZKIR v3 to read the circuit with");
-            assert!(
-                refusal
-                    .to_string()
-                    .contains("ZKIR v3 needs the ledger-9 proof stack"),
-                "{circuit}: {refusal}"
-            );
-            if POINT_CIRCUITS.contains(&circuit) {
-                let refusal = data
-                    .err()
-                    .unwrap_or_else(|| panic!("{circuit} ran point arithmetic on ledger 8"));
-                assert!(
-                    refusal.to_string().contains("needs ZKIR v3"),
-                    "{circuit}: {refusal}"
-                );
-            }
-            continue;
-        }
 
         let ir = ir.unwrap_or_else(|e| panic!("{circuit} ZKIR parses: {e}"));
         let data = match data {
@@ -326,10 +277,6 @@ async fn a_preimage_with_a_changed_input_fails_its_circuit() {
             .await
             .unwrap_or_else(|e| panic!("{circuit} ZKIR: {e}"));
         let ir = moonproof_prover::parse_zkir_tagged(&zkir.0);
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            assert!(ir.is_err(), "{circuit}: ledger 8 read ZKIR v3");
-            continue;
-        }
         let ir = ir.unwrap_or_else(|e| panic!("{circuit} ZKIR parses: {e}"));
         let data = Box::pin(call(&deployed, circuit, &vector_for(circuit)["args"]))
             .await
@@ -363,24 +310,9 @@ const PROVEN: [&str; 6] = [
 #[ignore = "downloads SRS files on first run, regenerates prover keys, and runs real ZK proving"]
 async fn every_curve_proves_against_its_deployed_verifier_key() {
     let deployed = deployed().await;
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        for circuit in PROVEN {
-            let refusal = Box::pin(call(&deployed, circuit, &vector_for(circuit)["args"]))
-                .await
-                .err()
-                .unwrap_or_else(|| panic!("{circuit} ran point arithmetic on ledger 8"));
-            assert!(
-                refusal.to_string().contains("needs ZKIR v3"),
-                "{circuit}: {refusal}"
-            );
-        }
-        return;
-    }
-    #[cfg(not(feature = "ledger8"))]
     Box::pin(proving::prove_and_verify(&deployed)).await;
 }
 
-#[cfg(not(feature = "ledger8"))]
 mod proving {
     use super::*;
 
@@ -678,7 +610,6 @@ mod proving {
 
 /// Indexer reads for the local-network test, as the other
 /// live-harness tests in this crate do them.
-#[cfg(not(feature = "ledger8"))]
 mod harness {
     use std::time::Duration;
 

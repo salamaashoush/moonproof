@@ -260,6 +260,21 @@ pub struct ContractInputContext<'a> {
 /// `DEFAULT_SEGMENT_NUMBER = 0`.
 pub const DEFAULT_SEGMENT_NUMBER: u16 = 0;
 
+/// How far back past Merkle roots stay valid in the locally rehashed
+/// chain state that anchors contract-owned inputs. Only historical roots
+/// depend on it, not the current one nullifiers are derived against.
+/// midnight-js uses the same hour (`ZSWAP_MERKLE_ROOT_RETENTION_SECONDS`).
+const ZSWAP_MERKLE_ROOT_RETENTION: moonproof_ledger::base_crypto::time::Duration =
+    moonproof_ledger::base_crypto::time::Duration::from_secs(3600);
+
+fn now_timestamp() -> moonproof_ledger::base_crypto::time::Timestamp {
+    moonproof_ledger::base_crypto::time::Timestamp::from_secs(
+        moonproof_utils::rt::SystemTime::now()
+            .duration_since(moonproof_utils::rt::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
+    )
+}
+
 /// Translate a [`CompactZswapLocalState`] into a ledger-typed
 /// [`Offer`]. Port of TS `zswapStateToOffer`.
 ///
@@ -295,19 +310,11 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
         output_map.insert(key, out);
     }
 
-    // Build the ChainState's post-block-update view that
-    // `Input::new_contract_owned` needs to anchor inputs. The TS
-    // version calls `zswapChainState.postBlockUpdate(new Date())`;
-    // the Rust analogue is `post_block_update(now)`.
+    // The post-block-update view `Input::new_contract_owned` needs to
+    // anchor inputs.
     let rehashed_chain_state = contract_input_ctx.as_ref().map(|c| {
-        moonproof_ledger::zswap_post_block_update(
-            c.zswap_chain_state,
-            moonproof_ledger::base_crypto::time::Timestamp::from_secs(
-                moonproof_utils::rt::SystemTime::now()
-                    .duration_since(moonproof_utils::rt::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_secs()),
-            ),
-        )
+        c.zswap_chain_state
+            .post_block_update(now_timestamp(), ZSWAP_MERKLE_ROOT_RETENTION)
     });
 
     // Walk inputs. Each input either matches an output (→ transient,
@@ -710,14 +717,7 @@ impl OfferAssembly {
                         ),
                     })?;
             let tree = rehashed.get_or_insert_with(|| {
-                moonproof_ledger::zswap_post_block_update(
-                    chain_state,
-                    moonproof_ledger::base_crypto::time::Timestamp::from_secs(
-                        moonproof_utils::rt::SystemTime::now()
-                            .duration_since(moonproof_utils::rt::UNIX_EPOCH)
-                            .map_or(0, |d| d.as_secs()),
-                    ),
-                )
+                chain_state.post_block_update(now_timestamp(), ZSWAP_MERKLE_ROOT_RETENTION)
             });
             let nullifier = coin.nullifier(
                 &moonproof_ledger::coin_structure::transfer::SenderEvidence::Contract(address),

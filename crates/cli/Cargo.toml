@@ -16,20 +16,6 @@ build = "build.rs"
 name = "moonproof"
 path = "src/main.rs"
 
-[features]
-default = []
-# Single switch for a whole-workspace ledger-8 build: `moonproof-cli`
-# sits above every crate that needs a generation-specific `cfg`, and
-# cargo unifies features across the graph, so
-# `--features moonproof-cli/ledger8` retargets everything.
-ledger8 = [
-    "moonproof-ledger/ledger8",
-    "moonproof-prover/ledger8",
-    "moonproof-wallet/ledger8",
-    "moonproof-contracts/ledger8",
-    "moonproof-testkit/ledger8",
-]
-
 [dependencies]
 moonproof-keystore = { workspace = true }
 moonproof-wallet = { workspace = true }

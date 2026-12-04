@@ -331,9 +331,6 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn a_payout_to_a_user_lands_with_its_unshielded_output() {
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        return;
-    }
     let Some(endpoints) = require_local_dev().await else {
         return;
     };

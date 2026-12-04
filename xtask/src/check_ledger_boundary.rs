@@ -22,13 +22,14 @@ const SELF: &str = "xtask/src/check_ledger_boundary.rs";
 /// them. Matching these by name rather than by a `midnight` prefix
 /// keeps our own `midnight_keys` module and the `@midnight-ntwrk` npm
 /// scope out of it.
-const LEDGER_CRATES: [&str; 15] = [
+const LEDGER_CRATES: [&str; 17] = [
     "midnight-ledger",
     "midnight-ledger-v9",
     "midnight-ledger-static",
     "midnight-zswap",
     "midnight-coin-structure",
     "midnight-transient-crypto",
+    "midnight-transient-crypto-old",
     "midnight-onchain-runtime",
     "midnight-onchain-state",
     "midnight-onchain-vm",
@@ -36,6 +37,7 @@ const LEDGER_CRATES: [&str; 15] = [
     "midnight-serialize",
     "midnight-storage",
     "midnight-zkir",
+    "midnight-zkir-v2",
     "midnight-zkir-v3",
     "midnight-zk-stdlib",
 ];

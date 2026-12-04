@@ -312,9 +312,9 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                                         "verifier key for '{op_name}' failed to tagged_deserialize: {e}"
                                     )
                                 })?;
-                        moonproof_ledger::contract_operation(Some(parsed))
+                        moonproof_ledger::onchain_runtime::state::ContractOperation::new(Some(parsed), None)
                     }
-                    None => moonproof_ledger::contract_operation(None),
+                    None => moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
                 };
                 operations = operations.insert(entry, op);
             }

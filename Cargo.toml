@@ -61,10 +61,6 @@ moonproof-server = { version = "0.2.2", path = "crates/proof-server" }
 moonproof-indexer-client = { version = "0.2.2", path = "crates/indexer-client" }
 moonproof-node-client = { version = "0.2.2", path = "crates/node-client" }
 moonproof-wallet = { version = "0.2.2", path = "crates/wallet" }
-# Defaults to `ledger9`. Cargo unifies features and the facade lets
-# ledger 8 win when both are on, so a top-level `--features ledger8`
-# retargets the whole graph without every intermediate crate having
-# to forward the flag.
 moonproof-ledger = { version = "0.2.2", path = "crates/ledger" }
 moonproof-runtime = { version = "0.2.2", path = "crates/runtime" }
 moonproof-runtime-ir = { version = "0.2.2", path = "crates/runtime-ir" }
@@ -276,52 +272,29 @@ rayon = "1"
 
 # --- Midnight ledger --------------------------------------------------
 #
-# moonproof targets ledger 8 and ledger 9 side by side, the way
-# `midnight-node` does. The two ledgers are separate packages
-# (`midnight-ledger` / `midnight-ledger-v9`) and the five crates that
-# went semver-major between them are declared twice at two versions;
-# cargo links both.
-#
 # ONLY `crates/ledger` may depend on these. Every other crate goes
-# through `moonproof-ledger`, which picks a generation behind a feature
-# and re-exports it. `cargo xtask check-ledger-boundary` enforces that.
-
-# Shared — one version satisfies both generations.
+# through `moonproof-ledger`, which re-exports them under names without
+# a version. `cargo xtask check-ledger-boundary` enforces that.
+#
+# Pins match the `ledger-9.1.0.2` release, which every live network
+# runs since the November 2026 hard fork.
+midnight-ledger = { version = "=1.0.2", package = "midnight-ledger-v9" }
+midnight-zswap = { version = "=9.0.1", package = "midnight-zswap" }
+midnight-coin-structure = { version = "=3.0.1", package = "midnight-coin-structure" }
+midnight-transient-crypto = { version = "=3.1.0", package = "midnight-transient-crypto", features = ["cli"] }
+midnight-onchain-runtime = { version = "=4.0.1", package = "midnight-onchain-runtime" }
+midnight-storage = { version = "=3.1.0", package = "midnight-storage" }
 midnight-base-crypto = { version = "=1.1.1", package = "midnight-base-crypto" }
 midnight-serialize = { version = "=1.2.1", package = "midnight-serialize" }
-# zkir 2.2 carries the 3.x stack plus `transient-crypto-old` (2.x), so
-# one copy proves ledger 8 (v1 circuits) and ledger 9 (v1/v2) alike.
-midnight-zkir = { version = "=2.2.0", package = "midnight-zkir" }
-# ZKIR v3 is published from its own repository under the same crate
-# name at major 3; proof-server 9.0.2 links it beside zkir 2.2 the same
-# way.
+# The built-in zswap and dust circuits are still ZKIR v2 (minor 0) with
+# transient-crypto 2.x keys, and ledger 9 still verifies contracts whose
+# key sits in the v2 slot. Ledger 9 links both stacks itself; these are
+# declared so the prover can name the old types.
+midnight-transient-crypto-old = { version = "=2.2.0", package = "midnight-transient-crypto" }
+midnight-zkir-v2 = { version = "=2.2.0", package = "midnight-zkir" }
+# What current Compact emits. Published from its own repository under
+# the same crate name at major 3.
 midnight-zkir-v3 = { version = "=3.2.1", package = "midnight-zkir" }
-
-# Ledger 8 — pre-fork history on mainnet and preprod. Pins match the
-# ledger-8 side of midnight-node 2.1.101.
-midnight-ledger-8 = { version = "=8.1.3", package = "midnight-ledger" }
-midnight-zswap-8 = { version = "=8.1.3", package = "midnight-zswap" }
-midnight-coin-structure-8 = { version = "=2.0.2", package = "midnight-coin-structure" }
-midnight-transient-crypto-8 = { version = "=2.2.0", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-onchain-runtime-8 = { version = "=3.1.2", package = "midnight-onchain-runtime" }
-midnight-storage-8 = { version = "=2.0.5", package = "midnight-storage" }
-
-# Ledger 9 — what every live network runs since the November 2026
-# hard fork. Pins match the `ledger-9.1.0.2` release.
-midnight-ledger-9 = { version = "=1.0.2", package = "midnight-ledger-v9" }
-midnight-zswap-9 = { version = "=9.0.1", package = "midnight-zswap" }
-midnight-coin-structure-9 = { version = "=3.0.1", package = "midnight-coin-structure" }
-midnight-transient-crypto-9 = { version = "=3.1.0", package = "midnight-transient-crypto", features = ["cli"] }
-midnight-onchain-runtime-9 = { version = "=4.0.1", package = "midnight-onchain-runtime" }
-midnight-storage-9 = { version = "=3.1.0", package = "midnight-storage" }
-
-# Published Midnight ZK crates (pulled in transitively; ledger 9 wants
-# the 2.x / 0.8 / 0.3 / 7.x majors, ledger 8 the older ones — both
-# resolve, so the requirement spans them).
-midnight-zk-stdlib = ">=1.2"
-midnight-proofs = ">=0.7"
-midnight-curves = ">=0.2"
-midnight-circuits = ">=6.2"
 
 # =============================================================================
 # Release profile — size-optimized for distribution.

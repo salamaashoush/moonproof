@@ -62,9 +62,6 @@ jobs:
       - name: cargo build --workspace --lib
         run: cargo build --workspace --lib
 
-      - name: cargo build --workspace --lib (ledger 8)
-        run: cargo build --workspace --lib --features moonproof-cli/ledger8
-
       - name: cargo test --workspace --lib
         run: cargo test --workspace --lib
 

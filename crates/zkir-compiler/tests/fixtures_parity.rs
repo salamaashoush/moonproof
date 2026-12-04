@@ -6,8 +6,6 @@
 //! `prove`) and `predicate_registry` (`attestAgeGte`, `attestResidencyIn`,
 //! `attestNationalityIn`) against `midnight-zkir 3.2.1` `IrSource::check`.
 
-#![cfg(not(feature = "ledger8"))]
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

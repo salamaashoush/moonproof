@@ -461,9 +461,6 @@ impl DrainedTicks {
 /// chain born on ledger 9 that is the beginning. Best-effort, as in
 /// midnight-wallet: when the search fails, read from the beginning.
 async fn fresh_dust_start(indexer_http: &str) -> i64 {
-    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-        return 0;
-    }
     match moonproof_indexer_client::subscription::find_dust_timeline_start(
         indexer_http,
         moonproof_ledger::LEDGER_9_PROTOCOL_VERSION,

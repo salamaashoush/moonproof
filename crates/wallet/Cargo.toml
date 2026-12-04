@@ -7,12 +7,6 @@ description = "Native Rust wallet for the Midnight blockchain — HD derivation,
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = []
-# Forwards the ledger generation so the generation-specific trait
-# shapes (e.g. `ProvingProvider::resolver`) compile.
-ledger8 = ["moonproof-ledger/ledger8", "moonproof-prover/ledger8"]
-
 [dependencies]
 moonproof-macros.workspace = true
 # HD key derivation and mnemonic

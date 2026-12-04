@@ -7,10 +7,6 @@ description = "Direct single-IR compiler from moonproof-runtime-ir to ZKIR v3.2 
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = []
-ledger8 = ["moonproof-ledger/ledger8"]
-
 [dependencies]
 moonproof-runtime-ir = { workspace = true }
 moonproof-ledger = { workspace = true }

@@ -113,7 +113,6 @@ impl ProvingProvider for NoopProvingProvider {
     /// Ledger 9 asks a provider for the resolver behind it. This one
     /// never proves anything, so it hands back an empty resolver rather
     /// than pretending to have keys.
-    #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_prover::Resolver {
         static EMPTY: std::sync::OnceLock<moonproof_prover::ContractKeyResolver> =
             std::sync::OnceLock::new();

@@ -346,9 +346,6 @@ fn foreign_curves_root() -> PathBuf {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        return;
-    }
     let Some(endpoints) = require_local_dev().await else {
         return;
     };

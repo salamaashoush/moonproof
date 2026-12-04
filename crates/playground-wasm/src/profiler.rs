@@ -8,8 +8,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use moonproof_ledger::serialize::tagged_deserialize;
-use moonproof_ledger::zkir::IrSource as IrSourceV2;
-#[cfg(not(feature = "ledger8"))]
+use moonproof_ledger::zkir_v2::IrSource as IrSourceV2;
 use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
 use serde::{Deserialize, Serialize};
 
@@ -127,11 +126,7 @@ pub fn profile_contract(
 
     Ok(ContractProfileReport {
         contract: contract.to_owned(),
-        ledger_era: if cfg!(feature = "ledger8") {
-            "ledger8".to_owned()
-        } else {
-            "ledger9".to_owned()
-        },
+        ledger_era: moonproof_ledger::GENERATION.to_owned(),
         circuits,
         max_k,
         total_rows,
@@ -144,7 +139,6 @@ fn parse_zkir_json_model(json: &str) -> Result<(u8, u8, usize), String> {
         let model = ir.model();
         return Ok((2, model.k(), model.rows()));
     }
-    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = IrSourceV3::load(Cursor::new(json.as_bytes())) {
         let model = ir.model();
         return Ok((3, model.k(), model.rows()));
@@ -154,7 +148,6 @@ fn parse_zkir_json_model(json: &str) -> Result<(u8, u8, usize), String> {
 }
 
 fn parse_zkir_binary_model(bytes: &[u8]) -> Result<(u8, u8, usize), String> {
-    #[cfg(not(feature = "ledger8"))]
     if bytes.starts_with(b"midnight:ir-source[v3") {
         let ir: IrSourceV3 =
             tagged_deserialize(bytes).map_err(|e| format!("deserialize v3 bzkir: {e}"))?;
@@ -166,7 +159,6 @@ fn parse_zkir_binary_model(bytes: &[u8]) -> Result<(u8, u8, usize), String> {
         let model = ir.model();
         return Ok((2, model.k(), model.rows()));
     }
-    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = tagged_deserialize::<IrSourceV3>(bytes) {
         let model = ir.model();
         return Ok((3, model.k(), model.rows()));

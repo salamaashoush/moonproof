@@ -42,7 +42,7 @@ use crate::ledger_inspect::{
     decode_aligned_value_by_descriptor, inspect_ledger, read_ledger_field, LedgerValue,
 };
 use crate::profiler::SimProfiler;
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 use crate::verify::ZkirVerifier;
 use crate::verify::{assert_privacy_clean, audit_contract, AuditReport, ZkirCheckReport};
 use crate::witness::{DynamicWitnesses, WitnessSnapshot};
@@ -55,7 +55,7 @@ struct DeployedContract {
     contract_state: ContractState<InMemoryDB>,
     private_state: RuntimeValue,
     zswap_local_state: CompactZswapLocalState,
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     zkir_verifier: Option<Arc<ZkirVerifier>>,
 }
 
@@ -69,7 +69,7 @@ struct ContractSnapshot {
     contract_state: ContractState<InMemoryDB>,
     private_state: RuntimeValue,
     zswap_local_state: CompactZswapLocalState,
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     zkir_verifier: Option<Arc<ZkirVerifier>>,
 }
 
@@ -260,7 +260,7 @@ impl SimWorld {
                 contract_state: init.initial_contract_state,
                 private_state: init.initial_private_state,
                 zswap_local_state: init.initial_zswap_local_state,
-                #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+                #[cfg(feature = "zkir-check")]
                 zkir_verifier: None,
             },
         );
@@ -503,7 +503,7 @@ impl SimWorld {
                         contract_state: c.contract_state.clone(),
                         private_state: c.private_state.clone(),
                         zswap_local_state: c.zswap_local_state.clone(),
-                        #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+                        #[cfg(feature = "zkir-check")]
                         zkir_verifier: c.zkir_verifier.clone(),
                     },
                 )
@@ -537,7 +537,7 @@ impl SimWorld {
                     contract_state: cs.contract_state,
                     private_state: cs.private_state,
                     zswap_local_state: cs.zswap_local_state,
-                    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+                    #[cfg(feature = "zkir-check")]
                     zkir_verifier: cs.zkir_verifier,
                 },
             );
@@ -826,7 +826,7 @@ impl SimWorld {
         }
     }
 
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     fn get_or_compile_verifier(&mut self, addr: &ContractAddress) -> Result<Arc<ZkirVerifier>> {
         let contract = self.contract_mut(addr)?;
         if let Some(verifier) = &contract.zkir_verifier {
@@ -837,7 +837,7 @@ impl SimWorld {
         Ok(compiled)
     }
 
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     fn verify_call_tree(
         &mut self,
         root_addr: &ContractAddress,
@@ -897,7 +897,7 @@ impl SimWorld {
         })
     }
 
-    #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+    #[cfg(not(feature = "zkir-check"))]
     #[allow(clippy::unnecessary_wraps)]
     fn verify_call_tree(
         &mut self,

@@ -95,9 +95,6 @@ fn ledger_parameters_bytes() -> Vec<u8> {
 
 #[tokio::test]
 async fn a_payout_to_a_user_carries_an_unshielded_output() {
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        return;
-    }
     let executable = executable().await;
     let (address, state) = deployed(&executable).await;
     let amount: u64 = 1_234;

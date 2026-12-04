@@ -103,7 +103,7 @@ pub use state::{
     ReadyTransaction, SimTransaction, SimulatorState,
 };
 pub use strictness::StrictnessConfig;
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 pub use verify::ZkirVerifier;
 pub use verify::{
     assert_privacy_clean, assert_privacy_clean_with_options, audit_contract,

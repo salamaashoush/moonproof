@@ -1028,7 +1028,7 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
     };
 
     if let Some(memo) = &args.memo {
-        // ledger-8 unshielded transfers carry no chain-visible memo
+        // unshielded transfers carry no chain-visible memo
         // channel; refusing prevents silent data loss.
         anyhow::bail!(
             "wallet transfer --memo is not supported on this protocol version (memo={memo:?})"

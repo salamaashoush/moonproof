@@ -11,9 +11,6 @@ description = "In-browser WebAssembly engine for the Moonproof Midnight Playgrou
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-ledger8 = ["moonproof-ledger/ledger8"]
-
 [dependencies]
 moonproof-runtime.workspace = true
 moonproof-runtime-ir.workspace = true

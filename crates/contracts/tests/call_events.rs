@@ -41,20 +41,14 @@ fn with_a_deployed_verifier_key(
     mut state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db>,
     circuit: &str,
 ) -> moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db> {
-    let keys = if moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9 {
-        "keys"
-    } else {
-        "keys-v2"
-    };
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push(format!(
-        "test-fixtures/contracts/counter/{keys}/increment.verifier"
-    ));
+    p.push("test-fixtures/contracts/counter/keys/increment.verifier");
     let vk = std::fs::read(p).unwrap();
-    let op = moonproof_ledger::contract_operation(Some(
-        moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_slice()).unwrap(),
-    ));
+    let op = moonproof_ledger::onchain_runtime::state::ContractOperation::new(
+        Some(moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_slice()).unwrap()),
+        None,
+    );
     let key: moonproof_ledger::onchain_runtime::state::EntryPointBuf = circuit.as_bytes().into();
     state.operations = state.operations.insert(key, op);
     state

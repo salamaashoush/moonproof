@@ -146,12 +146,6 @@ async fn run_tree(
     }
 }
 
-/// Cross-contract calls are a ledger 9 feature, and the fixtures' keys
-/// are ZKIR v3 keys that only ledger 9 reads.
-fn ledger_9() -> bool {
-    moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9
-}
-
 const ADDER: u8 = 0xad;
 const CALLER: u8 = 0xca;
 const RELAY: u8 = 0x2e;
@@ -188,9 +182,6 @@ fn total_of(state: &ContractState<InMemoryDB>) -> Value {
 
 #[tokio::test]
 async fn a_call_runs_the_callee_and_records_both_sides() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let root = executable("adder_caller");
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
@@ -223,9 +214,6 @@ async fn a_call_runs_the_callee_and_records_both_sides() {
 
 #[tokio::test]
 async fn a_second_call_to_the_same_callee_sees_the_first() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let root = executable("adder_caller");
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
@@ -249,9 +237,6 @@ async fn a_second_call_to_the_same_callee_sees_the_first() {
 
 #[tokio::test]
 async fn a_nested_call_lists_the_innermost_callee_first() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let root = executable("adder_caller");
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
@@ -278,9 +263,6 @@ async fn a_nested_call_lists_the_innermost_callee_first() {
 
 #[tokio::test]
 async fn a_circuit_run_on_its_own_refuses_to_call_out() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
     let err = executable("adder_caller")
@@ -293,9 +275,6 @@ async fn a_circuit_run_on_its_own_refuses_to_call_out() {
 
 #[tokio::test]
 async fn re_entry_is_refused() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
     let mut session = CrossContractSession::new();
@@ -316,9 +295,6 @@ async fn re_entry_is_refused() {
 
 #[tokio::test]
 async fn code_whose_keys_differ_from_the_deployed_ones_is_refused() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
     let mut session = CrossContractSession::new();
@@ -344,9 +320,6 @@ async fn code_whose_keys_differ_from_the_deployed_ones_is_refused() {
 
 #[tokio::test]
 async fn code_that_does_not_implement_the_contract_type_is_refused() {
-    if !ledger_9() {
-        return;
-    }
     let deployed = deployments().await;
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
     let mut session = CrossContractSession::new();
@@ -379,9 +352,6 @@ async fn code_that_does_not_implement_the_contract_type_is_refused() {
 
 #[tokio::test]
 async fn a_call_to_the_default_address_is_refused() {
-    if !ledger_9() {
-        return;
-    }
     let state = deploy("adder_caller", address_value(ContractAddress::default())).await;
     let ctx = context(address(CALLER), state);
     let mut session = CrossContractSession::new();
@@ -397,45 +367,4 @@ async fn a_call_to_the_default_address_is_refused() {
         .unwrap_err()
         .to_string();
     assert!(err.contains("default contract address"), "{err}");
-}
-
-#[tokio::test]
-async fn ledger_8_refuses_a_cross_contract_call() {
-    if ledger_9() {
-        return;
-    }
-    let state = IrExecutable::from_path(
-        fixture("adder_caller").join("contract.mpir"),
-        Arc::new(NoWitnesses),
-    )
-    .unwrap()
-    .initialize(
-        ConstructorContext {
-            initial_private_state: Value::Null,
-            initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0; 32])),
-            coin_public_key: CoinPublicKey([0; 32]),
-            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32]).unwrap(),
-            time: None,
-        },
-        address_value(address(ADDER)),
-    )
-    .await
-    .unwrap()
-    .initial_contract_state;
-    let err = IrExecutable::from_path(
-        fixture("adder_caller").join("contract.mpir"),
-        Arc::new(NoWitnesses),
-    )
-    .unwrap()
-    .execute_call_tree(
-        &mut StdRng::seed_from_u64(1),
-        "add",
-        context(address(CALLER), state),
-        field(1),
-        &mut CrossContractSession::new(),
-    )
-    .await
-    .unwrap_err()
-    .to_string();
-    assert!(err.contains("need ledger 9"), "{err}");
 }

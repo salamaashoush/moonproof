@@ -2,14 +2,14 @@
 //! gives its proving keys.
 //!
 //! A bare circuit id is ambiguous once a transaction calls more than
-//! one contract, so on ledger 9 a call names its keys as
+//! one contract, so a call names its keys as
 //! `contract:<address>/<circuit>?vk=<sha256 of the deployed verifier key>`,
 //! the grammar midnight-js and compact-js use. Resolution joins on the
 //! verifier key, which is what the chain checks a proof against, so a
 //! redeploy, a second deployment of the same contract, or two contracts
 //! sharing a circuit name all resolve to the right artifacts.
 
-use crate::types::{CircuitId, ZkConfig};
+use crate::types::CircuitId;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractOperation;
 use moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial;
@@ -117,9 +117,8 @@ fn valid_circuit_id(id: &str) -> bool {
 /// first of `sources` whose artifacts match it.
 ///
 /// A contract key location matches the source whose verifier key for
-/// the circuit hashes to the embedded digest; a bare circuit id (the
-/// ledger 8 form) matches the first source that has the circuit.
-/// `Ok(None)` for protocol built-ins, which the prover resolves itself.
+/// the circuit hashes to the embedded digest. `Ok(None)` for protocol
+/// built-ins, which the prover resolves itself.
 ///
 /// # Errors
 ///
@@ -168,23 +167,10 @@ pub async fn resolve_key_location(
     if key_location.starts_with("midnight/") {
         return Ok(None);
     }
-    let circuit_id = CircuitId::new(key_location.to_owned());
-    for source in sources {
-        match source.get(&circuit_id).await {
-            Ok(bundle) => return Ok(Some(material(bundle))),
-            Err(e @ ContractRuntimeError::ZkArtifactIntegrity(_)) => return Err(e),
-            Err(_) => {}
-        }
-    }
-    Ok(None)
-}
-
-fn material(bundle: ZkConfig) -> ProvingKeyMaterial {
-    ProvingKeyMaterial {
-        prover_key: bundle.prover_key.0,
-        verifier_key: bundle.verifier_key.0,
-        ir_source: bundle.zkir.0,
-    }
+    Err(ContractRuntimeError::NotFound(format!(
+        "key location '{key_location}' is neither a contract key location \
+         (contract:<address>/<circuit>?vk=<hash>) nor a built-in"
+    )))
 }
 
 #[cfg(test)]
@@ -213,9 +199,10 @@ mod tests {
             .await
             .unwrap()
             .0;
-        let op = moonproof_ledger::contract_operation(Some(
-            tagged_deserialize(&mut vk.as_slice()).unwrap(),
-        ));
+        let op = moonproof_ledger::onchain_runtime::state::ContractOperation::new(
+            Some(tagged_deserialize(&mut vk.as_slice()).unwrap()),
+            None,
+        );
         let location =
             ContractKeyLocation::for_operation(address(), &CircuitId::new("increment"), &op)
                 .unwrap();
@@ -294,16 +281,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn bare_ids_and_builtins() {
+    async fn bare_ids_are_refused_and_builtins_left_to_the_prover() {
         let source = counter();
-        assert!(resolve_key_location("increment", &[&source])
-            .await
-            .unwrap()
-            .is_some());
-        assert!(resolve_key_location("decrement", &[&source])
-            .await
-            .unwrap()
-            .is_none());
+        assert!(matches!(
+            resolve_key_location("increment", &[&source]).await,
+            Err(ContractRuntimeError::NotFound(_))
+        ));
         assert!(resolve_key_location("midnight/zswap/spend", &[&source])
             .await
             .unwrap()

@@ -163,9 +163,6 @@ const PROXY: u8 = 0x9e;
 
 #[tokio::test]
 async fn a_top_level_call_sees_no_caller() {
-    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-        return;
-    }
     let probe = executable("caller_probe");
     let state = deploy("caller_probe", Value::Null).await;
     let result = probe
@@ -178,9 +175,6 @@ async fn a_top_level_call_sees_no_caller() {
 
 #[tokio::test]
 async fn a_callee_sees_the_contract_that_called_it() {
-    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-        return;
-    }
     let mut deployed = HashMap::new();
     deployed.insert(
         address(PROBE),

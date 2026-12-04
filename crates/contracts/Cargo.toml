@@ -7,12 +7,6 @@ description = "Node-side host orchestration for the moonproof contract pipeline 
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = []
-# Forwards the ledger generation so generation-specific trait shapes
-# (e.g. `ProvingProvider::resolver`) compile.
-ledger8 = ["moonproof-ledger/ledger8", "moonproof-prover/ledger8", "moonproof-wallet/ledger8"]
-
 [dependencies]
 moonproof-macros.workspace = true
 # Wasm-friendly runtime core (walker + IR executor + state struct + types).

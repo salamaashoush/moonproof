@@ -142,7 +142,7 @@ fn dummy_shielded_coin(value: u128) -> RuntimeValue {
 // 1. Live ZKIR v3.2 verification on root and cross-contract callees
 // =========================================================================
 
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 #[tokio::test]
 async fn live_zkir_check_verifies_single_and_cross_contract_calls() {
     let chain = Chain::simulator();

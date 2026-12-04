@@ -981,9 +981,6 @@ mod tests {
     /// it, and every transaction it plans fits as the ledger prices it.
     #[tokio::test]
     async fn the_foreign_curves_deploy_is_split_by_cost_not_bytes() {
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
         let (executable, planned) = foreign_curves().await;
         assert_eq!(planned.len(), 13);
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);

@@ -4,19 +4,14 @@
 
 use std::io::Cursor;
 
-#[cfg(not(feature = "ledger8"))]
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::transient_crypto::curve::Fr;
-#[cfg(feature = "ledger8")]
-use moonproof_ledger::transient_crypto::proofs::KeyLocation;
 use moonproof_ledger::transient_crypto::proofs::{
     Proof, ProofPreimage, ProvingKeyMaterial, Resolver,
 };
-use moonproof_ledger::zkir::IrSource as IrSourceV2;
-#[cfg(not(feature = "ledger8"))]
+use moonproof_ledger::zkir_v2::IrSource as IrSourceV2;
 use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
 use rand::rngs::OsRng;
-#[cfg(not(feature = "ledger8"))]
 use tracing::{debug, error};
 
 use crate::error::ProverError;
@@ -28,7 +23,6 @@ use crate::params_cache::CachingParamsProvider;
 #[derive(Debug, Clone)]
 pub enum VersionedIr {
     V2(IrSourceV2),
-    #[cfg(not(feature = "ledger8"))]
     V3(IrSourceV3),
 }
 
@@ -38,7 +32,6 @@ impl VersionedIr {
     pub fn major(&self) -> u8 {
         match self {
             VersionedIr::V2(_) => 2,
-            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(_) => 3,
         }
     }
@@ -55,7 +48,6 @@ impl VersionedIr {
                 let model = ir.model();
                 (model.k(), model.rows())
             }
-            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(ir) => {
                 let model = ir.model();
                 (model.k(), model.rows())
@@ -82,7 +74,6 @@ impl VersionedIr {
             VersionedIr::V2(ir) => preimage
                 .check(ir)
                 .map_err(|e| ProverError::InvalidWitness(format!("v2: {e}"))),
-            #[cfg(not(feature = "ledger8"))]
             VersionedIr::V3(ir) => preimage
                 .check(ir)
                 .map_err(|e| ProverError::InvalidWitness(format!("v3: {e}"))),
@@ -94,7 +85,6 @@ impl VersionedIr {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ZkirFlavor {
     V2,
-    #[cfg(not(feature = "ledger8"))]
     V3,
 }
 
@@ -112,7 +102,6 @@ pub(crate) fn sniff_zkir_flavor(bytes: &[u8]) -> Option<ZkirFlavor> {
     {
         return Some(ZkirFlavor::V2);
     }
-    #[cfg(not(feature = "ledger8"))]
     if bytes.starts_with(b"midnight:ir-source[v3") {
         return Some(ZkirFlavor::V3);
     }
@@ -126,7 +115,6 @@ pub fn parse_zkir_json(json: &str) -> Result<VersionedIr, ProverError> {
     if let Ok(ir) = IrSourceV2::load(Cursor::new(json.as_bytes())) {
         return Ok(VersionedIr::V2(ir));
     }
-    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = IrSourceV3::load(Cursor::new(json.as_bytes())) {
         return Ok(VersionedIr::V3(ir));
     }
@@ -143,7 +131,6 @@ pub fn parse_zkir_tagged(bytes: &[u8]) -> Result<VersionedIr, ProverError> {
                 .map(VersionedIr::V2)
                 .map_err(|e| ProverError::ZkirParse(format!("v2 tagged ZKIR: {e}")));
         }
-        #[cfg(not(feature = "ledger8"))]
         Some(ZkirFlavor::V3) => {
             return tagged_deserialize::<IrSourceV3>(bytes)
                 .map(VersionedIr::V3)
@@ -154,27 +141,10 @@ pub fn parse_zkir_tagged(bytes: &[u8]) -> Result<VersionedIr, ProverError> {
     if let Ok(ir) = IrSourceV2::load_from_tagged(Cursor::new(bytes)) {
         return Ok(VersionedIr::V2(ir));
     }
-    #[cfg(not(feature = "ledger8"))]
     if let Ok(ir) = tagged_deserialize::<IrSourceV3>(bytes) {
         return Ok(VersionedIr::V3(ir));
     }
     Err(ProverError::ZkirParse(unrecognized_zkir("tagged")))
-}
-
-/// Zero-I/O resolver that hands back an already-resolved [`ProvingKeyMaterial`]
-/// reference. Used on the ledger-8 v2 proving path so `ProofPreimage::prove`
-/// never re-reads disk or re-queries `BuiltinResolver`.
-#[cfg(feature = "ledger8")]
-struct SingleMaterialResolver<'a>(&'a ProvingKeyMaterial);
-
-#[cfg(feature = "ledger8")]
-impl Resolver for SingleMaterialResolver<'_> {
-    fn resolve_key(
-        &self,
-        _key: KeyLocation,
-    ) -> impl std::future::Future<Output = std::io::Result<Option<ProvingKeyMaterial>>> {
-        std::future::ready(Ok(Some(self.0.clone())))
-    }
 }
 
 /// Fast cached proof generation path used by [`ProverEngine`](crate::ProverEngine)
@@ -185,16 +155,15 @@ impl Resolver for SingleMaterialResolver<'_> {
 ///   disk reads or G1/G2 point decompression after first use of `k`).
 /// - On ZKIR v3, reuses cached parsed `IrSourceV3` + initialized `ProverKey` +
 ///   initialized `VerifierKey` from `circuit_cache` (skipping re-parse, key
-///   decompression, and upstream's 5-slot `PK_CACHE` thrashing).
-/// - On ZKIR v2, skips the redundant `local.check(&preimage)` pass when
-///   `need_pi_skips` is `false`.
+///   decompression, and upstream's 5-slot `PK_CACHE` thrashing), and does the
+///   same for ZKIR v2 circuits, including the legacy v1 ones the built-in
+///   zswap and dust circuits still use.
 pub(crate) async fn prove_cached(
     preimage: &ProofPreimage,
     material: &ProvingKeyMaterial,
     overwrite_binding: Option<Fr>,
     params_cache: &CachingParamsProvider,
     circuit_cache: &ParsedCircuitCache,
-    need_pi_skips: bool,
 ) -> Result<(Proof, Vec<Option<usize>>), ProverError> {
     let preimage = if let Some(bi) = overwrite_binding {
         let mut p = preimage.clone();
@@ -208,54 +177,40 @@ pub(crate) async fn prove_cached(
 
     match flavor {
         ZkirFlavor::V2 => {
-            #[cfg(not(feature = "ledger8"))]
-            {
-                let _ = need_pi_skips;
-                let cached = circuit_cache.get_or_init_v2(material)?;
-                match cached.as_ref() {
-                    crate::key_cache::CachedV2Circuit::V1 { ir, pk } => {
-                        let old_preimage = moonproof_ledger::zkir::ir_v1::preimage_to_v1(&preimage);
-                        let (old_proof, _pis, pi_skips) =
-                            moonproof_ledger::transient_crypto_v1::proofs::Zkir::prove(
-                                ir,
-                                OsRng,
-                                params_cache,
-                                pk.clone(),
-                                &old_preimage,
-                            )
-                            .await
-                            .map_err(|e| ProverError::Proving(format!("v1: {e}")))?;
-                        Ok((Proof(old_proof.0), pi_skips))
+            let cached = circuit_cache.get_or_init_v2(material)?;
+            match cached.as_ref() {
+                crate::key_cache::CachedV2Circuit::V1 { ir, pk } => {
+                    let old_preimage = moonproof_ledger::zkir_v2::ir_v1::preimage_to_v1(&preimage);
+                    let (old_proof, _pis, pi_skips) =
+                        moonproof_ledger::transient_crypto_old::proofs::Zkir::prove(
+                            ir,
+                            OsRng,
+                            params_cache,
+                            pk.clone(),
+                            &old_preimage,
+                        )
+                        .await
+                        .map_err(|e| ProverError::Proving(format!("v1: {e}")))?;
+                    Ok((Proof(old_proof.0), pi_skips))
+                }
+                crate::key_cache::CachedV2Circuit::V2 { ir, pk, vk, k } => {
+                    use moonproof_ledger::transient_crypto::proofs::Zkir as _;
+                    let (proof, pis, pi_skips) = ir
+                        .prove(OsRng, params_cache, pk.clone(), &preimage)
+                        .await
+                        .map_err(|e| ProverError::Proving(format!("v2: {e}")))?;
+                    let verifier_params = params_cache
+                        .get_verifier_params(*k)
+                        .await
+                        .map_err(|e| ProverError::SrsLoad(format!("verifier params k={k}: {e}")))?;
+                    if let Err(e) = vk.verify(&verifier_params, &proof, pis.iter().copied()) {
+                        error!(error = ?e, k, "v2 self-verification failed");
+                        return Err(ProverError::Proving(format!("v2 self-verify: {e}")));
                     }
-                    crate::key_cache::CachedV2Circuit::V2 { ir, pk, vk, k } => {
-                        use moonproof_ledger::transient_crypto::proofs::Zkir as _;
-                        let (proof, pis, pi_skips) = ir
-                            .prove(OsRng, params_cache, pk.clone(), &preimage)
-                            .await
-                            .map_err(|e| ProverError::Proving(format!("v2: {e}")))?;
-                        let verifier_params =
-                            params_cache.get_verifier_params(*k).await.map_err(|e| {
-                                ProverError::SrsLoad(format!("verifier params k={k}: {e}"))
-                            })?;
-                        if let Err(e) = vk.verify(&verifier_params, &proof, pis.iter().copied()) {
-                            error!(error = ?e, k, "v2 self-verification failed");
-                            return Err(ProverError::Proving(format!("v2 self-verify: {e}")));
-                        }
-                        Ok((proof, pi_skips))
-                    }
+                    Ok((proof, pi_skips))
                 }
             }
-            #[cfg(feature = "ledger8")]
-            {
-                let _ = (circuit_cache, need_pi_skips);
-                let resolver = SingleMaterialResolver(material);
-                preimage
-                    .prove::<IrSourceV2>(OsRng, params_cache, &resolver)
-                    .await
-                    .map_err(|e| ProverError::Proving(format!("v2: {e}")))
-            }
         }
-        #[cfg(not(feature = "ledger8"))]
         ZkirFlavor::V3 => {
             use moonproof_ledger::transient_crypto::proofs::Zkir as _;
 
@@ -296,7 +251,6 @@ fn detect_flavor(ir_bytes: &[u8]) -> Result<ZkirFlavor, ProverError> {
     if IrSourceV2::load_from_tagged(Cursor::new(ir_bytes)).is_ok() {
         return Ok(ZkirFlavor::V2);
     }
-    #[cfg(not(feature = "ledger8"))]
     if tagged_deserialize::<IrSourceV3>(ir_bytes).is_ok() {
         return Ok(ZkirFlavor::V3);
     }
@@ -323,31 +277,22 @@ pub async fn prove(
 
     match detect_flavor(version_probe_bytes)? {
         ZkirFlavor::V2 => {
-            #[cfg(not(feature = "ledger8"))]
-            {
-                use moonproof_ledger::transient_crypto::proofs::ProvingProvider as _;
-                let local = moonproof_ledger::zkir::LocalProvingProvider {
-                    rng: OsRng,
-                    resolver,
-                    params,
-                };
-                let pi_skips = local
-                    .check(&preimage)
-                    .await
-                    .map_err(|e| ProverError::Proving(format!("v2 check: {e}")))?;
-                let proof = local
-                    .prove(&preimage, None)
-                    .await
-                    .map_err(|e| ProverError::Proving(format!("v2: {e}")))?;
-                Ok((proof, pi_skips))
-            }
-            #[cfg(feature = "ledger8")]
-            preimage
-                .prove::<IrSourceV2>(OsRng, params, resolver)
+            use moonproof_ledger::transient_crypto::proofs::ProvingProvider as _;
+            let local = moonproof_ledger::zkir_v2::LocalProvingProvider {
+                rng: OsRng,
+                resolver,
+                params,
+            };
+            let pi_skips = local
+                .check(&preimage)
                 .await
-                .map_err(|e| ProverError::Proving(format!("v2: {e}")))
+                .map_err(|e| ProverError::Proving(format!("v2 check: {e}")))?;
+            let proof = local
+                .prove(&preimage, None)
+                .await
+                .map_err(|e| ProverError::Proving(format!("v2: {e}")))?;
+            Ok((proof, pi_skips))
         }
-        #[cfg(not(feature = "ledger8"))]
         ZkirFlavor::V3 => preimage
             .prove::<IrSourceV3>(OsRng, params, resolver)
             .await
@@ -355,16 +300,6 @@ pub async fn prove(
     }
 }
 
-/// Names the versions this build can actually prove, so a v3 circuit
-/// hitting a ledger-8 prover says why instead of "unrecognized".
 fn unrecognized_zkir(what: &str) -> String {
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        format!("unrecognized ZKIR {what}: not v2 or v3")
-    } else {
-        format!(
-            "unrecognized ZKIR {what}: this build proves v2 only \
-             (ZKIR v3 needs the ledger-9 proof stack; rebuild without \
-             the `ledger8` feature)"
-        )
-    }
+    format!("unrecognized ZKIR {what}: not v2 or v3")
 }

@@ -387,13 +387,10 @@ pub fn verify_contract_state(
         // comparison still goes through the serialized form — but of the
         // key alone.
         //
-        // Serializing the whole `ContractOperation` and testing that it
-        // *ends with* the key only worked because ledger 8's operation
-        // holds a single `Option<VerifierKey>` and so trails with it.
-        // Ledger 9's is `{ v2, v3, ir }`, whose bytes end with the `ir`
-        // field, and the suffix test can never match there. `latest()`
-        // returns the key for the current proof stack on both
-        // generations, which is exactly the one to check.
+        // The operation is `{ v2, v3, ir }`, so its serialized bytes end
+        // with the `ir` field, not the key. `latest()` returns the key
+        // for the current proof stack, which is exactly the one to
+        // check.
         let Some(on_chain_vk) = op.latest() else {
             mismatched.push(circuit_id.clone());
             continue;
@@ -756,7 +753,8 @@ mod tests {
         let vk = counter_vk().await;
         let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
             moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_bytes()).unwrap();
-        let op = moonproof_ledger::contract_operation(Some(parsed));
+        let op =
+            moonproof_ledger::onchain_runtime::state::ContractOperation::new(Some(parsed), None);
         let state = contract_state_with_operation(op);
         verify_contract_state(&[(CircuitId::new("increment"), vk)], &state)
             .expect("matching vk should be accepted");
@@ -781,7 +779,7 @@ mod tests {
     #[tokio::test]
     async fn verify_contract_state_rejects_when_operation_has_no_vk() {
         let vk = counter_vk().await;
-        let op_no_vk = moonproof_ledger::contract_operation(None);
+        let op_no_vk = moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None);
         let state = contract_state_with_operation(op_no_vk);
         let err = verify_contract_state(&[(CircuitId::new("increment"), vk)], &state).unwrap_err();
         matches!(

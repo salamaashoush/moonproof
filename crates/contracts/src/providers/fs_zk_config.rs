@@ -16,7 +16,7 @@
 //! # Scope notes
 //!
 //! - Uses the **binary** `.bzkir` (not the JSON `.zkir`) because
-//!   `moonproof_ledger::zkir::IrSource` consumes the tagged-serialized binary
+//!   `moonproof_ledger::zkir_v2::IrSource` consumes the tagged-serialized binary
 //!   form directly.
 //! - Resolves missing circuits to
 //!   [`ContractRuntimeError::NotFound`] — matches the provider-error
@@ -110,21 +110,8 @@ impl FileSystemZkConfigProvider {
 
     /// The artifact's path relative to the root, as the manifest keys
     /// it.
-    ///
-    /// A verifier key is tied to the proof stack that produced it:
-    /// ledger 9 reads `verifier-key[v7]`, ledger 8 `verifier-key[v6]`.
-    /// compactc 0.36 emits only the former into `keys/` and `zkir/`. A
-    /// tree that also serves the ledger-8 build keeps the older set in
-    /// `<subdir>-v2/`, which that build prefers when it exists.
-    fn artifact_relative_path(&self, subdir: &str, circuit_id: &CircuitId, ext: &str) -> String {
-        let file = format!("{}{}", circuit_id.as_str(), ext);
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            let v2 = format!("{subdir}-v2/{file}");
-            if self.root.join(&v2).exists() {
-                return v2;
-            }
-        }
-        format!("{subdir}/{file}")
+    fn artifact_relative_path(subdir: &str, circuit_id: &CircuitId, ext: &str) -> String {
+        format!("{subdir}/{}{ext}", circuit_id.as_str())
     }
 
     async fn manifest(&self) -> Result<Option<&ZkArtifactManifest>> {
@@ -216,12 +203,8 @@ impl FileSystemZkConfigProvider {
                 })
             }
         };
-        // compactc's manifest certifies only what compactc emitted. The
-        // ledger-8 `-v2` set predates 0.36 and no manifest covers it.
-        if !relative_path.contains("-v2/") {
-            let manifest = self.manifest().await?;
-            verify_zk_artifact_integrity(manifest, relative_path, &bytes, self.integrity.mode)?;
-        }
+        let manifest = self.manifest().await?;
+        verify_zk_artifact_integrity(manifest, relative_path, &bytes, self.integrity.mode)?;
         if modified.is_some() {
             let cached = CachedArtifact {
                 modified,
@@ -237,21 +220,21 @@ impl FileSystemZkConfigProvider {
 #[async_trait]
 impl ZkConfigProvider for FileSystemZkConfigProvider {
     async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
-        let path = self.artifact_relative_path("zkir", circuit_id, ".bzkir");
+        let path = Self::artifact_relative_path("zkir", circuit_id, ".bzkir");
         Ok(Zkir::new(
             self.read_artifact(&path, "zkir", circuit_id).await?,
         ))
     }
 
     async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
-        let path = self.artifact_relative_path("keys", circuit_id, ".prover");
+        let path = Self::artifact_relative_path("keys", circuit_id, ".prover");
         Ok(ProverKey::new(
             self.read_artifact(&path, "prover-key", circuit_id).await?,
         ))
     }
 
     async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
-        let path = self.artifact_relative_path("keys", circuit_id, ".verifier");
+        let path = Self::artifact_relative_path("keys", circuit_id, ".verifier");
         Ok(VerifierKey::new(
             self.read_artifact(&path, "verifier-key", circuit_id)
                 .await?,
@@ -313,11 +296,8 @@ mod tests {
         );
     }
 
-    /// Vendored counter artifact sizes, per proof stack. The two
-    /// generations compile the same source to different circuits, so a
-    /// single expected size cannot cover both — but pinning them still
-    /// catches an unintended compiler bump, which is what these guards
-    /// are for.
+    /// Vendored counter artifact sizes. Pinning them catches an
+    /// unintended compiler bump, which is what these guards are for.
     struct CounterSizes {
         bzkir: usize,
         verifier: usize,
@@ -325,18 +305,10 @@ mod tests {
     }
 
     const fn counter_sizes() -> CounterSizes {
-        if moonproof_ledger::HAS_ZKIR_V3 {
-            CounterSizes {
-                bzkir: 102,
-                verifier: 1353,
-                prover: 58166,
-            }
-        } else {
-            CounterSizes {
-                bzkir: 64,
-                verifier: 1351,
-                prover: 14071,
-            }
+        CounterSizes {
+            bzkir: 102,
+            verifier: 1353,
+            prover: 58166,
         }
     }
 
@@ -423,17 +395,28 @@ mod tests {
 
     #[test]
     fn artifact_path_uses_expected_layout() {
-        let p = FileSystemZkConfigProvider::new("/x");
         assert_eq!(
-            p.artifact_relative_path("zkir", &CircuitId::new("foo"), ".bzkir"),
+            FileSystemZkConfigProvider::artifact_relative_path(
+                "zkir",
+                &CircuitId::new("foo"),
+                ".bzkir"
+            ),
             "zkir/foo.bzkir"
         );
         assert_eq!(
-            p.artifact_relative_path("keys", &CircuitId::new("foo"), ".prover"),
+            FileSystemZkConfigProvider::artifact_relative_path(
+                "keys",
+                &CircuitId::new("foo"),
+                ".prover"
+            ),
             "keys/foo.prover"
         );
         assert_eq!(
-            p.artifact_relative_path("keys", &CircuitId::new("foo"), ".verifier"),
+            FileSystemZkConfigProvider::artifact_relative_path(
+                "keys",
+                &CircuitId::new("foo"),
+                ".verifier"
+            ),
             "keys/foo.verifier"
         );
     }
@@ -442,7 +425,7 @@ mod tests {
     /// key cannot be proved against silently.
     #[tokio::test]
     async fn a_tampered_key_is_refused() {
-        let dir = canonical_counter_copy();
+        let dir = counter_copy();
         let ok = FileSystemZkConfigProvider::new(dir.path());
         assert!(ok
             .get_verifier_key(&CircuitId::new("increment"))
@@ -465,7 +448,7 @@ mod tests {
 
     #[tokio::test]
     async fn artifact_cache_serves_hits_and_invalidates_on_change() {
-        let dir = canonical_counter_copy();
+        let dir = counter_copy();
         let provider = FileSystemZkConfigProvider::new(dir.path());
         let first = provider
             .get_prover_key(&CircuitId::new("increment"))
@@ -495,7 +478,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_manifest_is_refused_unless_relaxed() {
-        let dir = canonical_counter_copy();
+        let dir = counter_copy();
         std::fs::remove_file(dir.path().join("compiler/contract-manifest.json")).unwrap();
         let strict = FileSystemZkConfigProvider::new(dir.path());
         assert!(matches!(
@@ -517,7 +500,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_pinned_manifest_hash_must_match() {
-        let dir = canonical_counter_copy();
+        let dir = counter_copy();
         let manifest = std::fs::read(dir.path().join("compiler/contract-manifest.json")).unwrap();
         let good: [u8; 32] = sha2::Sha256::digest(&manifest).into();
         let pinned = |hash| {
@@ -539,14 +522,10 @@ mod tests {
             .is_err());
     }
 
-    /// The counter fixture without its ledger-8 `-v2` set, so every
-    /// read goes through the manifest-certified layout on either build.
-    fn canonical_counter_copy() -> tempfile::TempDir {
+    /// A writable copy of the counter fixture.
+    fn counter_copy() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         copy_tree(&counter_fixture_root(), dir.path());
-        for v2 in ["keys-v2", "zkir-v2"] {
-            std::fs::remove_dir_all(dir.path().join(v2)).unwrap();
-        }
         dir
     }
 

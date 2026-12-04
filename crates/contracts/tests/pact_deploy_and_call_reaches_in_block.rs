@@ -7,8 +7,6 @@
 //! Gated behind `#[ignore]` + `require_local_dev`; runs under
 //! `cargo test -p moonproof-contracts --test pact_deploy_and_call_reaches_in_block -- --ignored --nocapture`.
 
-#![cfg(not(feature = "ledger8"))]
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

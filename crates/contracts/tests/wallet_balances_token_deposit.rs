@@ -186,9 +186,6 @@ fn facade_holding(wallet: &Wallet, token: ShieldedTokenType) -> FacadeState {
 #[tokio::test]
 async fn a_deposit_call_leaves_both_tokens_unpaid_and_the_wallet_pays_them() {
     // The fixture is compiled by compactc 0.36, which emits ZKIR v3 only.
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x7D);
     let wallet = Wallet::from_seed(&[0x5D; 32], NetworkId::Undeployed).unwrap();
     let zswap = wallet.zswap_secret_keys();
@@ -340,9 +337,6 @@ impl WalletProvider for ConnectedWalletProvider {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn the_wallet_supplies_both_tokens_a_deposit_call_takes() {
-    if !moonproof_ledger::HAS_ZKIR_V3 {
-        return;
-    }
     let Some(endpoints) = require_local_dev().await else {
         return;
     };

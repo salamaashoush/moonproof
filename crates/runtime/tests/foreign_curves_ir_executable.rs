@@ -146,9 +146,6 @@ async fn every_native_matches_compact_runtime() {
         match (case.get("result"), got) {
             (Some(expected), Ok(got)) if value_of(expected) == got => {}
             (None, Err(_)) => {}
-            // Ledger 8 has no ZKIR v3, so no curve arithmetic to run;
-            // everything else still has to match.
-            (_, Err(e)) if !moonproof_ledger::HAS_ZKIR_V3 && e.contains("needs ZKIR v3") => {}
             (expected, got) => failures.push(format!(
                 "{circuit}({args}): expected {}, got {got:?}",
                 expected.map_or_else(|| format!("error {}", case["error"]), ToString::to_string)

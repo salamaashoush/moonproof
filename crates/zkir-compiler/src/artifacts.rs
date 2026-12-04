@@ -59,7 +59,6 @@ impl ContractArtifacts {
 }
 
 /// Result of in-process Halo2 key generation for a single ZKIR v3 circuit.
-#[cfg(not(feature = "ledger8"))]
 #[derive(Debug, Clone)]
 pub struct GeneratedCircuitKeys {
     /// Optimal Halo2 circuit size parameter `k`.
@@ -93,7 +92,6 @@ pub fn emit_contract_artifacts_from_compiled(
     let runtime_ir_cbor = moonproof_runtime_ir::to_cbor_vec(ir);
 
     let entries: Vec<(&String, &CompiledCircuit)> = compiled.iter().collect();
-    #[cfg(not(feature = "ledger8"))]
     let formatted: Vec<(String, String, Vec<u8>)> = entries
         .par_iter()
         .map(|(name, circuit)| {
@@ -108,30 +106,12 @@ pub fn emit_contract_artifacts_from_compiled(
         })
         .collect::<Result<Vec<_>, CompileError>>()?;
 
-    #[cfg(feature = "ledger8")]
-    let formatted: Vec<(String, String)> = entries
-        .par_iter()
-        .map(|(name, circuit)| {
-            let json_str = serde_json::to_string_pretty(&circuit.zkir_json).map_err(|e| {
-                CompileError::ZkirCodec(format!("failed to format ZKIR JSON for `{name}`: {e}"))
-            })?;
-            Ok(((*name).clone(), json_str))
-        })
-        .collect::<Result<Vec<_>, CompileError>>()?;
-
     let mut zkir_json = BTreeMap::new();
-    #[cfg_attr(feature = "ledger8", allow(unused_mut))]
     let mut bzkir = BTreeMap::new();
 
-    #[cfg(not(feature = "ledger8"))]
     for (name, json_str, bin) in formatted {
         zkir_json.insert(name.clone(), json_str);
         bzkir.insert(name, bin);
-    }
-
-    #[cfg(feature = "ledger8")]
-    for (name, json_str) in formatted {
-        zkir_json.insert(name, json_str);
     }
 
     let manifest_json = build_manifest_json(ir, &runtime_ir_cbor, &zkir_json, &bzkir, extra_keys)?;
@@ -227,7 +207,6 @@ fn manifest_dir_object(entries: BTreeMap<String, Value>) -> Value {
 
 /// Generate Halo2 prover and verifier keys in-process for a compiled ZKIR v3.2 circuit
 /// using the supplied SRS `ParamsProverProvider`.
-#[cfg(not(feature = "ledger8"))]
 pub async fn keygen_circuit(
     ir_source: &moonproof_ledger::zkir_v3::IrSource,
     params: &impl moonproof_ledger::transient_crypto::proofs::ParamsProverProvider,

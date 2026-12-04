@@ -60,7 +60,7 @@ use moonproof_runtime::{
 use crate::error::{Result, SimulatorError};
 use crate::ledger_inspect::{inspect_ledger, read_ledger_field, LedgerValue};
 use crate::profiler::SimProfiler;
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 use crate::verify::ZkirVerifier;
 use crate::verify::{assert_privacy_clean, audit_contract, AuditReport, ZkirCheckReport};
 
@@ -83,7 +83,7 @@ pub struct CircuitSimulator<W: Witnesses + 'static> {
     coverage: crate::cheats::Coverage,
     profiler: SimProfiler,
     zkir_check_enabled: bool,
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     zkir_verifier: Option<Arc<ZkirVerifier>>,
     last_zkir_report: Option<ZkirCheckReport>,
     trace_level: TraceLevel,
@@ -154,7 +154,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coverage: crate::cheats::Coverage::default(),
             profiler: SimProfiler::new(),
             zkir_check_enabled: false,
-            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            #[cfg(feature = "zkir-check")]
             zkir_verifier: None,
             last_zkir_report: None,
             trace_level: TraceLevel::Off,
@@ -186,7 +186,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coverage: crate::cheats::Coverage::default(),
             profiler: SimProfiler::new(),
             zkir_check_enabled: false,
-            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            #[cfg(feature = "zkir-check")]
             zkir_verifier: None,
             last_zkir_report: None,
             trace_level: TraceLevel::Off,
@@ -371,7 +371,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         moonproof_runtime::contract_address_to_hex(&self.contract_address)
     }
 
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     fn maybe_verify_zkir(
         &mut self,
         circuit_name: &str,
@@ -400,7 +400,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         Ok(Some(report))
     }
 
-    #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+    #[cfg(not(feature = "zkir-check"))]
     #[allow(clippy::unnecessary_wraps)]
     fn maybe_verify_zkir(
         &mut self,

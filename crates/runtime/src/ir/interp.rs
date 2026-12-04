@@ -1060,14 +1060,11 @@ fn eval_emit(
     })?;
     for ev in events {
         if let GatherEvent::Log(item) = ev {
-            // Ledger 9 wraps the logged state in a
-            // `VersionedLogItem`; the facade projects out the
-            // state value both generations agree on.
             state.emitted_events.push(EmittedEvent {
                 contract_address: state.contract_address,
                 version: event_version,
                 tag: event_tag,
-                value: moonproof_ledger::log_item_state(&item).clone(),
+                value: item.data.clone(),
             });
             if let Some(trace) = state.trace.as_deref_mut() {
                 trace.push(crate::trace::TraceEvent::EmitEvent {
@@ -2684,13 +2681,6 @@ fn check_contract_call(
     callee_address: ContractAddress,
     describe: &dyn Fn() -> String,
 ) -> Result<()> {
-    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-        return Err(IrDriverError::CrossContract(format!(
-            "{}: cross-contract calls need ledger 9; this build targets {}",
-            describe(),
-            moonproof_ledger::ERA.as_str()
-        )));
-    }
     if !declared.iter().any(|c| c.name == circuit) {
         return Err(IrDriverError::InvalidIr(format!(
             "{}: the contract type declares no such circuit",
@@ -5067,10 +5057,6 @@ mod tests {
         use moonproof_ledger::foreign_curve::{self as fc, ForeignCurve};
         use sha2::Digest;
 
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
-
         // Keypair: sk = 1 -> pk = B (Curve25519 generator); nonce r = 2 -> R = 2*B.
         let b_pt = fc::mul_generator(ForeignCurve::Curve25519, &U256::ONE.to_le_bytes()).unwrap();
         let pk_bytes = fc::to_bytes(ForeignCurve::Curve25519, &b_pt).unwrap();
@@ -5275,10 +5261,6 @@ mod tests {
     async fn native_secp256r1_and_secp256k1_ecdsa_verify_semantics() {
         use ethnum::U256;
         use moonproof_ledger::foreign_curve::{self as fc, ForeignCurve};
-
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
 
         let cases = [
             (

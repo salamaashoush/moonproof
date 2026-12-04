@@ -10,11 +10,6 @@ repository.workspace = true
 [features]
 default = ["zkir-check"]
 zkir-check = ["dep:moonproof-zkir-compiler"]
-ledger8 = [
-    "moonproof-ledger/ledger8",
-    "moonproof-contracts/ledger8",
-    "moonproof-zkir-compiler?/ledger8",
-]
 
 [dependencies]
 thiserror.workspace = true

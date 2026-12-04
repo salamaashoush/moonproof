@@ -163,7 +163,10 @@ mod tests {
         let op_key: EntryPointBuf = b"stub"[..].into();
         ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
+            StorageHashMap::new().insert(
+                op_key,
+                moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
+            ),
             ContractMaintenanceAuthority {
                 committee,
                 threshold: 1,

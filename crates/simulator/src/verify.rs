@@ -62,7 +62,7 @@ impl fmt::Display for ZkirCheckReport {
     }
 }
 
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 mod zkir_verifier {
     use std::borrow::Cow;
     use std::collections::BTreeMap;
@@ -375,7 +375,7 @@ mod zkir_verifier {
     }
 }
 
-#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+#[cfg(feature = "zkir-check")]
 pub use zkir_verifier::ZkirVerifier;
 
 /// Run the static `MP001`–`MP005` privacy auditor over `ir` using default
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(back, report);
     }
 
-    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    #[cfg(feature = "zkir-check")]
     #[tokio::test]
     async fn live_zkir_verifier_accepts_valid_call_and_rejects_tampered_output() {
         use std::sync::Arc;

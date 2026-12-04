@@ -162,7 +162,10 @@ mod tests {
         let op_key: EntryPointBuf = b"noop"[..].into();
         let state = ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
+            StorageHashMap::new().insert(
+                op_key,
+                moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
+            ),
             ContractMaintenanceAuthority::default(),
         );
         let address = ContractAddress(HashOutput([0xabu8; 32]));

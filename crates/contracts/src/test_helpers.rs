@@ -60,7 +60,10 @@ pub fn contract_state_with_committee(
         StorageHashMap::new();
     if circuit_present {
         let entry: EntryPointBuf = circuit_id.as_bytes().into();
-        ops = ops.insert(entry, moonproof_ledger::contract_operation(None));
+        ops = ops.insert(
+            entry,
+            moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
+        );
     }
     ContractState::<InMemoryDB>::new(
         StateValue::Null,
@@ -285,7 +288,6 @@ impl moonproof_ledger::transient_crypto::proofs::ProvingProvider for NoopProver 
             "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"
         )))
     }
-    #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
         static EMPTY: std::sync::OnceLock<moonproof_prover::ContractKeyResolver> =
             std::sync::OnceLock::new();

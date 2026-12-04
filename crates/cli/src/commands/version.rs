@@ -34,7 +34,7 @@ pub fn run(_args: &VersionArgs, verbose: bool) {
             "rustc_channel": RUSTC_CHANNEL,
             "target": CARGO_TARGET,
             "profile": profile,
-            "ledger_era": moonproof_ledger::ERA.as_str(),
+            "ledger_era": moonproof_ledger::GENERATION,
         });
         let _ = output::print_json(&payload);
         return;
@@ -64,7 +64,7 @@ fn print_verbose(profile: &str) {
     kv.row("rustc", format!("{RUSTC_SEMVER} ({RUSTC_CHANNEL})"));
     kv.row("target", CARGO_TARGET);
     kv.row("profile", profile);
-    kv.row("ledger-era", moonproof_ledger::ERA.as_str());
+    kv.row("ledger-era", moonproof_ledger::GENERATION);
     kv.print();
 }
 

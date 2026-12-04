@@ -23,26 +23,12 @@ fn parses_v2_zkir_via_engine_parse() {
     assert!(ir.k() > 0, "k must be positive");
 }
 
-/// ZKIR v3 belongs to the ledger-9 proof stack, so what "correct"
-/// means here depends on the generation this binary was built against.
-/// On ledger 9 the IR must parse; on ledger 8 it must be refused with
-/// the diagnostic that names the missing stack, never a bare
-/// "unrecognized".
 #[test]
 fn parses_v3_zkir_via_engine_parse() {
     let json = fixture("counter_increment_v3.zkir");
-    let parsed = ProverEngine::parse_zkir(&json);
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        let ir = parsed.expect("v3 .zkir parses on the ledger-9 stack");
-        assert_eq!(ir.major(), 3, "expected v3 major");
-        assert!(ir.k() > 0, "k must be positive");
-    } else {
-        let msg = format!("{}", parsed.expect_err("v3 must not parse on ledger 8"));
-        assert!(
-            msg.contains("ledger-9"),
-            "ledger-8 build must explain that v3 needs the ledger-9 stack, got: {msg}"
-        );
-    }
+    let ir = ProverEngine::parse_zkir(&json).expect("v3 .zkir parses");
+    assert_eq!(ir.major(), 3, "expected v3 major");
+    assert!(ir.k() > 0, "k must be positive");
 }
 
 #[test]
@@ -56,14 +42,9 @@ fn parses_v2_via_free_function() {
 #[test]
 fn parses_v3_via_free_function() {
     let json = fixture("counter_increment_v3.zkir");
-    let parsed = parse_zkir_json(&json);
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        let ir = parsed.expect("v3 parses on the ledger-9 stack");
-        assert_eq!(ir.major(), 3);
-        assert_eq!(ir.k(), ProverEngine::circuit_k(&ir));
-    } else {
-        assert!(parsed.is_err(), "v3 must not parse on ledger 8");
-    }
+    let ir = parse_zkir_json(&json).expect("v3 parses");
+    assert_eq!(ir.major(), 3);
+    assert_eq!(ir.k(), ProverEngine::circuit_k(&ir));
 }
 
 #[test]
@@ -79,11 +60,10 @@ fn rejects_invalid_json() {
 
 #[test]
 fn parse_and_analyze_works_for_both_versions() {
-    let mut cases: Vec<(&str, u8)> = vec![("counter_increment_v2.zkir", 2u8)];
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        cases.push(("counter_increment_v3.zkir", 3u8));
-    }
-    for (name, expected_major) in cases {
+    for (name, expected_major) in [
+        ("counter_increment_v2.zkir", 2u8),
+        ("counter_increment_v3.zkir", 3u8),
+    ] {
         let json = fixture(name);
         let (ir, k) = ProverEngine::parse_and_analyze(&json)
             .unwrap_or_else(|e| panic!("parse_and_analyze {name}: {e}"));

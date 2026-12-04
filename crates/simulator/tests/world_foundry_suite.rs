@@ -13,8 +13,6 @@
 //!    both passing campaigns and deterministic delta-debugging shrinking of a
 //!    failing counterexample.
 
-#![cfg(not(feature = "ledger8"))]
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

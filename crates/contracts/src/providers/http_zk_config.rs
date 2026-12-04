@@ -135,14 +135,6 @@ impl HttpZkConfigProvider {
     ) -> Result<Vec<u8>> {
         let name = circuit_id.as_str();
         for ext in exts {
-            if !moonproof_ledger::HAS_ZKIR_V3 {
-                if let Some(bytes) = self
-                    .fetch_optional(&format!("{subdir}-v2/{name}{ext}"))
-                    .await?
-                {
-                    return Ok(bytes);
-                }
-            }
             if let Some(bytes) = self
                 .fetch_optional(&format!("{subdir}/{name}{ext}"))
                 .await?

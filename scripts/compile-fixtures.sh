@@ -52,13 +52,8 @@ skipped_v3=()
 for source in "$fixtures_root"/**/*.compact; do
   contract_dir="$(dirname "$source")"
   echo "==> compiling $(basename "$source")"
-  # A verifier key is tied to its proof stack: ledger 9 reads the
-  # `verifier-key[v7]` that ZKIR v3 produces, ledger 8 the
-  # `verifier-key[v6]` of ZKIR v2. compactc 0.36 removed the v2 backend,
-  # so `keys/` and `zkir/` hold the v3 set exactly as compactc emits it
-  # (and as `compiler/contract-manifest.json` certifies it). The v2 set,
-  # last emitted by 0.34.100, sits in `keys-v2/` and `zkir-v2/` for the
-  # ledger-8 build and is left as it is.
+  # `keys/` and `zkir/` hold the ZKIR v3 set exactly as compactc emits
+  # it (and as `compiler/contract-manifest.json` certifies it).
   #
   # compactc reports a source error as an "Exception:" line but still
   # exits 0, so a failure is detected by checking that the compile
@@ -82,7 +77,7 @@ for source in "$fixtures_root"/**/*.compact; do
   # zkir-v3 writes the .bzkir before deriving keys, so a panic during
   # key generation leaves an empty `keys/`; a pure library module (the
   # vendored OpenZeppelin ones) declares no provable circuits and has no
-  # keys in either generation. Only the first is a loss.
+  # keys. Only the first is a loss.
   rm -rf "$contract_dir/keys" "$contract_dir/zkir"
   if [ -n "$(ls -A "$out/keys" 2>/dev/null)" ]; then
     cp -r "$out/keys" "$contract_dir/keys"

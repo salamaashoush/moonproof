@@ -161,7 +161,8 @@ impl Simulator {
         nonce: [u8; 32],
     ) -> Result<()> {
         // Step 1: top up the reserve pool.
-        let distribute = moonproof_ledger::system_distribute_reserve(amount);
+        let distribute =
+            moonproof_ledger::ledger::structure::SystemTransaction::DistributeReserve { amount };
         let block_time = self.state().current_time;
         self.apply_system(&distribute, block_time)?;
 

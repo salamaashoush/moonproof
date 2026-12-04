@@ -56,71 +56,25 @@ impl ImagePin {
     }
 }
 
-/// Which ledger generation a harness stack speaks.
-///
-/// Mirrors `moonproof_ledger::LedgerEra`, spelled here so the harness
-/// keeps its bollard-only dependency set — callers that already know
-/// the generation pass it in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Ledger {
-    /// Ledger 8 — the last 1.0.x node line, before the hard fork.
-    V8,
-    /// Ledger 9 — what every live network runs since the November 2026
-    /// hard fork.
-    #[default]
-    V9,
-}
-
-impl Ledger {
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::V8 => "ledger8",
-            Self::V9 => "ledger9",
-        }
-    }
-}
-
-impl std::str::FromStr for Ledger {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "8" | "ledger8" | "v8" => Ok(Self::V8),
-            "9" | "ledger9" | "v9" => Ok(Self::V9),
-            other => Err(format!(
-                "unknown ledger generation `{other}` (expected 8 or 9)"
-            )),
-        }
-    }
-}
-
-/// Default image pin set for a generation. The ledger-9 defaults track
-/// the same tags the vendored `harness/standalone.yml` carries;
-/// bumping them is a commit + release in this file. The ledger-8 set is
-/// the final release of each pre-fork line.
+/// Default image pins. They track the same tags the vendored
+/// `harness/standalone.yml` carries; bumping them is a commit + release
+/// in this file.
 #[must_use]
-pub fn default_proof_server_for(ledger: Ledger) -> ImagePin {
+pub fn default_proof_server() -> ImagePin {
     ImagePin {
         container_name: "midnight-proof-server".to_owned(),
         image: "midnightntwrk/proof-server".to_owned(),
-        tag: match ledger {
-            Ledger::V8 => "8.1.3",
-            Ledger::V9 => "9.0.2",
-        }
-        .to_owned(),
+        tag: "9.0.2".to_owned(),
         digest: None,
     }
 }
 
+/// The indexer pin. 4.4.x is the line whose GraphQL schema is vendored
+/// under crates/indexer-client, and node 2.1.101 requires 4.4.100 or
+/// later. The 4.3.x line lacks the bridge and contract-event types the
+/// client is built against.
 #[must_use]
-pub fn default_indexer_for(_ledger: Ledger) -> ImagePin {
-    // One image serves both generations. 4.4.x indexes the ledger 8->9
-    // hardfork crossing, so it reads pre-fork ledger-8 blocks and
-    // post-fork ledger-9 blocks alike, and its GraphQL schema is the one
-    // vendored under crates/indexer-client. node 2.1.101 requires 4.4.100
-    // or later. The 4.3.x line drops the bridge and contract-event types
-    // the client is built against.
+pub fn default_indexer() -> ImagePin {
     ImagePin {
         container_name: "midnight-indexer".to_owned(),
         image: "midnightntwrk/indexer-standalone".to_owned(),
@@ -130,29 +84,13 @@ pub fn default_indexer_for(_ledger: Ledger) -> ImagePin {
 }
 
 #[must_use]
-pub fn default_node_for(ledger: Ledger) -> ImagePin {
+pub fn default_node() -> ImagePin {
     ImagePin {
         container_name: "midnight-node".to_owned(),
         image: "midnightntwrk/midnight-node".to_owned(),
-        tag: match ledger {
-            Ledger::V8 => "1.0.400",
-            Ledger::V9 => "2.1.101",
-        }
-        .to_owned(),
+        tag: "2.1.101".to_owned(),
         digest: None,
     }
-}
-
-pub fn default_proof_server() -> ImagePin {
-    default_proof_server_for(Ledger::default())
-}
-
-pub fn default_indexer() -> ImagePin {
-    default_indexer_for(Ledger::default())
-}
-
-pub fn default_node() -> ImagePin {
-    default_node_for(Ledger::default())
 }
 
 /// Readiness signal a service emits when it's safe to send traffic.
@@ -235,9 +173,6 @@ impl HarnessSpec {
 /// `default_spec` uses (`node`, `indexer`, `proof-server`).
 #[derive(Debug, Default, Clone)]
 pub struct SpecOverrides {
-    /// Which ledger generation to pin images for. Overrides still win
-    /// over the generation's defaults.
-    pub ledger: Ledger,
     pub node: Option<ImageOverride>,
     pub indexer: Option<ImageOverride>,
     pub proof_server: Option<ImageOverride>,
@@ -262,15 +197,15 @@ pub struct ExtraEnv {
 /// Service order is `node` → `indexer` → `proof-server` so the
 /// orchestrator's start loop satisfies `depends_on` naturally.
 pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
-    let node_pin = default_node_for(overrides.ledger)
-        .with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));
-    let indexer_pin = default_indexer_for(overrides.ledger).with_override(
+    let node_pin =
+        default_node().with_override(overrides.node.as_ref().unwrap_or(&ImageOverride::default()));
+    let indexer_pin = default_indexer().with_override(
         overrides
             .indexer
             .as_ref()
             .unwrap_or(&ImageOverride::default()),
     );
-    let proof_pin = default_proof_server_for(overrides.ledger).with_override(
+    let proof_pin = default_proof_server().with_override(
         overrides
             .proof_server
             .as_ref()

@@ -4,8 +4,6 @@
 //! -> `moonproof-zkir-compiler` -> live `midnight-zkir 3.2.1` `IrSource::check(&ProofPreimage)`
 //! -> `moonproof-privacy-audit` (`MP001`..`MP005`) -> `moonproof-codegen` (Rust & TypeScript).
 
-#![cfg(not(feature = "ledger8"))]
-
 use std::sync::Arc;
 
 use moonproof_codegen::{Lang, emit};

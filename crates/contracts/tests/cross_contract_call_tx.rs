@@ -286,12 +286,6 @@ fn ledger_with(deployments: &[&Deployed]) -> LedgerState<InMemoryDB> {
     state
 }
 
-/// Cross-contract calls are a ledger 9 feature, and the fixtures' keys
-/// are ZKIR v3 keys that only ledger 9 reads.
-fn ledger_9() -> bool {
-    moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9
-}
-
 /// Every structural check the ledger makes of a transaction, without
 /// the proofs and fees an unproven, unbalanced transaction lacks.
 fn unchecked() -> WellFormedStrictness {
@@ -305,9 +299,6 @@ fn unchecked() -> WellFormedStrictness {
 
 #[tokio::test]
 async fn a_call_tree_becomes_one_call_per_call_with_the_callee_claimed() {
-    if !ledger_9() {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x0c_a1_1e);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
@@ -355,9 +346,6 @@ async fn a_call_tree_becomes_one_call_per_call_with_the_callee_claimed() {
 
 #[tokio::test]
 async fn two_calls_to_one_callee_are_sequenced_in_call_order() {
-    if !ledger_9() {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x2c);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
@@ -391,9 +379,6 @@ async fn two_calls_to_one_callee_are_sequenced_in_call_order() {
 
 #[tokio::test]
 async fn a_nested_tree_orders_every_caller_before_its_callee() {
-    if !ledger_9() {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x3d);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let relay = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
@@ -439,9 +424,6 @@ async fn a_nested_tree_orders_every_caller_before_its_callee() {
 
 #[tokio::test]
 async fn without_a_resolver_a_cross_contract_circuit_is_refused() {
-    if !ledger_9() {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x4e);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
@@ -454,9 +436,6 @@ async fn without_a_resolver_a_cross_contract_circuit_is_refused() {
 
 #[tokio::test]
 async fn an_unresolvable_callee_fails_the_build() {
-    if !ledger_9() {
-        return;
-    }
     let mut rng = StdRng::seed_from_u64(0x5f);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
@@ -470,57 +449,4 @@ async fn an_unresolvable_callee_fails_the_build() {
     .await
     .unwrap_err();
     assert!(matches!(err, ContractRuntimeError::NotFound(_)), "{err}");
-}
-
-#[tokio::test]
-async fn ledger_8_refuses_a_cross_contract_call() {
-    if ledger_9() {
-        return;
-    }
-    let mut rng = StdRng::seed_from_u64(0x60);
-    let keyless = |name: &str| {
-        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses)).unwrap()
-    };
-    let init = keyless("adder_caller")
-        .initialize(
-            ConstructorContext {
-                initial_private_state: Value::Null,
-                initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0; 32])),
-                coin_public_key: CoinPublicKey([0; 32]),
-                signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
-                    .unwrap(),
-                time: None,
-            },
-            address_value(ContractAddress(
-                moonproof_ledger::base_crypto::hash::HashOutput([0xad; 32]),
-            )),
-        )
-        .await
-        .unwrap();
-    let (_, address, state) = build_contract_deploy(&mut rng, init.initial_contract_state).unwrap();
-    let err = create_unproven_call_tx_from_initial_states(
-        &mut rng,
-        &keyless("adder_caller"),
-        InitialStates {
-            contract_state: state,
-            initial_private_state: Value::Null,
-            zswap_chain_state_bytes: Vec::new(),
-            ledger_parameters_bytes: ledger_parameters_bytes(),
-        },
-        BuildCallOptions {
-            contract_address: address,
-            circuit_id: CircuitId::new("add"),
-            args: Value::Int(1),
-            initial_private_state: Some(Value::Null),
-            network_id: "local-test".to_owned(),
-            ..BuildCallOptions::default()
-        },
-        CoinPublicKey([0; 32]),
-        EncPublicKey([0; 32]),
-        Some(&KnownCallees::default()),
-    )
-    .await
-    .unwrap_err()
-    .to_string();
-    assert!(err.contains("need ledger 9"), "{err}");
 }

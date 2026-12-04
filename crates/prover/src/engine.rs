@@ -251,7 +251,7 @@ impl ProverEngine {
         let me = Arc::clone(self);
         let preimage = preimage.clone();
         self.dispatch_cpu(move || async move {
-            me.prove_preimage_inner(&preimage, proving_key_material, binding_input, true)
+            me.prove_preimage_inner(&preimage, proving_key_material, binding_input)
                 .await
         })
         .await
@@ -263,7 +263,6 @@ impl ProverEngine {
         preimage: &ProofPreimage,
         proving_key_material: Option<ProvingKeyMaterial>,
         binding_input: Option<Fr>,
-        need_pi_skips: bool,
     ) -> Result<ProofResult, ProverError> {
         let start = Instant::now();
 
@@ -274,7 +273,6 @@ impl ProverEngine {
                 binding_input,
                 &self.params_cache,
                 &self.circuit_cache,
-                need_pi_skips,
             )
             .await?
         } else {
@@ -295,7 +293,6 @@ impl ProverEngine {
                 binding_input,
                 &self.params_cache,
                 &self.circuit_cache,
-                need_pi_skips,
             )
             .await?
         };
@@ -336,7 +333,7 @@ impl ProverEngine {
         let me = Arc::clone(self);
         let result = self
             .dispatch_cpu(move || async move {
-                me.prove_preimage_inner(&preimage, key_material, binding_input, false)
+                me.prove_preimage_inner(&preimage, key_material, binding_input)
                     .await
             })
             .await?;
@@ -419,7 +416,7 @@ impl ProverEngine {
         let me = Arc::clone(self);
         let result = self
             .dispatch_cpu(move || async move {
-                me.prove_preimage_inner(&preimage, key_material, binding_input, false)
+                me.prove_preimage_inner(&preimage, key_material, binding_input)
                     .await
             })
             .await?;

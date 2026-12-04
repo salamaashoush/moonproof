@@ -2,10 +2,8 @@
 //! secp256r1 (P-256) and Curve25519 in Edwards form.
 //!
 //! Points cross this boundary as affine coordinates in little-endian
-//! bytes, so callers on either ledger generation see one API. The
-//! arithmetic is ZKIR v3's own off-circuit implementation, the values
-//! the prover recomputes in-circuit; ledger 8 has no ZKIR v3, and every
-//! operation there fails with [`ForeignCurveError`].
+//! bytes. The arithmetic is ZKIR v3's own off-circuit implementation,
+//! the values the prover recomputes in-circuit.
 
 /// A curve whose points Compact can compute with off the native field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +35,7 @@ pub type Result<T> = std::result::Result<T, ForeignCurveError>;
 ///
 /// # Errors
 ///
-/// When either point is not on the curve, or on ledger 8.
+/// When either point is not on the curve.
 pub fn add(curve: ForeignCurve, a: &AffinePoint, b: &AffinePoint) -> Result<AffinePoint> {
     imp::add(curve, a, b)
 }
@@ -47,7 +45,7 @@ pub fn add(curve: ForeignCurve, a: &AffinePoint, b: &AffinePoint) -> Result<Affi
 ///
 /// # Errors
 ///
-/// When the point is not on the curve, or on ledger 8.
+/// When the point is not on the curve.
 pub fn mul(curve: ForeignCurve, p: &AffinePoint, scalar: &[u8; 32]) -> Result<AffinePoint> {
     imp::mul(curve, p, scalar)
 }
@@ -56,7 +54,7 @@ pub fn mul(curve: ForeignCurve, p: &AffinePoint, scalar: &[u8; 32]) -> Result<Af
 ///
 /// # Errors
 ///
-/// On ledger 8.
+/// When `scalar` is not a canonical element of the scalar field.
 pub fn mul_generator(curve: ForeignCurve, scalar: &[u8; 32]) -> Result<AffinePoint> {
     imp::mul_generator(curve, scalar)
 }
@@ -67,8 +65,7 @@ pub fn mul_generator(curve: ForeignCurve, scalar: &[u8; 32]) -> Result<AffinePoi
 ///
 /// # Errors
 ///
-/// When `bytes` is not a canonical compressed point encoding on `curve`,
-/// or on ledger 8.
+/// When `bytes` is not a canonical compressed point encoding on `curve`.
 pub fn from_bytes(curve: ForeignCurve, bytes: &[u8]) -> Result<AffinePoint> {
     imp::from_bytes(curve, bytes)
 }
@@ -77,12 +74,11 @@ pub fn from_bytes(curve: ForeignCurve, bytes: &[u8]) -> Result<AffinePoint> {
 ///
 /// # Errors
 ///
-/// When `point` is not on `curve`, or on ledger 8.
+/// When `point` is not on `curve`.
 pub fn to_bytes(curve: ForeignCurve, point: &AffinePoint) -> Result<Vec<u8>> {
     imp::to_bytes(curve, point)
 }
 
-#[cfg(not(feature = "ledger8"))]
 mod imp {
     use super::{AffinePoint, ForeignCurve, ForeignCurveError, Result};
     use crate::zkir_v3::ir_instructions::{
@@ -234,40 +230,5 @@ mod imp {
             return Err(ForeignCurveError("point did not encode to bytes".into()));
         };
         Ok(bytes)
-    }
-}
-
-#[cfg(feature = "ledger8")]
-mod imp {
-    use super::{AffinePoint, ForeignCurve, ForeignCurveError, Result};
-
-    fn unsupported(curve: ForeignCurve) -> ForeignCurveError {
-        ForeignCurveError(format!(
-            "{curve:?} point arithmetic needs ZKIR v3, which ledger 8 does not have"
-        ))
-    }
-
-    pub(super) fn add(
-        curve: ForeignCurve,
-        _: &AffinePoint,
-        _: &AffinePoint,
-    ) -> Result<AffinePoint> {
-        Err(unsupported(curve))
-    }
-
-    pub(super) fn mul(curve: ForeignCurve, _: &AffinePoint, _: &[u8; 32]) -> Result<AffinePoint> {
-        Err(unsupported(curve))
-    }
-
-    pub(super) fn mul_generator(curve: ForeignCurve, _: &[u8; 32]) -> Result<AffinePoint> {
-        Err(unsupported(curve))
-    }
-
-    pub(super) fn from_bytes(curve: ForeignCurve, _: &[u8]) -> Result<AffinePoint> {
-        Err(unsupported(curve))
-    }
-
-    pub(super) fn to_bytes(curve: ForeignCurve, _: &AffinePoint) -> Result<Vec<u8>> {
-        Err(unsupported(curve))
     }
 }

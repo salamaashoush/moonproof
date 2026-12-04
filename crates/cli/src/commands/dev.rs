@@ -31,35 +31,9 @@ fn run_async<F: std::future::Future<Output = Result<()>>>(fut: F) -> Result<()> 
     rt.block_on(fut)
 }
 
-/// Which ledger generation the harness should pin images for.
-/// `--ledger` wins; otherwise follow the generation this binary was
-/// built against, so `dev start` matches what the rest of the CLI can
-/// actually talk to.
-fn resolve_ledger(flag: Option<&str>) -> Result<spec::Ledger> {
-    match flag {
-        Some(raw) => raw.parse().map_err(|e: String| anyhow::anyhow!(e)),
-        None => Ok(match moonproof_ledger::ERA {
-            moonproof_ledger::LedgerEra::V8 => spec::Ledger::V8,
-            moonproof_ledger::LedgerEra::V9 => spec::Ledger::V9,
-        }),
-    }
-}
-
 async fn start(args: DevStartArgs) -> Result<()> {
     let docker = orchestrator::connect()?;
-    let ledger = resolve_ledger(args.ledger.as_deref())?;
-    let mut spec = spec::default_spec_with_overrides(&spec::SpecOverrides {
-        ledger,
-        ..Default::default()
-    });
-    tracing::info!(ledger = ledger.as_str(), "harness ledger generation");
-    if ledger.as_str() != moonproof_ledger::ERA.as_str() {
-        output::warn(&format!(
-            "starting a {} stack, but this binary was built against {} — `moonproof wallet` / `contract` commands will not talk to it",
-            ledger.as_str(),
-            moonproof_ledger::ERA,
-        ));
-    }
+    let mut spec = spec::default_spec();
 
     if args.no_proof_server {
         spec.services.retain(|s| s.key != "proof-server");

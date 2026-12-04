@@ -1,8 +1,6 @@
 #![allow(clippy::similar_names)]
 //! Unit tests for the direct `MoonIr` -> ZKIR v3.2 compiler and artifact emitter.
 
-#![cfg(not(feature = "ledger8"))]
-
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 

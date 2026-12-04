@@ -124,17 +124,16 @@ pub fn build_contract_deploy<R: Rng + CryptoRng>(
     ContractAddress,
     ContractState<InMemoryDB>,
 )> {
-    if let Some(limit) = moonproof_ledger::MAX_CONTRACT_OPERATIONS {
-        let operations = initial_state.operations.size() as u64;
-        if operations > limit {
-            return Err(ContractRuntimeError::Provider {
-                provider: "ledger_utils::build_contract_deploy",
-                message: format!(
-                    "contract declares {operations} operations; the ledger accepts at most \
-                     {limit} per contract, so split it into several contracts"
-                ),
-            });
-        }
+    let limit = moonproof_ledger::ledger::structure::MAX_CONTRACT_OPERATIONS;
+    let operations = initial_state.operations.size() as u64;
+    if operations > limit {
+        return Err(ContractRuntimeError::Provider {
+            provider: "ledger_utils::build_contract_deploy",
+            message: format!(
+                "contract declares {operations} operations; the ledger accepts at most \
+                 {limit} per contract, so split it into several contracts"
+            ),
+        });
     }
     let deploy = ContractDeploy::new(rng, initial_state.clone());
     let address = deploy.address();
@@ -276,19 +275,14 @@ pub fn build_contract_call_prototypes(
     let mut pre_transcripts = Vec::with_capacity(calls.len());
     for mut call in calls {
         let op = required_operation(&call.initial_contract_state, &call.circuit_id)?;
-        // Ledger 9 names a call's keys by contract and deployed verifier
-        // key, as midnight-js 5 does; ledger 8 tooling expects the bare
-        // circuit id.
-        let location = if moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9 {
-            crate::key_location::ContractKeyLocation::for_operation(
-                call.contract_address,
-                &call.circuit_id,
-                &op,
-            )?
-            .encode()
-        } else {
-            call.circuit_id.as_str().to_owned()
-        };
+        // A call's keys are named by contract and deployed verifier key,
+        // as midnight-js does.
+        let location = crate::key_location::ContractKeyLocation::for_operation(
+            call.contract_address,
+            &call.circuit_id,
+            &op,
+        )?
+        .encode();
         let key_location = moonproof_ledger::transient_crypto::proofs::KeyLocation(
             std::borrow::Cow::Owned(location),
         );
@@ -587,7 +581,7 @@ mod tests {
     //   compile-time invariant.
     // - `UnshieldedOffer.new() preserves owner addresses` (3 tests) —
     //   guard for the upstream ledger crate's owner-address
-    //   preservation; the ledger-8 Rust crate already enforces this at
+    //   preservation; the Rust ledger crate already enforces this at
     //   the type level (`UnshieldedOffer` constructor takes typed owner
     //   fields), so the Rust analogue would just re-test upstream
     //   behaviour.
@@ -600,24 +594,18 @@ mod tests {
     /// The counter fixture's `increment` verifier key for this build's
     /// ledger, as deployed.
     fn fixture_verifier_key() -> Vec<u8> {
-        let keys = if moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9 {
-            "keys"
-        } else {
-            "keys-v2"
-        };
         let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         p.pop();
-        p.push(format!(
-            "test-fixtures/contracts/counter/{keys}/increment.verifier"
-        ));
+        p.push("test-fixtures/contracts/counter/keys/increment.verifier");
         std::fs::read(p).unwrap()
     }
 
     fn dummy_contract_state_with_circuit(circuit_id: &str) -> ContractState<InMemoryDB> {
         let vk = fixture_verifier_key();
-        let op = moonproof_ledger::contract_operation(Some(
-            moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_slice()).unwrap(),
-        ));
+        let op = moonproof_ledger::onchain_runtime::state::ContractOperation::new(
+            Some(moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_slice()).unwrap()),
+            None,
+        );
         let op_key: EntryPointBuf = circuit_id.as_bytes().into();
         ContractState::<InMemoryDB>::new(
             StateValue::Null,
@@ -628,13 +616,14 @@ mod tests {
 
     #[test]
     fn deploy_over_the_operations_cap_is_refused() {
-        let Some(limit) = moonproof_ledger::MAX_CONTRACT_OPERATIONS else {
-            return;
-        };
+        let limit = moonproof_ledger::ledger::structure::MAX_CONTRACT_OPERATIONS;
         let state_with = |n: u64| {
             let ops = (0..n).fold(StorageHashMap::new(), |ops, i| {
                 let key: EntryPointBuf = format!("op{i}").as_bytes().into();
-                ops.insert(key, moonproof_ledger::contract_operation(None))
+                ops.insert(
+                    key,
+                    moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
+                )
             });
             ContractState::<InMemoryDB>::new(
                 StateValue::Null,
@@ -723,17 +712,13 @@ mod tests {
         let prototype = build_contract_call_prototype(inputs).unwrap();
         assert_eq!(prototype.address, address);
         assert_eq!(prototype.entry_point.as_ref(), b"increment");
-        let expected_location = if moonproof_ledger::ERA == moonproof_ledger::LedgerEra::V9 {
-            format!(
-                "contract:{}/increment?vk={}",
-                "33".repeat(32),
-                hex::encode(crate::key_location::hash_verifier_key(
-                    &fixture_verifier_key()
-                ))
-            )
-        } else {
-            "increment".to_owned()
-        };
+        let expected_location = format!(
+            "contract:{}/increment?vk={}",
+            "33".repeat(32),
+            hex::encode(crate::key_location::hash_verifier_key(
+                &fixture_verifier_key()
+            ))
+        );
         assert_eq!(prototype.key_location.0, expected_location);
     }
 
@@ -741,13 +726,13 @@ mod tests {
     /// operation without one cannot be called on ledger 9.
     #[test]
     fn a_call_to_an_operation_without_a_verifier_key_is_refused() {
-        if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-            return;
-        }
         let op_key: EntryPointBuf = b"increment".as_slice().into();
         let state = ContractState::<InMemoryDB>::new(
             StateValue::Null,
-            StorageHashMap::new().insert(op_key, moonproof_ledger::contract_operation(None)),
+            StorageHashMap::new().insert(
+                op_key,
+                moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
+            ),
             ContractMaintenanceAuthority::default(),
         );
         let mut rng = StdRng::seed_from_u64(1);
@@ -910,7 +895,7 @@ mod tests {
         ContractCallPrototype {
             address: at,
             entry_point: b"circuit".as_slice().into(),
-            op: moonproof_ledger::contract_operation(None),
+            op: moonproof_ledger::onchain_runtime::state::ContractOperation::new(None, None),
             guaranteed_public_transcript: guaranteed,
             fallible_public_transcript: fallible,
             private_transcript_outputs: Vec::new(),

@@ -52,7 +52,6 @@ pub use moonproof_ledger::transient_crypto::proofs::{
 // can import these directly; otherwise use `VersionedIr` and let the
 // dispatcher decide.
 pub use key_resolver::ContractKeyResolver;
-pub use moonproof_ledger::zkir::IrSource as IrSourceV2;
-#[cfg(not(feature = "ledger8"))]
+pub use moonproof_ledger::zkir_v2::IrSource as IrSourceV2;
 pub use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
 pub use offthread::prove_offthread;

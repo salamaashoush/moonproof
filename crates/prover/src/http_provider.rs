@@ -188,10 +188,6 @@ impl ProvingProvider for HttpProvingProvider {
         }
     }
 
-    /// Ledger 9 asks a provider for the resolver behind it; ledger 8's
-    /// trait has no such method, so it is gated rather than always
-    /// present.
-    #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {
         &self.resolver
     }

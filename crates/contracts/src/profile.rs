@@ -56,16 +56,6 @@ const SIZING_TIMESTAMP_SECS: u64 = 1_700_000_000;
 /// reproducible across runs.
 const SIZING_RNG_SEED: u64 = 0x5A0A_5A0A_0011_0001;
 
-/// Return the compiled ledger era tag (`"ledger9"` or `"ledger8"`).
-#[must_use]
-pub fn ledger_era_name() -> &'static str {
-    if moonproof_ledger::HAS_ZKIR_V3 {
-        "ledger9"
-    } else {
-        "ledger8"
-    }
-}
-
 /// Serialize `u128` as a decimal string so JSON consumers (including JS
 /// with 53-bit `Number` precision) never truncate Speck totals.
 mod u128_as_string {
@@ -207,7 +197,7 @@ impl SnapshotFile {
     pub fn new(params_source: impl Into<String>) -> Self {
         Self {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
-            ledger_era: ledger_era_name().to_owned(),
+            ledger_era: moonproof_ledger::GENERATION.to_owned(),
             params_source: params_source.into(),
             contracts: BTreeMap::new(),
         }
@@ -1267,9 +1257,6 @@ mod tests {
 
     #[tokio::test]
     async fn profiles_real_counter_fixture_with_opcodes_cost_and_dust() {
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
         let dir = test_fixtures_contracts_dir().join("counter");
         let opts = ProfileOptions {
             include_opcodes: true,
@@ -1307,9 +1294,6 @@ mod tests {
 
     #[tokio::test]
     async fn profiles_vault_opcodes_and_detects_persistent_hash() {
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
         let dir = test_fixtures_contracts_dir().join("vault");
         let opts = ProfileOptions {
             include_opcodes: true,
@@ -1325,9 +1309,6 @@ mod tests {
 
     #[tokio::test]
     async fn detects_real_incremental_deploy_split_when_over_budget() {
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
         // (1) Real cost-driven split under default INITIAL_PARAMETERS:
         // the 13-circuit `extracted_foreign_curves_provable` contract fits
         // well under the byte cap yet exceeds the per-tx `bytes_written`
@@ -1378,9 +1359,6 @@ mod tests {
 
     #[tokio::test]
     async fn snapshot_json_is_deterministic_across_runs() {
-        if !moonproof_ledger::HAS_ZKIR_V3 {
-            return;
-        }
         let dir = test_fixtures_contracts_dir().join("counter");
         let opts = ProfileOptions::default();
 

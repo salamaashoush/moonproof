@@ -2628,7 +2628,7 @@ impl<'a> BytecodeVm<'a> {
                     contract_address: self.contract_address,
                     version: site.event_version,
                     tag: site.event_tag,
-                    value: moonproof_ledger::log_item_state(&item).clone(),
+                    value: item.data.clone(),
                 });
             }
         }
@@ -4163,9 +4163,6 @@ mod tests {
     #[tokio::test]
     #[allow(clippy::too_many_lines)]
     async fn bytecode_vm_matches_ast_on_adder_caller() {
-        if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
-            return;
-        }
         let adder_vks = load_fixture_vks("adder");
         let caller_vks = load_fixture_vks("adder_caller");
         let adder_exec =
