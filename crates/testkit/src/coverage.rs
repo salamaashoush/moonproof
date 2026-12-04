@@ -51,15 +51,6 @@ pub struct CoverageFile {
     pub ir: BTreeMap<String, IrCoverageSnapshot>,
 }
 
-/// Backward-compatible reader accepting both the deep [`CoverageFile`] format
-/// and the legacy plain [`Report`] JSON object.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum StoredCoverage {
-    Full(CoverageFile),
-    Legacy(Report),
-}
-
 #[derive(Debug, Default)]
 struct CoverageState {
     contracts: Report,
@@ -247,12 +238,9 @@ impl Coverage {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) == Some("json") {
                 let bytes = std::fs::read(&path)?;
-                let stored: StoredCoverage =
+                let file: CoverageFile =
                     serde_json::from_slice(&bytes).map_err(std::io::Error::other)?;
-                match stored {
-                    StoredCoverage::Full(file) => merged.merge_file(&file),
-                    StoredCoverage::Legacy(report) => merged.merge(&report),
-                }
+                merged.merge_file(&file);
             }
         }
         Ok(merged)
@@ -288,7 +276,7 @@ impl Coverage {
             if snap.ir.contains_key(contract) {
                 continue;
             }
-            write_legacy_lcov(&mut out, contract, circuits);
+            write_call_lcov(&mut out, contract, circuits);
         }
         out
     }
@@ -299,7 +287,7 @@ impl Coverage {
     pub fn summary(&self) -> String {
         let snap = self.snapshot();
         if snap.ir.is_empty() {
-            return format_legacy_summary(&snap.contracts);
+            return format_call_summary(&snap.contracts);
         }
         format_deep_summary(&snap)
     }
@@ -334,7 +322,7 @@ fn fmt_ratio(hit: usize, total: usize) -> String {
     }
 }
 
-fn format_legacy_summary(report: &Report) -> String {
+fn format_call_summary(report: &Report) -> String {
     let mut out = String::from("Circuit coverage\n");
     let (mut called, mut total) = (0usize, 0usize);
     for (contract, circuits) in report {
@@ -528,11 +516,7 @@ fn write_contract_lcov(out: &mut String, contract: &str, snap: &IrCoverageSnapsh
     let _ = writeln!(out, "end_of_record");
 }
 
-fn write_legacy_lcov(
-    out: &mut String,
-    contract: &str,
-    circuits: &BTreeMap<String, CircuitCoverage>,
-) {
+fn write_call_lcov(out: &mut String, contract: &str, circuits: &BTreeMap<String, CircuitCoverage>) {
     let _ = writeln!(out, "TN:{contract}");
     let _ = writeln!(out, "SF:{contract}.compact");
     let (mut fn_found, mut fn_hit) = (0usize, 0usize);

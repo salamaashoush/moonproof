@@ -51,7 +51,6 @@ pub struct DeploymentCache {
 pub struct DeploymentEntry {
     pub address: String,
     pub tx_hash: String,
-    #[serde(alias = "runtime_ir_hash")]
     pub mpir_hash: String,
     pub manifest_hash: String,
 }
@@ -284,20 +283,6 @@ mod tests {
         let got = cache.contracts.get("bboard").unwrap();
         assert_eq!(got.address, entry.address);
         assert_eq!(got.tx_hash, entry.tx_hash);
-    }
-
-    #[test]
-    fn a_cache_written_before_the_mpir_rename_still_reads() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("localdev.toml");
-        std::fs::write(
-            &path,
-            "[contracts.bboard]\naddress = \"0xabc\"\ntx_hash = \"0xdef\"\n\
-             runtime_ir_hash = \"ir\"\nmanifest_hash = \"mf\"\n",
-        )
-        .unwrap();
-        let cache = read_cache(&path).unwrap();
-        assert_eq!(cache.contracts["bboard"].mpir_hash, "ir");
     }
 
     #[test]

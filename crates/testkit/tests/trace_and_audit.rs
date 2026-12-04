@@ -364,15 +364,6 @@ async fn deep_ir_coverage_tracks_assert_pass_and_revert_and_exports_lcov() {
     let merged = moonproof_testkit::Coverage::read_from(&dir).unwrap();
     assert_eq!(merged.totals(), totals);
 
-    // Backward-compatible read of a legacy plain circuit-report JSON file.
-    let legacy_path = dir.join("legacy.json");
-    std::fs::write(
-        &legacy_path,
-        r#"{"counter":{"increment":{"succeeded":3,"reverted":0,"failed":0}}}"#,
-    )
-    .unwrap();
-    let with_legacy = moonproof_testkit::Coverage::read_from(&dir).unwrap();
-    assert_eq!(with_legacy.report()["counter"]["increment"].succeeded, 3);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

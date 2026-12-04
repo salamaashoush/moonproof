@@ -446,7 +446,7 @@ async fn call_with_diff_and_diff_since_report_exact_contract_state_diffs() {
 // =========================================================================
 
 fn leaky_artifact() -> Artifact {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.constructor.register_operations.push("leak".to_owned());
     ir.witnesses.push(Witness {
         name: "secret_key".to_owned(),

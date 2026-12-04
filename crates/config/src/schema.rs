@@ -224,7 +224,7 @@ pub struct ContractSection {
     pub source: Option<String>,
     /// Directory holding compactc output for this contract. Defaults
     /// to `managed/<name>/` when absent.
-    #[serde(alias = "out_dir", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_dir: Option<String>,
     /// Optional inline TOML map of constructor argument values.  Read
     /// at deploy time and decoded against the IR's
@@ -243,11 +243,7 @@ pub struct ContractSection {
     /// `contract.mpir`. When set, build/codegen rehash the file and
     /// error on mismatch — guards against a silent recompile shifting
     /// bytes out from under callers.
-    #[serde(
-        default,
-        alias = "runtime_ir_sha256",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mpir_sha256: Option<String>,
     /// Optional environment variable name emitted by `moonproof contract env`
     /// for this contract's deployed address (defaults to
@@ -315,7 +311,7 @@ pub struct CodegenTargetSection {
     /// Target language (`rust`, `ts`, `swift`, `kotlin`, `python`, `go`, `csharp`, `ruby`, `dart`).
     pub lang: String,
     /// Output directory relative to project root (defaults to `managed/<contract>/contract/`).
-    #[serde(alias = "out_dir", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub out: Option<String>,
 }
 
@@ -599,18 +595,6 @@ source = "contracts/counter.compact"
         let written = toml::to_string(&c).unwrap();
         let reparsed: Config = toml::from_str(&written).unwrap();
         assert_eq!(c, reparsed);
-    }
-
-    #[test]
-    fn the_pre_rename_ir_digest_key_still_reads() {
-        let c: Config = toml::from_str("[contracts.c]\nruntime_ir_sha256 = \"ab\"\n").unwrap();
-        assert_eq!(c.contracts["c"].mpir_sha256.as_deref(), Some("ab"));
-    }
-
-    #[test]
-    fn the_removed_ir_source_key_is_refused_by_name() {
-        let err = toml::from_str::<Config>("[toolchain]\nir_source = \"lift\"\n").unwrap_err();
-        assert!(err.to_string().contains("ir_source"), "{err}");
     }
 
     #[test]

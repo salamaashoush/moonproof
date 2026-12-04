@@ -221,9 +221,9 @@ async fn restore_snapshot(
 ) -> Option<FacadeState> {
     let snapshot_chain_mismatch = match (snap.chain_id.as_deref(), current_chain_id) {
         (Some(stored), Some(current)) => stored != current,
-        // Legacy snapshot with no chain identity but the node
-        // can tell us the current one: unverifiable, so replay
-        // once — the re-save after the sync stamps it for good.
+        // A snapshot saved without the chain's identity, now that the
+        // node reports one: unverifiable, so replay once; the re-save
+        // after the sync stamps it.
         (None, Some(_)) => true,
         _ => false,
     };
