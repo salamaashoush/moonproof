@@ -78,15 +78,6 @@ impl Config {
     /// Returns `Err(Vec<String>)` containing one entry per validation error.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errs = Vec::new();
-        if let Some(tc) = &self.toolchain {
-            if let Some(src) = &tc.ir_source {
-                if !matches!(src.as_str(), "auto" | "fork" | "lift") {
-                    errs.push(format!(
-                        "[toolchain] ir_source = {src:?} is invalid (expected `auto`, `fork`, or `lift`)"
-                    ));
-                }
-            }
-        }
         if let Some(audit) = &self.audit {
             if let Some(fail_on) = &audit.fail_on {
                 if !matches!(
@@ -302,19 +293,13 @@ pub struct DependencySpec {
     pub subdir: Option<String>,
 }
 
-/// `[toolchain]` — Compact compiler version pin and IR acquisition mode.
+/// `[toolchain]` — Compact compiler version pin.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToolchainSection {
     /// Optional declarative `compactc` compiler version pin (e.g. `"0.28.0"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compactc: Option<String>,
-    /// `auto` (default) | `fork` | `lift`. Selects whether `build` /
-    /// `deploy` fork-compile the `.compact` source with the patched
-    /// compactc, lift the stock compactc output, or pick automatically.
-    /// Parsed into `moonproof_compactc_runner::IrSource` at the use site.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ir_source: Option<String>,
 }
 
 /// One entry in `[[codegen.targets]]` for polyglot projects that emit bindings
@@ -605,16 +590,17 @@ source = "contracts/counter.compact"
     }
 
     #[test]
-    fn toolchain_ir_source_parses() {
-        let c: Config = toml::from_str("[toolchain]\nir_source = \"lift\"\n").unwrap();
-        assert_eq!(
-            c.toolchain.as_ref().unwrap().ir_source.as_deref(),
-            Some("lift")
-        );
-        // Round-trips through toml.
+    fn toolchain_section_round_trips() {
+        let c: Config = toml::from_str("[toolchain]\ncompactc = \"0.37.0\"\n").unwrap();
         let written = toml::to_string(&c).unwrap();
         let reparsed: Config = toml::from_str(&written).unwrap();
         assert_eq!(c, reparsed);
+    }
+
+    #[test]
+    fn the_removed_ir_source_key_is_refused_by_name() {
+        let err = toml::from_str::<Config>("[toolchain]\nir_source = \"lift\"\n").unwrap_err();
+        assert!(err.to_string().contains("ir_source"), "{err}");
     }
 
     #[test]
@@ -646,7 +632,6 @@ language = "rust"
 
 [toolchain]
 compactc = "0.28.0"
-ir_source = "lift"
 
 [accounts.alice]
 mnemonic_env = "ALICE_MNEMONIC"
@@ -682,11 +667,11 @@ privacy_audit = "fail"
 
         // Validation catches bad enum values and out-of-range coverage_min.
         let bad: Config = toml::from_str(
-            "[toolchain]\nir_source = \"bogus\"\n[audit]\nfail_on = \"critical\"\n[test]\ncoverage_min = 120.0\nprivacy_audit = \"loud\"\n",
+            "[audit]\nfail_on = \"critical\"\n[test]\ncoverage_min = 120.0\nprivacy_audit = \"loud\"\n",
         )
         .unwrap();
         let errs = bad.validate().unwrap_err();
-        assert_eq!(errs.len(), 4);
+        assert_eq!(errs.len(), 3);
     }
 
     #[test]

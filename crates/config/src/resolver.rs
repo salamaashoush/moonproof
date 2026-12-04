@@ -165,9 +165,6 @@ fn merge_into(base: &mut Config, incoming: &Config) {
         if t.compactc.is_some() {
             dst.compactc.clone_from(&t.compactc);
         }
-        if t.ir_source.is_some() {
-            dst.ir_source.clone_from(&t.ir_source);
-        }
     }
     if let Some(a) = &incoming.audit {
         let dst = base
@@ -430,7 +427,6 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .and_then(|p| p.account_id.clone()),
 
         ["toolchain", "compactc"] => cfg.toolchain.as_ref().and_then(|t| t.compactc.clone()),
-        ["toolchain", "ir_source"] => cfg.toolchain.as_ref().and_then(|t| t.ir_source.clone()),
 
         ["audit", "fail_on"] => cfg.audit.as_ref().and_then(|a| a.fail_on.clone()),
         ["audit", "taint_args"] => cfg

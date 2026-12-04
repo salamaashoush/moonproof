@@ -54,7 +54,7 @@ pub fn run(args: &CheckArgs) -> Result<()> {
                     ));
                     continue;
                 }
-                let ir = audit::load_ir_for_audit(&dir, None)
+                let ir = audit::load_ir_for_audit(&dir)
                     .with_context(|| format!("loading IR for `{name}`"))?;
                 audit_reports.push(audit_ir(name, &ir, &opts));
             }

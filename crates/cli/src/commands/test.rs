@@ -49,7 +49,6 @@ pub fn run(args: &TestArgs, verbose: u8) -> Result<()> {
             contract: None,
             no_codegen: false,
             no_cargo: true,
-            ir_source: None,
         })
         .context("preflight `moonproof build` failed")?;
     }

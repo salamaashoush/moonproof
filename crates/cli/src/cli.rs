@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
-use moonproof_compactc_runner::IrSource;
 
 use crate::logging::LogFormat;
 use crate::output::{ColorChoice, OutputMode};
@@ -532,11 +531,6 @@ pub struct BuildArgs {
     /// Skip the trailing `cargo build`.
     #[arg(long = "no-cargo")]
     pub no_cargo: bool,
-    /// Where `contract.mpir` comes from: `auto` (default), `fork`
-    /// (fork-compile the `.compact` source), or `lift` (lift the stock
-    /// compactc output). Overrides `[toolchain] ir_source`.
-    #[arg(long = "ir-source")]
-    pub ir_source: Option<IrSource>,
 }
 
 // ---------- deploy ----------
@@ -600,16 +594,9 @@ pub struct DeployArgs {
     pub max_tx_bytes: Option<usize>,
     /// Compile each target's `.compact` source before deploying (the
     /// `compactc` step of `moonproof build`), refreshing
-    /// `contract.mpir` + `keys/` when stale. Uses whatever compactc is
-    /// reachable: the runtime-ir fork emits `contract.mpir` directly,
-    /// the upstream compactc's output is lifted. See `--ir-source`.
+    /// `contract.mpir` + `keys/` when stale.
     #[arg(long)]
     pub build: bool,
-    /// With `--build`, where `contract.mpir` comes from: `auto`
-    /// (default), `fork` (fork-compile the `.compact` source), or `lift`
-    /// (lift the stock compactc output). Overrides `[toolchain] ir_source`.
-    #[arg(long = "ir-source")]
-    pub ir_source: Option<IrSource>,
 }
 
 // ---------- warm ----------
@@ -1934,18 +1921,11 @@ pub enum ToolchainCommand {
 // clap rejects the collision otherwise.
 #[command(disable_version_flag = true)]
 pub struct ToolchainInstallArgs {
-    /// compactc version to install, or `latest`. Plain semver (e.g.
-    /// `0.31.0`) installs the official upstream compiler — moonproof
-    /// lifts its output into contract.mpir; a `…-runtime-ir.N` tag
-    /// installs the runtime-ir fork. Defaults to the latest upstream
-    /// release (or the pinned fork version with `--source fork`).
+    /// compactc version to install (e.g. `0.37.0`), or `latest`.
+    /// moonproof lifts its output into `contract.mpir`. Defaults to the
+    /// latest release.
     #[arg(default_value = "")]
     pub version: String,
-    /// Force the release source, overriding the version-based guess:
-    /// `upstream` (midnightntwrk/compact) or `fork`
-    /// (salamaashoush/compact, the runtime-ir build).
-    #[arg(long, value_enum)]
-    pub source: Option<ToolchainSource>,
     /// Override release discovery — point at any `.zip` or `.tar.gz`
     /// that unpacks to a `compactc` binary.
     #[arg(long = "from-url")]
@@ -1954,15 +1934,6 @@ pub struct ToolchainInstallArgs {
     /// existing install dir first).
     #[arg(long)]
     pub force: bool,
-}
-
-/// Which compactc release line to install.
-#[derive(Debug, Clone, Copy, clap::ValueEnum)]
-pub enum ToolchainSource {
-    /// Official Midnight compiler (`midnightntwrk/compact`).
-    Upstream,
-    /// runtime-ir fork (`salamaashoush/compact`).
-    Fork,
 }
 
 #[derive(Debug, Args)]
@@ -2297,9 +2268,6 @@ pub struct AuditArgs {
     /// merged with `[audit] allow` in `moonproof.toml`).
     #[arg(long = "allow")]
     pub allow: Vec<String>,
-    /// Force lifting from stock `contract/index.js` even if `contract.mpir` exists.
-    #[arg(long = "ir-source", value_enum)]
-    pub ir_source: Option<IrSource>,
 }
 
 #[derive(Debug, Args)]

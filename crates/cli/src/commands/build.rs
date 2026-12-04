@@ -35,13 +35,11 @@ pub fn run(args: &BuildArgs) -> Result<()> {
         return Ok(());
     }
 
-    let ir_source = compactc::resolve_ir_source(args.ir_source, cfg.merged.toolchain.as_ref())?;
-    output::step(1, 3, &format!("compactc ({ir_source})"));
+    output::step(1, 3, "compactc");
     let (compiled, up_to_date) = compactc::ensure_outputs(
         &project_root,
         &cfg.merged.contracts,
         args.contract.as_deref(),
-        ir_source,
     )?;
     if !json {
         println!(

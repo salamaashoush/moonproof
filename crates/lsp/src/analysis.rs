@@ -377,10 +377,6 @@ fn load_runtime_ir(out_dir: &Path) -> Option<MoonIr> {
     if root_cbor.is_file() {
         return moonproof_runtime_ir::from_path(&root_cbor).ok();
     }
-    let compiler_cbor = out_dir.join("compiler").join("contract.mpir");
-    if compiler_cbor.is_file() {
-        return moonproof_runtime_ir::from_path(&compiler_cbor).ok();
-    }
     if out_dir.join("contract").join("index.js").is_file()
         || out_dir.join("contract").join("index.cjs").is_file()
     {

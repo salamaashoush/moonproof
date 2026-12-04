@@ -65,16 +65,6 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
         return Ok(());
     }
 
-    // `[toolchain] ir_source` selects fork-compile vs lift vs auto; the
-    // build.rs path defaults to `auto` (use a fresh cbor, else fork-compile
-    // when the patched compactc is reachable, else lift the stock output).
-    let ir_source = match cfg.toolchain.as_ref().and_then(|t| t.ir_source.as_deref()) {
-        Some(s) => s
-            .parse::<moonproof_compactc_runner::IrSource>()
-            .map_err(|e| anyhow::anyhow!("[toolchain] ir_source: {e}"))?,
-        None => moonproof_compactc_runner::IrSource::default(),
-    };
-
     let codegen_out_in_tree = cfg
         .codegen
         .as_ref()
@@ -116,7 +106,7 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
         if let Some(src) = &section.source {
             emit_rerun(&manifest_dir.join(src));
         }
-        match moonproof_compactc_runner::ensure_runtime_ir(&contract_dir, &source_path, ir_source)
+        match moonproof_compactc_runner::ensure_runtime_ir(&contract_dir, &source_path)
             .with_context(|| format!("compactc step for `{name}`"))?
         {
             moonproof_compactc_runner::CompileOutcome::Compiled
@@ -226,13 +216,6 @@ fn write_atomic_bytes(path: &Path, content: &[u8]) -> Result<()> {
 struct BuildManifest {
     contracts: BTreeMap<String, ContractSection>,
     codegen: Option<CodegenSection>,
-    toolchain: Option<ToolchainSection>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct ToolchainSection {
-    ir_source: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

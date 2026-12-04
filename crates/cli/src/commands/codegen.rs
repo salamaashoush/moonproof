@@ -47,12 +47,10 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     // `moonproof codegen --lang <lang>` directly without chaining
     // `moonproof build` for the compile step.
     let json = output::is_json(false);
-    let ir_source = compactc::resolve_ir_source(None, cfg.merged.toolchain.as_ref())?;
     let (compiled, up_to_date) = compactc::ensure_outputs(
         project_root,
         &cfg.merged.contracts,
         args.contract.as_deref(),
-        ir_source,
     )?;
     if compiled + up_to_date > 0 && !json {
         println!(

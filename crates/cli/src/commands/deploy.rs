@@ -71,7 +71,7 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     }
 
     if args.build {
-        compile_targets(&args, &cfg, &project_root, &target_sections)?;
+        compile_targets(&cfg, &project_root, &target_sections)?;
     }
 
     let cache_path = deployment_cache_path(&project_root, &network.name);
@@ -463,23 +463,17 @@ async fn submit_incremental(
 }
 
 fn compile_targets(
-    args: &DeployArgs,
     cfg: &crate::config::resolver::ResolvedConfig,
     project_root: &Path,
     target_sections: &[(String, ContractSection)],
 ) -> Result<()> {
-    let ir_source = crate::commands::compactc::resolve_ir_source(
-        args.ir_source,
-        cfg.merged.toolchain.as_ref(),
-    )?;
     for (name, _) in target_sections {
         let (compiled, up_to_date) = crate::commands::compactc::ensure_outputs(
             project_root,
             &cfg.merged.contracts,
             Some(name),
-            ir_source,
         )
-        .with_context(|| format!("compiling `{name}` before deploy (set `--ir-source fork|lift|auto` to choose how contract.mpir is produced)"))?;
+        .with_context(|| format!("compiling `{name}` before deploy"))?;
         if !crate::output::is_json(false) {
             if compiled > 0 {
                 crate::output::success(&format!(

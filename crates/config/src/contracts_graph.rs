@@ -45,13 +45,7 @@ pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
             });
         }
         if let Some(declared) = &c.runtime_ir_sha256 {
-            let nested = out.join("compiler").join("contract.mpir");
-            let flat = out.join("contract.mpir");
-            let target = if nested.exists() {
-                nested
-            } else if flat.exists() {
-                flat
-            } else {
+            let Some(target) = crate::paths::find_runtime_ir(&out) else {
                 return Err(CodegenError::NoMoonIr(out));
             };
             let computed = hash_file(&target)?;

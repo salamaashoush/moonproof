@@ -444,15 +444,8 @@ fn parse_zkir_json_stats(
 }
 
 fn locate_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
-    let nested = contract_dir.join("compiler").join("contract.mpir");
-    if nested.exists() {
-        return Some(nested);
-    }
-    let flat = contract_dir.join("contract.mpir");
-    if flat.exists() {
-        return Some(flat);
-    }
-    None
+    let path = contract_dir.join(moonproof_runtime_ir::MOON_IR_FILENAME);
+    path.exists().then_some(path)
 }
 
 fn discover_zkir_circuit_names(contract_dir: &Path) -> BTreeSet<String> {

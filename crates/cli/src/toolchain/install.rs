@@ -1,17 +1,12 @@
 //! Install / list / use / verify driver for compactc toolchains.
 //!
-//! Two release sources, both laid out under
-//! `~/.compact/versions/<version>/<triple>/compactc` (the layout the
-//! official `compact` tool uses, so installs interoperate):
-//!
-//! - **Upstream** (`LFDT-Minokawa/compact`): the official compiler.
-//!   Its stock `contract/index.js` output is lifted into
-//!   `contract.mpir` by moonproof — no extra tooling required.
-//!   Ships per-platform `.zip` assets. The project moved to the Linux
-//!   Foundation Decentralized Trust org after 0.31.1, which is where
-//!   `midnightntwrk/compact` releases stop.
-//! - **Fork** (`salamaashoush/compact`): the runtime-ir build that
-//!   emits `contract.mpir` directly. Ships per-platform `.tar.gz`.
+//! Releases come from the official compiler (`LFDT-Minokawa/compact`;
+//! the project moved to the Linux Foundation Decentralized Trust org
+//! after 0.31.1, which is where `midnightntwrk/compact` releases stop)
+//! and are laid out under `~/.compact/versions/<version>/<triple>/compactc`,
+//! the layout the official `compact` tool uses, so installs
+//! interoperate. moonproof lifts the compiler's stock
+//! `contract/index.js` output into `contract.mpir`.
 //!
 //! Assets are discovered through the GitHub releases API (tag
 //! `compactc-v<version>`, asset matched by platform substring), so a
@@ -28,38 +23,8 @@ use tar::Archive;
 
 use super::paths;
 
-/// The compactc fork version moonproof pins by default when the fork
-/// source is requested without an explicit version.
-pub const DEFAULT_FORK_VERSION: &str = "0.36.1-runtime-ir.1";
-
-/// Where a compactc release is fetched from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Source {
-    /// The official Midnight compiler (`LFDT-Minokawa/compact`).
-    Upstream,
-    /// The runtime-ir fork (`salamaashoush/compact`).
-    Fork,
-}
-
-impl Source {
-    fn repo(self) -> &'static str {
-        match self {
-            Source::Upstream => "LFDT-Minokawa/compact",
-            Source::Fork => "salamaashoush/compact",
-        }
-    }
-
-    /// Infer the source from a version tag: the fork's versions carry a
-    /// `-runtime-ir.N` pre-release suffix; everything else is upstream.
-    #[must_use]
-    pub fn infer(version: &str) -> Self {
-        if version.contains("runtime-ir") {
-            Source::Fork
-        } else {
-            Source::Upstream
-        }
-    }
-}
+/// The official compiler's release repository.
+const UPSTREAM_REPO: &str = "LFDT-Minokawa/compact";
 
 const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
     "x86_64-unknown-linux-musl"
@@ -75,42 +40,32 @@ const TARGET_TRIPLE: &str = if cfg!(target_os = "linux") && cfg!(target_arch = "
     "x86_64-unknown-linux-musl"
 };
 
-/// Substrings that identify this host's release asset. Covers both the
-/// upstream naming (`aarch64-darwin`, `x86_64-unknown-linux`) and the
-/// fork naming (`aarch64-macos`, `x86_64-linux`).
+/// Substrings that identify this host's release asset
+/// (`compactc_v<version>_aarch64-darwin.zip` and friends).
 fn platform_substrings() -> &'static [&'static str] {
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        &["x86_64-unknown-linux", "x86_64-linux"]
+        &["x86_64-unknown-linux"]
     } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        &["aarch64-unknown-linux", "aarch64-linux"]
+        &["aarch64-unknown-linux"]
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        &["aarch64-darwin", "aarch64-apple-darwin", "aarch64-macos"]
+        &["aarch64-darwin", "aarch64-apple-darwin"]
     } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        &["x86_64-apple-darwin", "x86_64-darwin", "x86_64-macos"]
+        &["x86_64-apple-darwin", "x86_64-darwin"]
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        &["x86_64-pc-windows", "x86_64-windows"]
+        &["x86_64-pc-windows"]
     } else {
-        &["x86_64-unknown-linux", "x86_64-linux"]
+        &["x86_64-unknown-linux"]
     }
 }
 
 /// Install a compactc toolchain.
 ///
-/// `version` is an exact tag (`0.31.0`, `0.34.100-runtime-ir.1`) or
-/// `latest`. `source` forces the release origin; when `None` it is
-/// inferred from the version. `from_url` skips GitHub discovery and
-/// downloads the given archive directly.
-pub fn install(
-    version: &str,
-    source: Option<Source>,
-    from_url: Option<&str>,
-    force: bool,
-) -> Result<()> {
-    let source = source.unwrap_or_else(|| Source::infer(version));
-
+/// `version` is an exact release (`0.37.0`) or `latest`. `from_url`
+/// skips GitHub discovery and downloads the given archive directly.
+pub fn install(version: &str, from_url: Option<&str>, force: bool) -> Result<()> {
     let (resolved_version, url, asset_name) = match from_url {
         Some(u) => (version.to_owned(), u.to_owned(), u.to_owned()),
-        None => resolve_asset(source, version)?,
+        None => resolve_asset(version)?,
     };
 
     let version_dir = paths::version_dir(&resolved_version)?;
@@ -139,13 +94,12 @@ pub fn install(
     let bytes = download(&url)?;
 
     if is_zip(&asset_name) {
-        // Upstream zips are flat — unpack into the triple subdir so the
-        // result matches the fork's `<triple>/compactc` layout.
+        // Release zips are flat — unpack into the triple subdir, the
+        // `<triple>/compactc` layout the official `compact` tool uses.
         let triple_dir = version_dir.join(TARGET_TRIPLE);
         fs::create_dir_all(&triple_dir)?;
         extract_zip(&bytes, &triple_dir)?;
     } else {
-        // Fork tarballs already contain the `<triple>/` directory.
         extract_tar_gz(&bytes, &version_dir)?;
     }
 
@@ -159,8 +113,7 @@ pub fn install(
     ensure_executable(&installed)?;
 
     println!(
-        "installed compactc {resolved_version} ({}) into {} (binary: {})",
-        source.repo(),
+        "installed compactc {resolved_version} ({UPSTREAM_REPO}) into {} (binary: {})",
         version_dir.display(),
         installed.display(),
     );
@@ -173,10 +126,10 @@ pub fn install(
 }
 
 /// Resolve `(version, download_url, asset_name)` via the GitHub releases
-/// API for `source`. `version == "latest"` picks the newest published
-/// `compactc-v*` release; otherwise the exact tag is fetched.
-fn resolve_asset(source: Source, version: &str) -> Result<(String, String, String)> {
-    let repo = source.repo();
+/// API. `version == "latest"` picks the newest published `compactc-v*`
+/// release; otherwise the exact tag is fetched.
+fn resolve_asset(version: &str) -> Result<(String, String, String)> {
+    let repo = UPSTREAM_REPO;
     let release = if version.eq_ignore_ascii_case("latest") {
         let list = github_json(&format!(
             "https://api.github.com/repos/{repo}/releases?per_page=100"
@@ -233,7 +186,7 @@ fn is_tar_gz(name: &str) -> bool {
 }
 
 /// Find `compactc` directly under `version_dir` or one level deep
-/// (`<triple>/compactc`) — works for both the upstream and fork layouts.
+/// (`<triple>/compactc`).
 fn find_compactc(version_dir: &Path) -> Option<PathBuf> {
     let direct = version_dir.join("compactc");
     if direct.is_file() {
@@ -356,7 +309,6 @@ pub fn list() -> Result<()> {
                 serde_json::json!({
                     "version": v,
                     "active": *v == active,
-                    "source": if Source::infer(v) == Source::Fork { "fork" } else { "upstream" },
                 })
             })
             .collect();
@@ -367,7 +319,7 @@ pub fn list() -> Result<()> {
         crate::output::hint("(no compactc versions installed)");
         return Ok(());
     }
-    let mut table = crate::output::Table::new(&["", "version", "source"]);
+    let mut table = crate::output::Table::new(&["", "version"]);
     for v in entries {
         let is_active = v == active;
         let marker = if is_active {
@@ -380,12 +332,7 @@ pub fn list() -> Result<()> {
         } else {
             v.clone()
         };
-        let kind = if Source::infer(&v) == Source::Fork {
-            "fork"
-        } else {
-            "upstream"
-        };
-        table.row([marker, label, crate::output::style::dim(kind)]);
+        table.row([marker, label]);
     }
     table.print();
     Ok(())
@@ -493,19 +440,6 @@ fn read_active() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn source_inferred_from_version() {
-        assert_eq!(Source::infer("0.31.0"), Source::Upstream);
-        assert_eq!(Source::infer("0.32.0-runtime-ir.1"), Source::Fork);
-        assert_eq!(Source::infer("latest"), Source::Upstream);
-    }
-
-    #[test]
-    fn source_repos() {
-        assert_eq!(Source::Upstream.repo(), "LFDT-Minokawa/compact");
-        assert_eq!(Source::Fork.repo(), "salamaashoush/compact");
-    }
 
     #[test]
     fn archive_kind_detection() {

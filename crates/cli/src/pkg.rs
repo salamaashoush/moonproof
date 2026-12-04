@@ -1385,7 +1385,6 @@ mod tests {
         let outcome = moonproof_compactc_runner::ensure_runtime_ir_with_options(
             &out_dir,
             &contract_src,
-            moonproof_compactc_runner::IrSource::Auto,
             &opts,
         )
         .expect("real compactc compilation via COMPACT_PATH succeeded");

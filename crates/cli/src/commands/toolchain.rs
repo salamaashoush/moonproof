@@ -2,9 +2,7 @@
 
 use anyhow::Result;
 
-use crate::cli::{
-    ToolchainArgs, ToolchainCommand, ToolchainInstallArgs, ToolchainSource, ToolchainUseArgs,
-};
+use crate::cli::{ToolchainArgs, ToolchainCommand, ToolchainInstallArgs, ToolchainUseArgs};
 use crate::toolchain::install;
 
 pub fn run(args: ToolchainArgs) -> Result<()> {
@@ -17,20 +15,12 @@ pub fn run(args: ToolchainArgs) -> Result<()> {
 }
 
 fn install_handler(args: &ToolchainInstallArgs) -> Result<()> {
-    let source = args.source.map(|s| match s {
-        ToolchainSource::Upstream => install::Source::Upstream,
-        ToolchainSource::Fork => install::Source::Fork,
-    });
-    let version = if !args.version.is_empty() {
-        args.version.clone()
-    } else if source == Some(install::Source::Fork) {
-        // `--source fork` with no version → the pinned runtime-ir build.
-        install::DEFAULT_FORK_VERSION.to_owned()
+    let version = if args.version.is_empty() {
+        "latest"
     } else {
-        // Default (and `--source upstream`): newest official release.
-        "latest".to_owned()
+        args.version.as_str()
     };
-    install::install(&version, source, args.from_url.as_deref(), args.force)
+    install::install(version, args.from_url.as_deref(), args.force)
 }
 
 fn use_handler(args: &ToolchainUseArgs) -> Result<()> {

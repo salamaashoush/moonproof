@@ -31,10 +31,9 @@ impl std::fmt::Debug for Artifact {
 
 impl Artifact {
     /// The compiled contract at `path`: a `.compact` source, compiled on
-    /// demand into a cache keyed by its contents (lifting stock compactc
-    /// output when the compiler is not the runtime-IR fork); a contract's
-    /// output directory or its `compiler/` subdirectory; or its
-    /// `contract.mpir`.
+    /// demand with compactc and lifted, into a cache keyed by its
+    /// contents; a contract's output directory or its `compiler/`
+    /// subdirectory; or its `contract.mpir`.
     ///
     /// # Errors
     ///
@@ -61,12 +60,8 @@ impl Artifact {
                     .join("compactc")
                     .join(digest);
                 std::fs::create_dir_all(&out_dir).map_err(|e| fail(e.to_string()))?;
-                moonproof_compactc_runner::ensure_runtime_ir(
-                    &out_dir,
-                    path,
-                    moonproof_compactc_runner::IrSource::Auto,
-                )
-                .map_err(|e| fail(format!("{e:#}")))?;
+                moonproof_compactc_runner::ensure_runtime_ir(&out_dir, path)
+                    .map_err(|e| fail(format!("{e:#}")))?;
                 let name = path
                     .file_stem()
                     .and_then(|n| n.to_str())
@@ -98,12 +93,8 @@ impl Artifact {
     ///
     /// When `dir` holds no runtime IR or the IR does not load.
     pub fn from_dir(name: &str, dir: &Path) -> Result<Self> {
-        if !dir.join("contract.mpir").is_file()
-            && !dir.join("compiler").join("contract.mpir").is_file()
-        {
-            return Err(Error::MissingArtifact(
-                dir.join("compiler").join("contract.mpir"),
-            ));
+        if !dir.join("contract.mpir").is_file() {
+            return Err(Error::MissingArtifact(dir.join("contract.mpir")));
         }
         let typed =
             moonproof_codegen_core::load::load_typed_contract_ir(name, dir).map_err(|e| {
@@ -231,12 +222,7 @@ impl Artifact {
     /// Where the runtime IR lives in [`Self::dir`].
     #[must_use]
     pub fn ir_path(&self) -> PathBuf {
-        let nested = self.dir.join("compiler").join("contract.mpir");
-        if nested.is_file() {
-            nested
-        } else {
-            self.dir.join("contract.mpir")
-        }
+        self.dir.join("contract.mpir")
     }
 
     /// The contract's runtime IR.

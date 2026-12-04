@@ -748,7 +748,7 @@ mod tests {
             name: name.to_owned(),
             network: "localdev".to_owned(),
             contract_dir: PathBuf::from(format!("managed/{name}")),
-            runtime_ir_path: PathBuf::from(format!("managed/{name}/compiler/contract.mpir")),
+            runtime_ir_path: PathBuf::from(format!("managed/{name}/contract.mpir")),
             runtime_ir_hash: ir_hash.to_owned(),
             manifest_hash: mf_hash.to_owned(),
             constructor_args: serde_json::Value::Null,

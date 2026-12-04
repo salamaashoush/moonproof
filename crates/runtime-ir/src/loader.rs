@@ -11,7 +11,7 @@ use crate::error::{IrError, Result};
 use crate::ir::MoonIr;
 
 /// Canonical filename for a compiled Moonproof IR artifact inside a contract
-/// build directory (`<out>/contract.mpir` or `<out>/compiler/contract.mpir`).
+/// build directory (`<out>/contract.mpir`).
 pub const MOON_IR_FILENAME: &str = "contract.mpir";
 
 /// The newest schema version this consumer understands.

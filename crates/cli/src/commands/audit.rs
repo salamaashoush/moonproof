@@ -1,15 +1,14 @@
 //! `moonproof audit` — static IR taint and privacy auditor for Compact
 //! contracts.
 //!
-//! Analyzes compiled [`MoonIr`] (either from `contract.mpir` emitted by
-//! the fork or lifted in-memory from stock `contract/index.js` via
+//! Analyzes compiled [`MoonIr`] (a built `contract.mpir`, or lifted
+//! in-memory from compactc's `contract/index.js` via
 //! `moonproof-compact-lift`) and emits human, JSON, or SARIF 2.1.0 diagnostics.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use moonproof_compactc_runner::IrSource;
 use moonproof_config::schema::ContractSection;
 use moonproof_contracts::audit::{
     audit_ir, format_human, format_json, format_sarif, ContractAuditReport, Severity,
@@ -34,8 +33,8 @@ pub fn run(args: &AuditArgs) -> Result<()> {
             taint_args: args.taint_args,
             allow: args.allow.clone(),
         };
-        let ir = load_ir_for_audit(dir, args.ir_source)
-            .with_context(|| format!("loading IR from {}", dir.display()))?;
+        let ir =
+            load_ir_for_audit(dir).with_context(|| format!("loading IR from {}", dir.display()))?;
         reports.push(audit_ir(&name, &ir, &opts));
         return emit_and_gate(args, None, &reports);
     }
@@ -58,14 +57,6 @@ pub fn run(args: &AuditArgs) -> Result<()> {
         );
     }
 
-    let effective_ir_source = args.ir_source.or_else(|| {
-        cfg.merged
-            .toolchain
-            .as_ref()
-            .and_then(|t| t.ir_source.as_deref())
-            .and_then(|s| s.parse::<IrSource>().ok())
-    });
-
     for (name, section) in &targets {
         let contract_dir = deploy::contract_output_dir(&project_root, name, section);
         if !contract_dir.exists() {
@@ -74,7 +65,7 @@ pub fn run(args: &AuditArgs) -> Result<()> {
                 contract_dir.display()
             );
         }
-        let ir = load_ir_for_audit(&contract_dir, effective_ir_source)
+        let ir = load_ir_for_audit(&contract_dir)
             .with_context(|| format!("loading IR for `{name}` from {}", contract_dir.display()))?;
         reports.push(audit_ir(name, &ir, &opts));
     }
@@ -83,24 +74,15 @@ pub fn run(args: &AuditArgs) -> Result<()> {
     emit_and_gate(args, config_fail_on, &reports)
 }
 
-pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Result<MoonIr> {
+pub(crate) fn load_ir_for_audit(path: &Path) -> Result<MoonIr> {
     if path.is_file() {
         return moonproof_runtime_ir::from_path(path)
             .with_context(|| format!("reading {}", path.display()));
     }
-    if ir_source == Some(IrSource::Lift) {
-        return moonproof_compact_lift::lift_index_js(path)
-            .with_context(|| format!("lifting stock contract at {}", path.display()));
-    }
-    let root_cbor = path.join("contract.mpir");
-    if root_cbor.is_file() {
-        return moonproof_runtime_ir::from_path(&root_cbor)
-            .with_context(|| format!("reading {}", root_cbor.display()));
-    }
-    let compiler_cbor = path.join("compiler").join("contract.mpir");
-    if compiler_cbor.is_file() {
-        return moonproof_runtime_ir::from_path(&compiler_cbor)
-            .with_context(|| format!("reading {}", compiler_cbor.display()));
+    let mpir = path.join("contract.mpir");
+    if mpir.is_file() {
+        return moonproof_runtime_ir::from_path(&mpir)
+            .with_context(|| format!("reading {}", mpir.display()));
     }
     if path.join("contract").join("index.js").is_file()
         || path.join("contract").join("index.cjs").is_file()
@@ -246,7 +228,7 @@ mod tests {
     #[test]
     fn loads_and_audits_real_fixture_directory() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts/vault");
-        let ir = load_ir_for_audit(&dir, None).expect("vault fixture loads");
+        let ir = load_ir_for_audit(&dir).expect("vault fixture loads");
         let report = audit_ir("vault", &ir, &StaticAuditOptions::default());
         assert!(report.circuits_analyzed > 0);
     }

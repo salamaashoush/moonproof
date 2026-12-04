@@ -73,10 +73,7 @@ pub fn resolve_fixup_compact() -> Option<PathBuf> {
 /// etc.). Search order:
 /// 1. `$PATH`
 /// 2. Active toolchain version (`~/.compact/active-version`)
-/// 3. Matching upstream base version when the active version is a fork build
-///    (e.g. `0.36.1-runtime-ir.1` → `0.36.1`, since fork releases ship only
-///    `compactc.bin` + `zkir-v3`)
-/// 4. Newest installed version under `~/.compact/versions/` containing the tool.
+/// 3. Newest installed version under `~/.compact/versions/` containing the tool.
 #[must_use]
 pub fn resolve_tool_binary(bin: &str) -> Option<PathBuf> {
     if let Some(p) = which(bin) {
@@ -88,11 +85,6 @@ pub fn resolve_tool_binary(bin: &str) -> Option<PathBuf> {
         if !active.is_empty() {
             if let Some(p) = tool_in_version(&root, active, bin) {
                 return Some(p);
-            }
-            if let Some(base) = base_upstream_version(active) {
-                if let Some(p) = tool_in_version(&root, base, bin) {
-                    return Some(p);
-                }
             }
         }
     }
@@ -107,18 +99,6 @@ pub fn resolve_tool_binary(bin: &str) -> Option<PathBuf> {
         .into_iter()
         .rev()
         .find_map(|v| tool_in_version(&root, &v, bin))
-}
-
-/// Extract the upstream semver base from a fork toolchain version string
-/// (e.g. `"0.36.1-runtime-ir.1"` → `Some("0.36.1")`).
-#[must_use]
-pub fn base_upstream_version(version: &str) -> Option<&str> {
-    let (base, suffix) = version.split_once('-')?;
-    if !base.is_empty() && !suffix.is_empty() {
-        Some(base)
-    } else {
-        None
-    }
 }
 
 fn tool_in_version(compact_root: &Path, version: &str, bin: &str) -> Option<PathBuf> {
@@ -380,13 +360,6 @@ fn split_location_prefix(rest: &str) -> Option<(ParsedLocation, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base_upstream_version_strips_fork_suffix() {
-        assert_eq!(base_upstream_version("0.36.1-runtime-ir.1"), Some("0.36.1"));
-        assert_eq!(base_upstream_version("0.36.1"), None);
-        assert_eq!(base_upstream_version("-bad"), None);
-    }
 
     #[test]
     fn parses_real_compactc_vscode_diagnostics() {

@@ -171,24 +171,20 @@ fn check_compactc_active() -> CheckResult {
         Err(e) => return fail("toolchain", "active-version", e.to_string()),
     };
     if !active_path.is_file() {
-        // No runtime-ir fork selected is fine: the upstream compactc's
-        // output is lifted into contract.mpir. Only flag when neither a
-        // fork nor a stock compactc is reachable.
+        // No pinned version is fine while a compactc is reachable.
         return if moonproof_compactc_runner::resolve_compactc().is_some() {
             CheckResult {
                 area: "toolchain".to_owned(),
                 name: "active-version".to_owned(),
                 status: Status::Ok,
-                detail: "no runtime-ir fork active; stock compactc on PATH will be lifted"
-                    .to_owned(),
+                detail: "no version selected; the compactc on PATH is used".to_owned(),
             }
         } else {
             CheckResult {
                 area: "toolchain".to_owned(),
                 name: "active-version".to_owned(),
                 status: Status::Warn,
-                detail: "no compactc found; install upstream compactc (lifted) or the \
-                         runtime-ir fork via `moonproof toolchain install <version>`"
+                detail: "no compactc found; install one with `moonproof toolchain install`"
                     .to_owned(),
             }
         };
