@@ -27,7 +27,7 @@ fn synthetic_iter_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/synthetic_iter.cbor");
+    p.push("tests/fixtures/synthetic_iter.mpir");
     p
 }
 

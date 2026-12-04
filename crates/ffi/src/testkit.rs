@@ -2556,12 +2556,12 @@ mod tests {
             .join("runtime-ir")
             .join("tests")
             .join("fixtures")
-            .join("counter.cbor")
+            .join("counter.mpir")
     }
 
     #[test]
     fn simulator_deploy_call_snapshot_and_batch_round_trip() {
-        let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+        let ir = std::fs::read(counter_fixture()).expect("read counter.mpir");
         let artifact = artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
         assert_eq!(artifact.name(), "counter");
         assert!(artifact.circuits().contains(&"increment".to_owned()));
@@ -2640,7 +2640,7 @@ mod tests {
 
     #[test]
     fn simulator_cheatcodes_diffs_profiler_zkir_and_audit() {
-        let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+        let ir = std::fs::read(counter_fixture()).expect("read counter.mpir");
         let artifact = artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
 
         // Static privacy audit on Artifact.
@@ -2890,7 +2890,7 @@ mod tests {
 
     #[test]
     fn pull_stepper_invariant_session_passes_and_shrinks_failures() {
-        let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+        let ir = std::fs::read(counter_fixture()).expect("read counter.mpir");
         let artifact = artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
         let chain = simulator().expect("simulator");
         let counter = chain.deploy_artifact_sync(artifact).expect("deploy");
@@ -2960,7 +2960,7 @@ mod tests {
         std::env::set_var("MOONPROOF_AUDIT_OUT", &out_dir);
 
         let result = std::panic::catch_unwind(|| {
-            let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+            let ir = std::fs::read(counter_fixture()).expect("read counter.mpir");
             let artifact =
                 artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
             {

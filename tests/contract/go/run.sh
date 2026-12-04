@@ -33,5 +33,5 @@ echo "==> Emitting counter facade"
 # WORK_DIR, which never meets the repo when target/ is a symlink.
 echo "==> Running Go contract harness"
 MOONPROOF_CONTRACT_SCENARIOS="$REPO_ROOT/tests/contract/scenarios.json" \
-MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.cbor" \
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.mpir" \
 mise -C "$REPO_ROOT" exec -- go -C "$WORK_DIR" test -v ./...

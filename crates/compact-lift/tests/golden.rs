@@ -27,7 +27,7 @@ fn fixtures() -> Vec<(PathBuf, PathBuf)> {
     walk(&root().join("crates/test-fixtures/contracts"), &mut out);
     out.push((
         root().join("crates/compact-lift/tests/fixtures/foreign_curves"),
-        root().join("crates/runtime-ir/tests/fixtures/extracted_foreign_curves.cbor"),
+        root().join("crates/runtime-ir/tests/fixtures/extracted_foreign_curves.mpir"),
     ));
     out
 }

@@ -9,12 +9,12 @@ use std::path::PathBuf;
 fn fixture(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("tests/fixtures");
-    p.push(format!("{name}.cbor"));
+    p.push(format!("{name}.mpir"));
     p
 }
 
 fn load(name: &str) -> ir::MoonIr {
-    ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.cbor: {e}"))
+    ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.mpir: {e}"))
 }
 
 #[test]
@@ -391,7 +391,7 @@ fn micro_dao_carries_op_class_coin_recipient_indices() {
     );
 }
 
-/// Exhaustive round-trip check: every `.cbor` fixture in `tests/fixtures/`
+/// Exhaustive round-trip check: every `.mpir` fixture in `tests/fixtures/`
 /// decodes via our zero-copy single-pass CBOR decoder, re-encodes via our
 /// direct CBOR encoder, decodes back to the exact same `MoonIr`, and
 /// re-encodes idempotently to identical bytes.
@@ -401,10 +401,10 @@ fn fast_cbor_round_trips_every_fixture_idempotently() {
     let mut checked = 0usize;
     for entry in std::fs::read_dir(&dir).expect("read fixtures dir") {
         let path = entry.expect("dir entry").path();
-        if path.extension().and_then(|s| s.to_str()) != Some("cbor") {
+        if path.extension().and_then(|s| s.to_str()) != Some("mpir") {
             continue;
         }
-        let bytes = std::fs::read(&path).expect("read fixture cbor");
+        let bytes = std::fs::read(&path).expect("read fixture");
         let ir1 = ir::from_cbor_slice(&bytes)
             .unwrap_or_else(|e| panic!("fast decode failed for {}: {e}", path.display()));
         let encoded1 = ir::to_cbor_vec(&ir1);
@@ -427,7 +427,7 @@ fn fast_cbor_round_trips_every_fixture_idempotently() {
     }
     assert!(
         checked >= 20,
-        "expected >= 20 .cbor fixtures, got {checked}"
+        "expected >= 20 .mpir fixtures, got {checked}"
     );
 }
 

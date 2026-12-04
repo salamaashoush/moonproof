@@ -25,7 +25,7 @@ fn synthetic_enum_casts_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/synthetic_enum_casts.cbor");
+    p.push("tests/fixtures/synthetic_enum_casts.mpir");
     p
 }
 

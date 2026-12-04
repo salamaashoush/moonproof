@@ -263,7 +263,7 @@ func TestTestkitSimulatorCounterLifecycle(t *testing.T) {
 	}
 	ir, err := os.ReadFile(fixture)
 	if err != nil {
-		t.Fatalf("read counter.cbor: %v", err)
+		t.Fatalf("read counter.mpir: %v", err)
 	}
 	artifact, err := moonproof.ArtifactFromBytes("counter", ir, map[string][]byte{})
 	if err != nil {

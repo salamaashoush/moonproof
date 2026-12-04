@@ -4,9 +4,9 @@
 //! - `crates/test-fixtures/contracts/**/<name>.compact`: compiled in
 //!   place (keys included), then lifted into `contract.mpir`.
 //! - `crates/runtime-ir/tests/fixtures/<name>.compact`: lifted into
-//!   `<name>.cbor`; `extracted_foreign_curves_provable` also keeps its
+//!   `<name>.mpir`; `extracted_foreign_curves_provable` also keeps its
 //!   manifest, ZKIR and verifier keys. The counter, mint, registry,
-//!   schnorr and vault `.cbor` files are copies of the test-fixtures IR.
+//!   schnorr and vault `.mpir` files are copies of the test-fixtures IR.
 //! - `crates/compact-lift/tests/fixtures/foreign_curves`: the stock
 //!   emit of `extracted_foreign_curves.compact`.
 
@@ -67,7 +67,7 @@ fn main() -> Result<()> {
         compile_into(source, &out, stem != PROVABLE)?;
         std::fs::copy(
             out.join("contract.mpir"),
-            ir_fixtures.join(format!("{stem}.cbor")),
+            ir_fixtures.join(format!("{stem}.mpir")),
         )?;
         if stem == PROVABLE {
             copy_zk_artifacts(&out, &ir_fixtures.join(PROVABLE))?;
@@ -84,7 +84,7 @@ fn main() -> Result<()> {
     for name in TEST_FIXTURE_COPIES {
         std::fs::copy(
             contracts.join(name).join("contract.mpir"),
-            ir_fixtures.join(format!("{name}.cbor")),
+            ir_fixtures.join(format!("{name}.mpir")),
         )?;
     }
     println!("fixtures regenerated");

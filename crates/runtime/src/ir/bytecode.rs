@@ -4029,7 +4029,7 @@ mod tests {
         // counter
         {
             let exec =
-                IrExecutable::from_path(runtime_ir_fixture("counter.cbor"), Arc::new(NoWitnesses))
+                IrExecutable::from_path(runtime_ir_fixture("counter.mpir"), Arc::new(NoWitnesses))
                     .expect("counter loads");
             assert_all_circuits_compile(&exec, "counter");
             let state = compare_initialize(&exec, "counter", Value::Null, Value::Null).await;
@@ -4047,7 +4047,7 @@ mod tests {
         // registry
         {
             let exec = IrExecutable::from_path(
-                runtime_ir_fixture("registry.cbor"),
+                runtime_ir_fixture("registry.mpir"),
                 Arc::new(LocalCountWitnesses),
             )
             .expect("registry loads");
@@ -4067,7 +4067,7 @@ mod tests {
         // mint
         {
             let exec = IrExecutable::from_path(
-                runtime_ir_fixture("mint.cbor"),
+                runtime_ir_fixture("mint.mpir"),
                 Arc::new(ZswapNoopWitnesses),
             )
             .expect("mint loads");
@@ -4094,7 +4094,7 @@ mod tests {
         // vault (deposit + withdraw)
         {
             let exec = IrExecutable::from_path(
-                runtime_ir_fixture("vault.cbor"),
+                runtime_ir_fixture("vault.mpir"),
                 Arc::new(ZswapNoopWitnesses),
             )
             .expect("vault loads");

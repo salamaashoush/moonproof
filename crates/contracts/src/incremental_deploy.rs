@@ -898,7 +898,7 @@ mod tests {
     /// keys, which only ledger 9 reads.
     async fn foreign_curves() -> (IrExecutable<NoWitnesses>, Vec<PlannedCircuit>) {
         let base = IrExecutable::from_path(
-            fixtures_dir().join(format!("{FOREIGN_CURVES}.cbor")),
+            fixtures_dir().join(format!("{FOREIGN_CURVES}.mpir")),
             Arc::new(NoWitnesses),
         )
         .unwrap();

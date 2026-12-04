@@ -19,7 +19,7 @@ use rand::SeedableRng;
 fn events_ir() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir/tests/fixtures/extracted_events.cbor");
+    p.push("runtime-ir/tests/fixtures/extracted_events.mpir");
     p
 }
 

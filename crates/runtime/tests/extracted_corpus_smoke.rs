@@ -26,7 +26,7 @@ fn fixture_path(name: &str) -> std::path::PathBuf {
     p.pop();
     p.push("runtime-ir");
     p.push("tests/fixtures");
-    p.push(format!("{name}.cbor"));
+    p.push(format!("{name}.mpir"));
     p
 }
 

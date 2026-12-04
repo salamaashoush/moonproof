@@ -17,7 +17,7 @@ $LOAD_PATH.unshift File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib")
 require_relative File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib", "moonproof")
 require_relative File.join(REPO_ROOT, "target", "generated-facades", "ruby", "counter")
 
-COUNTER_IR_FIXTURE = File.join(REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.cbor")
+COUNTER_IR_FIXTURE = File.join(REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.mpir")
 
 $failures = 0
 

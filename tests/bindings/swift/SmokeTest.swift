@@ -209,7 +209,7 @@ let testkitSem = DispatchSemaphore(value: 0)
 Task {
     do {
         let fixture = ProcessInfo.processInfo.environment["MOONPROOF_COUNTER_IR_FIXTURE"]
-            ?? "crates/runtime-ir/tests/fixtures/counter.cbor"
+            ?? "crates/runtime-ir/tests/fixtures/counter.mpir"
         let ir = try Data(contentsOf: URL(fileURLWithPath: fixture))
         let artifact = try artifactFromBytes(name: "counter", runtimeIr: ir, verifierKeys: [:])
         check("testkit artifact.name", artifact.name() == "counter")

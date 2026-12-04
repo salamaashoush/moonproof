@@ -95,7 +95,7 @@ internal static class SmokeTest {
 
         try {
             var fixture = Environment.GetEnvironmentVariable("MOONPROOF_COUNTER_IR_FIXTURE")
-                ?? "crates/runtime-ir/tests/fixtures/counter.cbor";
+                ?? "crates/runtime-ir/tests/fixtures/counter.mpir";
             var ir = File.ReadAllBytes(fixture);
             using var artifact = MoonproofSdk.ArtifactFromBytes("counter", ir);
             Check("testkit Artifact.Name", artifact.Name() == "counter");

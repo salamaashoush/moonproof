@@ -20,7 +20,7 @@ const BLOCK_SECS: u64 = 1_000;
 fn block_time_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir/tests/fixtures/extracted_block_time.cbor");
+    p.push("runtime-ir/tests/fixtures/extracted_block_time.mpir");
     p
 }
 

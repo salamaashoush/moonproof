@@ -27,7 +27,7 @@ fn fixture(name: &str) -> std::path::PathBuf {
 
 async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
     let exec = IrExecutable::from_path(
-        fixture("extracted_foreign_curves.cbor"),
+        fixture("extracted_foreign_curves.mpir"),
         Arc::new(NoWitnesses),
     )
     .expect("foreign_curves IR loads");

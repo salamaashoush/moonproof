@@ -28,7 +28,7 @@ import moonproof  # noqa: E402
 
 SCENARIOS_PATH = os.path.join(REPO_ROOT, "tests", "contract", "scenarios.json")
 COUNTER_IR_FIXTURE = os.path.join(
-    REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.cbor"
+    REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.mpir"
 )
 
 

@@ -7,7 +7,7 @@ use std::time::Instant;
 fn main() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../test-fixtures/contracts/predicate_registry");
-    let out = std::env::temp_dir().join("bench_lift_out.cbor");
+    let out = std::env::temp_dir().join("bench_lift_out.mpir");
 
     // Warm up (file cache, allocator).
     moonproof_compact_lift::lift_to_cbor(&dir, &out).expect("lift");

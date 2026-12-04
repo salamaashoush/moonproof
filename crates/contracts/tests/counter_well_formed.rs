@@ -37,7 +37,7 @@ fn fixture_ir_path(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push(format!("tests/fixtures/{name}.cbor"));
+    p.push(format!("tests/fixtures/{name}.mpir"));
     p
 }
 

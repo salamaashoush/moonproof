@@ -1310,7 +1310,7 @@ mod tests {
         let fc_assets = fc_root.join("extracted_foreign_curves_provable");
         let tmp = tempfile::tempdir().unwrap();
         std::fs::copy(
-            fc_root.join("extracted_foreign_curves_provable.cbor"),
+            fc_root.join("extracted_foreign_curves_provable.mpir"),
             tmp.path().join("contract.mpir"),
         )
         .unwrap();

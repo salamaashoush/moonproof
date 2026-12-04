@@ -74,6 +74,6 @@ LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
   "$TEST_DIR/SmokeTest.swift"
 
 echo "==> Running smoke test"
-MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.cbor" \
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.mpir" \
 LD_LIBRARY_PATH="$WORK_DIR:$LIB_DIR:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
 "$WORK_DIR/smoke"

@@ -90,7 +90,7 @@ struct Deployed {
 
 fn compiled_ir() -> IrExecutable<NoWitnesses> {
     IrExecutable::from_path(
-        fixtures_dir().join(format!("{FIXTURE}.cbor")),
+        fixtures_dir().join(format!("{FIXTURE}.mpir")),
         Arc::new(NoWitnesses),
     )
     .expect("foreign_curves_provable IR loads")

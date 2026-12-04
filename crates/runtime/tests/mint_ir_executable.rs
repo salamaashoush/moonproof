@@ -50,7 +50,7 @@ fn mint_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/mint.cbor");
+    p.push("tests/fixtures/mint.mpir");
     p
 }
 

@@ -51,7 +51,7 @@ fn ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
     p.push("runtime-ir");
-    p.push("tests/fixtures/simple_merkle_tree.cbor");
+    p.push("tests/fixtures/simple_merkle_tree.mpir");
     p
 }
 
