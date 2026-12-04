@@ -35,81 +35,9 @@ pub struct NativeSpec {
     pub result: fn() -> TypeDescriptor,
 }
 
-/// Every native in the catalog, by the compact-runtime function its
-/// wrapper calls.
-pub const NAMES: &[&str] = &[
-    "transientHash",
-    "transientCommit",
-    "persistentHash",
-    "persistentCommit",
-    "degradeToTransient",
-    "upgradeFromTransient",
-    "keccak256",
-    "sha512",
-    "jubjubPointX",
-    "jubjubPointY",
-    "ecAdd",
-    "ecNeg",
-    "ecMul",
-    "ecMulGenerator",
-    "hashToCurve",
-    "constructJubjubPoint",
-    "jubjubScalarFromNative",
-    // Foreign curves, ZKIR v3 only: see `foreign_curve_spec`.
-    "secp256k1PointX",
-    "secp256k1PointY",
-    "secp256k1Add",
-    "secp256k1Mul",
-    "secp256k1MulGenerator",
-    "secp256k1ScalarNeg",
-    "secp256k1ScalarInv",
-    "secp256k1BaseNeg",
-    "secp256k1BaseInv",
-    "secp256r1PointX",
-    "secp256r1PointY",
-    "secp256r1Add",
-    "secp256r1Mul",
-    "secp256r1MulGenerator",
-    "secp256r1ScalarNeg",
-    "secp256r1ScalarInv",
-    "secp256r1BaseNeg",
-    "secp256r1BaseInv",
-    "curve25519PointX",
-    "curve25519PointY",
-    "curve25519Add",
-    "curve25519Mul",
-    "curve25519MulGenerator",
-    "curve25519ScalarNeg",
-    "curve25519ScalarInv",
-    "curve25519BaseNeg",
-    "curve25519BaseInv",
-    "ownPublicKey",
-    "createZswapInput",
-    "createZswapOutput",
-];
-
 #[must_use]
 pub fn is_native(name: &str) -> bool {
     spec(name).is_some()
-}
-
-/// The native's signature for type inference: argument + result types,
-/// with the polymorphic argument left `Unknown` (it is type-parametric;
-/// its concrete type is recovered from the wrapper's descriptor argument
-/// elsewhere). The fixed arguments and result drive call-site
-/// back-propagation.
-#[must_use]
-pub fn inference_sig(name: &str) -> Option<(Vec<TypeDescriptor>, TypeDescriptor)> {
-    let spec = spec(name)?;
-    let args = spec
-        .args
-        .iter()
-        .map(|a| match a {
-            NArg::Poly(_) => TypeDescriptor::Unknown,
-            NArg::Fixed(_, ty) => ty(),
-        })
-        .collect();
-    Some((args, (spec.result)()))
 }
 
 /// The signature for a native by the compact-runtime function its

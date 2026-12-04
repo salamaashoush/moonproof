@@ -214,8 +214,3 @@ pub fn value_to_expr(rv: &RuntimeValue) -> Option<Expression> {
 pub fn stmt_to_value(stmt: &Statement) -> RuntimeValue {
     to_runtime_value(stmt).unwrap_or(RuntimeValue::Null)
 }
-
-/// Decode a [`Statement`] directly from a [`RuntimeValue`].
-pub fn value_to_stmt(rv: &RuntimeValue) -> Option<Statement> {
-    from_runtime_value(rv).ok()
-}

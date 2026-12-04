@@ -94,11 +94,6 @@ impl<'a> MemberChain<'a> {
     }
 
     #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    #[inline]
     pub fn first(&self) -> Option<&&'a str> {
         self.as_slice().first()
     }
@@ -236,21 +231,6 @@ pub fn prop<'a, 'b>(obj: &'b ObjectExpression<'a>, name: &str) -> Option<&'b Exp
         }
         oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => None,
     })
-}
-
-/// Sorted set of an object's own (non-spread) property-key names — used
-/// to recognize a literal by its exact key set.
-pub fn key_set<'b>(obj: &'b ObjectExpression<'_>) -> Vec<&'b str> {
-    let mut keys: Vec<&'b str> = obj
-        .properties
-        .iter()
-        .filter_map(|p| match p {
-            oxc_ast::ast::ObjectPropertyKind::ObjectProperty(op) => key_name(&op.key),
-            oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => None,
-        })
-        .collect();
-    keys.sort_unstable();
-    keys
 }
 
 /// `_descriptor_5` → `Some(5)`.

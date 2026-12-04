@@ -21,8 +21,9 @@ use crate::circuit;
 use crate::contract_info::ContractInfo;
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
+use crate::harvest::{Harvest, harvest};
 use crate::lift_ctx::LiftCtx;
-use crate::{parse, stmt};
+use crate::parse;
 
 /// The witness + JS-helper method source names that are not circuits.
 /// Natives are classified structurally by [`native_host_fn`] before
@@ -131,11 +132,10 @@ pub(crate) struct JsMethod {
 pub(crate) enum JsMethodKind {
     /// Index into [`JsParts::natives`].
     Native(usize),
-    /// A circuit body, lifted from the JS without types.
+    /// A circuit: its binders and ledger operations, from the JS.
     Circuit {
         uniq: u64,
-        body: Box<Statement>,
-        params: Vec<String>,
+        harvest: Harvest,
         pure: bool,
     },
     /// A witness wrapper, or a helper the printer generates
@@ -151,7 +151,6 @@ pub(crate) fn js_parts(
 ) -> Result<JsParts> {
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
-    let folders = circuit::folder_lengths(class);
     let skip = non_circuit_names(info);
 
     let mut native_uniqs = std::collections::HashMap::new();
@@ -194,11 +193,7 @@ pub(crate) fn js_parts(
         pending.push((method.to_owned(), src.to_owned(), Some(func)));
     }
 
-    let ctx = LiftCtx::new(descriptors, &info.ledger)
-        .with_folders(folders)
-        .with_natives(native_uniqs.clone())
-        .with_circuits(circuit_uniqs.clone())
-        .with_contract_types(info.contract_types());
+    let ctx = LiftCtx::new(descriptors, &info.ledger);
 
     let mut methods = Vec::with_capacity(pending.len());
     for (method, name, func) in pending {
@@ -209,8 +204,7 @@ pub(crate) fn js_parts(
         {
             JsMethodKind::Circuit {
                 uniq: circuit_uniqs[&method],
-                body: Box::new(stmt::lift_body(b, &ctx)?),
-                params: circuit::circuit_params(func),
+                harvest: harvest(circuit::circuit_params(func), &b.statements, &ctx)?,
                 pure: !threads_context(func),
             }
         } else {
@@ -589,14 +583,13 @@ fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut FxHashS
     V(out).visit_expression(e);
 }
 
-/// The constructor as lifted from `initialState`, before typing: its
-/// parameters (JS-gensym names), field resets, registered operations, and
-/// untyped user body.
+/// The constructor as the JS emits it in `initialState`: its field
+/// resets, registered operations, and the binders and ledger operations
+/// of its body (parameters first).
 pub(crate) struct ConstructorParts {
-    pub params: Vec<String>,
     pub init_ops: Vec<moonproof_ir::ir::Expression>,
     pub register_operations: Vec<String>,
-    pub body: Statement,
+    pub harvest: Harvest,
 }
 
 /// Lift the constructor from the `initialState` method.
@@ -619,15 +612,11 @@ fn lift_constructor(
         }
         _ => None,
     });
-    let unit = Statement::Expr {
-        value: Expression::Tuple { items: Vec::new() },
-    };
     let Some(func) = init else {
         return Ok(ConstructorParts {
-            params: Vec::new(),
             init_ops: Vec::new(),
             register_operations: Vec::new(),
-            body: unit,
+            harvest: Harvest::default(),
         });
     };
     let statements: &[JsStmt<'_>] = func.body.as_ref().map_or(&[], |b| &b.statements);
@@ -668,20 +657,10 @@ fn lift_constructor(
             ));
         }
     };
-    // The IR body is the user statement followed by the unit return.
-    let body = if user.is_empty() {
-        unit
-    } else {
-        Statement::Seq {
-            items: vec![stmt::lift_statements(user, ctx)?, unit],
-        }
-    };
-
     Ok(ConstructorParts {
-        params,
         init_ops,
         register_operations,
-        body,
+        harvest: harvest(params, user, ctx)?,
     })
 }
 

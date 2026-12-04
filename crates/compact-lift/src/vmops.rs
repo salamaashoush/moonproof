@@ -38,7 +38,7 @@ use crate::ast_util as ast;
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
 use crate::lift_ctx::LiftCtx;
-use crate::value_encode::{descriptor_to_value, expr_to_value};
+use crate::value_encode::descriptor_to_value;
 
 /// Lift the op-array literal passed to `queryLedgerState`.
 pub fn lift_op_array(
@@ -680,25 +680,32 @@ fn lift_arg_expr_value(
         Argument::NumericLiteral(n) => ast::number_as(n.value)
             .map(|i| literal(RuntimeValue::Int(i)))
             .ok_or_else(|| LiftError::shape("ref value", "number is not an integer")),
-        Argument::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
-            .map(|i| literal(RuntimeValue::Int(i)))
-            .ok_or_else(|| LiftError::shape("ref value", "bigint out of range")),
+        Argument::BigIntLiteral(b) => Ok(literal(match ast::bigint_to_i128(b.value.as_str()) {
+            Some(i) => RuntimeValue::Int(i),
+            None => RuntimeValue::String(b.value.as_str().to_owned()),
+        })),
         Argument::StringLiteral(s) => s
             .value
             .as_str()
             .map(|v| literal(RuntimeValue::String(v.to_owned())))
             .ok_or_else(|| LiftError::lone_surrogate("ref value")),
-        other => {
-            if let (Some(ctx), Some(expr)) = (ctx, other.as_expression()) {
-                let lifted = crate::expr::lift_expr(expr, ctx)?;
-                return Ok(expr_to_value(&lifted));
-            }
-            Err(LiftError::Unsupported {
+        // An emit's payload is the one operand compactc writes as an
+        // expression; the emit evaluates it into a local the ops read.
+        _ if ctx.is_some_and(|c| c.emit) => Ok(expr_obj([
+            ("expr", RuntimeValue::String("var".to_owned())),
+            (
+                "name",
+                RuntimeValue::String(moonproof_ir::EMIT_PAYLOAD_VAR.to_owned()),
+            ),
+        ])),
+        other => match other.as_expression().and_then(byte_literal) {
+            Some(bytes) => Ok(literal(RuntimeValue::Bytes(bytes))),
+            None => Err(LiftError::Unsupported {
                 kind: "ref value".into(),
                 name: format!("{other:?}"),
-                detail: "non-trivial expression in a ledger value (compactc usually binds it to a temp first)".into(),
-            })
-        }
+                detail: "a ledger operand that is neither a local nor a constant".into(),
+            }),
+        },
     }
 }
 
@@ -835,6 +842,24 @@ fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
         }
         _ => false,
     }
+}
+
+/// `new Uint8Array([b, …])`, a byte-string constant.
+fn byte_literal(e: &Expression<'_>) -> Option<Vec<u8>> {
+    let n = ast::as_new(ast::unparen(e))?;
+    if ast::as_ident(&n.callee) != Some("Uint8Array") {
+        return None;
+    }
+    let Some(Argument::ArrayExpression(arr)) = n.arguments.first() else {
+        return None;
+    };
+    arr.elements
+        .iter()
+        .map(|el| match el {
+            ArrayExpressionElement::NumericLiteral(b) => ast::number_as::<u8>(b.value),
+            _ => None,
+        })
+        .collect()
 }
 
 fn is_js_zero(e: &Expression<'_>) -> bool {

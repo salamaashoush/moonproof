@@ -31,8 +31,10 @@ use crate::contract::{ConstructorParts, JsMethodKind, JsParts};
 use crate::contract_info::{CiCircuitSig, ContractInfo};
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
+use crate::harvest::{Harvest, OpKey};
 use crate::sexp::Sexp;
-use crate::value_encode::{descriptor_to_value, expr_to_value, stmt_to_value, value_to_expr};
+use crate::types::unwrap_alias;
+use crate::value_encode::{descriptor_to_value, expr_to_value, stmt_to_value};
 
 use moonproof_ir::EMIT_PAYLOAD_VAR;
 
@@ -288,16 +290,9 @@ fn ledger_type(head: &str, items: &[Sexp]) -> Result<Option<TypeDescriptor>> {
     }))
 }
 
-fn strip_alias(t: &TypeDescriptor) -> &TypeDescriptor {
-    match t {
-        TypeDescriptor::Alias { of, .. } => strip_alias(of),
-        other => other,
-    }
-}
-
 /// The element types of a tuple or vector value, `len` of them.
 fn element_types(t: &TypeDescriptor) -> Option<Vec<TypeDescriptor>> {
-    match strip_alias(t) {
+    match unwrap_alias(t) {
         TypeDescriptor::Tuple { types } => Some(types.clone()),
         TypeDescriptor::Vector { length, elt_type } => {
             Some(vec![(**elt_type).clone(); *length as usize])
@@ -413,126 +408,6 @@ fn read_program(p: &Sexp) -> Result<TypedProgram<'_>> {
         constructor: constructor.ok_or_else(|| err(what, "no constructor"))?,
         functions,
     })
-}
-
-// ===========================================================================
-// JS harvest: binders and ledger operations, in traversal order
-// ===========================================================================
-
-/// What a ledger operation is matched by. Operations on one field keep
-/// their order in both outputs; the operation's name comes from the
-/// typed tree, since the JS spells only its VM ops.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-enum OpKey {
-    Field(String),
-    Kernel,
-    Emit(u32, u32),
-}
-
-#[derive(Default)]
-struct Harvest {
-    binders: Vec<String>,
-    ops: FxHashMap<OpKey, VecDeque<Expression>>,
-}
-
-impl Harvest {
-    fn stmt(&mut self, s: &Statement) {
-        match s {
-            Statement::Seq { items } => items.iter().for_each(|i| self.stmt(i)),
-            Statement::If { cond, then, r#else } => {
-                self.expr(cond);
-                self.stmt(then);
-                if let Some(e) = r#else {
-                    self.stmt(e);
-                }
-            }
-            Statement::Const { binding, value } => {
-                self.binders.push(binding.name.clone());
-                self.expr(value);
-            }
-            Statement::ConstDestructure { bindings } => {
-                self.binders.extend(bindings.iter().map(|b| b.name.clone()));
-            }
-            Statement::Expr { value } => self.expr(value),
-            Statement::Unimplemented | Statement::Noop => {}
-        }
-    }
-
-    fn function(&mut self, f: &RuntimeValue) {
-        if f.get("kind").and_then(RuntimeValue::as_str) != Some("lambda") {
-            return;
-        }
-        if let Some(args) = f.get("arguments").and_then(RuntimeValue::as_array) {
-            for a in args {
-                if let Some(n) = a.get("name").and_then(RuntimeValue::as_str) {
-                    self.binders.push(n.to_owned());
-                }
-            }
-        }
-        if let Some(body) = f.get("body").and_then(crate::value_encode::value_to_stmt) {
-            self.stmt(&body);
-        }
-    }
-
-    fn rv_expr(&mut self, v: &RuntimeValue) {
-        if let Some(e) = v.get("value").and_then(value_to_expr) {
-            self.expr(&e);
-        }
-    }
-
-    fn expr(&mut self, e: &Expression) {
-        match e {
-            Expression::AdtOp(inv) => {
-                let key = if inv.adt == "Kernel" {
-                    OpKey::Kernel
-                } else {
-                    OpKey::Field(inv.field.clone().unwrap_or_default())
-                };
-                self.ops.entry(key).or_default().push_back(e.clone());
-            }
-            Expression::Emit {
-                event_version,
-                event_tag,
-                ..
-            } => {
-                self.ops
-                    .entry(OpKey::Emit(*event_version, *event_tag))
-                    .or_default()
-                    .push_back(e.clone());
-            }
-            Expression::Map {
-                function,
-                arguments,
-                ..
-            } => {
-                self.function(function);
-                for a in arguments {
-                    self.rv_expr(a);
-                }
-            }
-            Expression::Fold {
-                function,
-                initial,
-                arguments,
-                ..
-            } => {
-                self.function(function);
-                self.rv_expr(initial);
-                for a in arguments {
-                    self.rv_expr(a);
-                }
-            }
-            Expression::ContractCall {
-                address, arguments, ..
-            } => {
-                self.expr(address);
-                for a in arguments {
-                    self.expr(a);
-                }
-            }
-            other => visit_expr_children(other, &mut |c| self.expr(c)),
-        }
-    }
 }
 
 // ===========================================================================
@@ -836,7 +711,7 @@ impl<'p> Body<'p> {
                 let (value, vt) = self.expr(arg(1)?, None)?;
                 let field = atom(arg(2)?, &self.what)?.to_owned();
                 let index = nat(arg(3)?, &self.what)?;
-                let ty = match strip_alias(&vt) {
+                let ty = match unwrap_alias(&vt) {
                     TypeDescriptor::Struct { elements, .. } => elements
                         .iter()
                         .find(|e| e.name == field)
@@ -901,7 +776,7 @@ impl<'p> Body<'p> {
                 let ty = if head == "bytes-ref" {
                     byte_type()
                 } else {
-                    match strip_alias(&vt) {
+                    match unwrap_alias(&vt) {
                         TypeDescriptor::Vector { elt_type, .. } => (**elt_type).clone(),
                         other => return Err(self.fail(format!("vector-ref of {other:?}"))),
                     }
@@ -930,7 +805,7 @@ impl<'p> Body<'p> {
                 let ty = if head == "bytes-slice" {
                     TypeDescriptor::Bytes { length: n }
                 } else {
-                    match strip_alias(&vt) {
+                    match unwrap_alias(&vt) {
                         TypeDescriptor::Vector { elt_type, .. } => TypeDescriptor::Vector {
                             length: n,
                             elt_type: elt_type.clone(),
@@ -1055,7 +930,7 @@ impl<'p> Body<'p> {
             }
             "new" => {
                 let ty = type_of(arg(1)?)?;
-                let fields: Vec<TypeDescriptor> = match strip_alias(&ty) {
+                let fields: Vec<TypeDescriptor> = match unwrap_alias(&ty) {
                     TypeDescriptor::Struct { elements, .. } => {
                         elements.iter().map(|e| e.field_type.clone()).collect()
                     }
@@ -1267,7 +1142,7 @@ impl<'p> Body<'p> {
                 });
             }
         }
-        let ty = match (vector, expect.map(strip_alias)) {
+        let ty = match (vector, expect.map(unwrap_alias)) {
             (_, Some(t @ (TypeDescriptor::Vector { .. } | TypeDescriptor::Tuple { .. }))) => {
                 t.clone()
             }
@@ -1346,7 +1221,7 @@ impl<'p> Body<'p> {
         let mut length = None;
         for (i, a) in args.iter().enumerate() {
             let (value, ty) = self.expr(a, None)?;
-            let n = match strip_alias(&ty) {
+            let n = match unwrap_alias(&ty) {
                 TypeDescriptor::Vector { length, .. } | TypeDescriptor::Bytes { length } => *length,
                 TypeDescriptor::Tuple { types } => {
                     u32::try_from(types.len()).map_err(|_| self.fail("tuple too long"))?
@@ -1534,83 +1409,9 @@ impl<'p> Body<'p> {
     }
 }
 
-/// Each immediate child expression of `e`.
-fn visit_expr_children<'a>(e: &'a Expression, f: &mut impl FnMut(&'a Expression)) {
-    match e {
-        Expression::If { cond, then, r#else } => {
-            f(cond);
-            f(then);
-            f(r#else);
-        }
-        Expression::And { left, right }
-        | Expression::Or { left, right }
-        | Expression::Eq { left, right, .. }
-        | Expression::Neq { left, right, .. }
-        | Expression::Binop { left, right, .. }
-        | Expression::VectorRef {
-            value: left,
-            index: right,
-            ..
-        }
-        | Expression::BytesRef {
-            value: left,
-            index: right,
-            ..
-        }
-        | Expression::VectorSlice {
-            value: left,
-            start: right,
-            ..
-        }
-        | Expression::BytesSlice {
-            value: left,
-            start: right,
-            ..
-        } => {
-            f(left);
-            f(right);
-        }
-        Expression::Not { value }
-        | Expression::Assert { cond: value, .. }
-        | Expression::EltRef { value, .. }
-        | Expression::TupleRef { value, .. }
-        | Expression::TupleSlice { value, .. }
-        | Expression::Assign { value, .. }
-        | Expression::FieldToBytes { value, .. }
-        | Expression::CastFromBytes { value, .. }
-        | Expression::Cast { value, .. }
-        | Expression::SafeCast { value, .. }
-        | Expression::DowncastUnsigned { value, .. }
-        | Expression::CastToField { value, .. }
-        | Expression::CastFromField { value, .. }
-        | Expression::VectorToBytes { value, .. }
-        | Expression::BytesToVector { value, .. }
-        | Expression::CastFromEnum { value, .. }
-        | Expression::CastToEnum { value, .. }
-        | Expression::Emit { payload: value, .. } => f(value),
-        Expression::Call {
-            arguments: items, ..
-        }
-        | Expression::New {
-            arguments: items, ..
-        }
-        | Expression::Seq { items } => {
-            for item in items {
-                f(item);
-            }
-        }
-        Expression::Tuple { items } | Expression::Vector { items } => {
-            for item in items {
-                f(&item.value);
-            }
-        }
-        _ => {}
-    }
-}
-
 fn slice_type(vt: &TypeDescriptor, start: &IntLit, length: &IntLit) -> Option<TypeDescriptor> {
     let (s, n) = (start.as_u32()? as usize, length.as_u32()?);
-    Some(match strip_alias(vt) {
+    Some(match unwrap_alias(vt) {
         TypeDescriptor::Vector { elt_type, .. } => TypeDescriptor::Vector {
             length: n,
             elt_type: elt_type.clone(),
@@ -1755,15 +1556,9 @@ pub(crate) fn assemble(
         match m.kind {
             JsMethodKind::Circuit {
                 uniq,
-                body: js_body,
-                params,
+                harvest,
                 pure,
             } => {
-                let mut harvest = Harvest {
-                    binders: params,
-                    ..Harvest::default()
-                };
-                harvest.stmt(&js_body);
                 let mut body = Body::new(&ctx, format!("circuit {}", m.name), harvest);
                 let mut arguments = Vec::with_capacity(args.len());
                 for (aid, ty) in &args {
@@ -1887,16 +1682,10 @@ fn typed_constructor(
     info: &ContractInfo,
 ) -> Result<Constructor> {
     let ConstructorParts {
-        params,
         init_ops,
         register_operations,
-        body: js_body,
+        harvest,
     } = ctor;
-    let mut harvest = Harvest {
-        binders: params,
-        ..Harvest::default()
-    };
-    harvest.stmt(&js_body);
     let mut body = Body::new(ctx, "constructor".to_owned(), harvest);
     let (args, stmt) = &program.constructor;
     let mut arguments = Vec::with_capacity(args.len());

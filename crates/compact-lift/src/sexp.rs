@@ -252,51 +252,6 @@ impl Reader<'_> {
     }
 }
 
-/// The datum printed under `pass_name:` in a `--trace-passes` transcript.
-///
-/// # Errors
-///
-/// When the pass is absent or its datum does not read.
-pub fn pass_output(trace: &str, pass_name: &str) -> Result<Sexp, ReadError> {
-    let header = format!("{pass_name}:");
-    let mut lines = trace.lines();
-    let mut offset = 0;
-    for line in lines.by_ref() {
-        offset += line.len() + 1;
-        if line == header {
-            break;
-        }
-    }
-    if offset >= trace.len() {
-        return Err(ReadError {
-            offset: 0,
-            message: format!("the trace has no `{header}` section"),
-        });
-    }
-    let body: String = lines
-        .take_while(|line| !is_pass_header(line))
-        .flat_map(|line| [line, "\n"])
-        .collect();
-    let mut data = read_all(&body)?;
-    match data.len() {
-        1 => Ok(data.remove(0)),
-        n => Err(ReadError {
-            offset,
-            message: format!("`{header}` printed {n} data, expected one"),
-        }),
-    }
-}
-
-/// A trace section header: a pass name alone on its line, `name:`.
-fn is_pass_header(line: &str) -> bool {
-    line.strip_suffix(':').is_some_and(|name| {
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,13 +297,5 @@ mod tests {
         assert!(read_all("(a (b)").is_err());
         assert!(read_all("(a ]").is_err());
         assert!(read_all("\"open").is_err());
-    }
-
-    #[test]
-    fn extracts_one_pass_from_a_trace() {
-        let trace = "infer-types:\n(program (a))\nprepare-for-typescript:\n(program\n  (b 1))\nprint-typescript:\n(program (c))\n";
-        let p = pass_output(trace, "prepare-for-typescript").unwrap();
-        assert_eq!(p.to_string(), "(program (b 1))");
-        assert!(pass_output(trace, "missing-pass").is_err());
     }
 }

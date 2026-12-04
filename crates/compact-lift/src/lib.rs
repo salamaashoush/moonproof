@@ -8,24 +8,23 @@
 //! machine-generated emit, checked against the official compact-runtime
 //! by `upstream_conformance` and `cargo xtask compact-corpus`.
 
-pub mod adt_op;
-pub mod ast_util;
-pub mod circuit;
-pub mod contract;
-pub mod contract_info;
-pub mod descriptors;
-pub mod error;
-pub mod expr;
-pub mod kernel;
-pub mod lift_ctx;
-pub mod natives;
-pub mod parse;
-pub mod sexp;
-pub mod stmt;
+mod adt_op;
+mod ast_util;
+mod circuit;
+mod contract;
+mod contract_info;
+mod descriptors;
+mod error;
+mod harvest;
+mod kernel;
+mod lift_ctx;
+mod natives;
+mod parse;
+mod sexp;
 mod typed;
-pub mod types;
-pub mod value_encode;
-pub mod vmops;
+mod types;
+mod value_encode;
+mod vmops;
 
 pub use contract::{TYPED_IR_FILE, lift_from_sources, lift_index_js};
 pub use descriptors::Descriptors;
@@ -42,32 +41,4 @@ pub fn lift_to_cbor(contract_dir: &StdPath, out: &StdPath) -> Result<()> {
         source,
     })?;
     Ok(())
-}
-
-use std::path::Path;
-
-use oxc_allocator::Allocator;
-
-/// A parsed module together with the lifted descriptor table — the
-/// shared front half of every lift. Borrows from `allocator` + `source`,
-/// so callers that need the AST keep this alive; callers that only want
-/// owned IR data use the free functions below.
-pub struct Module<'a> {
-    pub program: oxc_ast::ast::Program<'a>,
-    pub descriptors: Descriptors,
-}
-
-/// Parse + resolve descriptors. The returned [`Module`] borrows the
-/// arena and source.
-pub fn parse_and_resolve<'a>(
-    allocator: &'a Allocator,
-    source: &'a str,
-    path: &Path,
-) -> Result<Module<'a>> {
-    let program = parse::parse_module(allocator, source, path)?;
-    let descriptors = Descriptors::extract(&program)?;
-    Ok(Module {
-        program,
-        descriptors,
-    })
 }

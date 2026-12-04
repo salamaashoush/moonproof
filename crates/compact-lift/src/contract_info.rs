@@ -66,7 +66,6 @@ pub struct CiWitness {
 #[derive(Debug, Deserialize)]
 pub struct CiCircuitSig {
     pub name: String,
-    pub pure: bool,
     pub proof: bool,
     #[serde(default)]
     pub arguments: Vec<Argument>,
