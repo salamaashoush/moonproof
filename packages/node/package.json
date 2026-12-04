@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/node",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
   "main": "index.js",
   "types": "moonproof.d.ts",
@@ -93,11 +93,11 @@
     "typescript": "^7.0.2"
   },
   "optionalDependencies": {
-    "@moonproof/node-linux-x64-gnu": "0.2.1",
-    "@moonproof/node-linux-arm64-gnu": "0.2.1",
-    "@moonproof/node-darwin-arm64": "0.2.1",
-    "@moonproof/node-darwin-x64": "0.2.1",
-    "@moonproof/node-win32-x64-msvc": "0.2.1",
-    "@moonproof/node-win32-arm64-msvc": "0.2.1"
+    "@moonproof/node-linux-x64-gnu": "0.2.2",
+    "@moonproof/node-linux-arm64-gnu": "0.2.2",
+    "@moonproof/node-darwin-arm64": "0.2.2",
+    "@moonproof/node-darwin-x64": "0.2.2",
+    "@moonproof/node-win32-x64-msvc": "0.2.2",
+    "@moonproof/node-win32-arm64-msvc": "0.2.2"
   }
 }

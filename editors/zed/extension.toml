@@ -1,6 +1,6 @@
 id = "moonproof-compact"
 name = "Compact (Moonproof)"
-version = "0.2.1"
+version = "0.2.2"
 schema_version = 1
 authors = ["Moonproof Contributors"]
 description = "Midnight Compact language support powered by moonproof lsp: live compactc diagnostics, MP001-MP005 privacy audit quick fixes, ZK circuit profile CodeLens, semantic tokens, cross-file navigation, call hierarchy, and formatting."

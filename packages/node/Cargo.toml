@@ -1,6 +1,6 @@
 [package]
 name = "moonproof-node"
-version = "0.2.1"
+version = "0.2.2"
 authors = ["sashoush"]
 edition = "2024"
 description = "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer."
