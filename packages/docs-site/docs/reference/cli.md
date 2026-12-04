@@ -1,6 +1,6 @@
 # CLI Reference
 
-> Auto-generated directly from `moonproof 0.1.0` via `bun run docs:generate`. Do not edit by hand.
+> Auto-generated directly from `moonproof 0.2.1` via `bun run docs:generate`. Do not edit by hand.
 
 ## Global Options & Automation
 
@@ -79,7 +79,7 @@ Options:
           Decrease log verbosity (-q = warn, -qq = error)
 
       --template <TEMPLATE>
-          Template variant within the chosen language. Currently only "counter" ships per language
+          Template variant within the chosen language: "counter" (all languages) and "react" (typescript)
           
           [default: counter]
 
@@ -125,13 +125,13 @@ Options:
           [possible values: human, json]
 
       --deps <DEPS>
-          How to wire up the moonproof Cargo deps in the scaffolded project. `ssh` emits `ssh://git@github.com/...` URLs pinned to the commit this binary was built from. `https` emits public github URLs (combine with the scaffold's `.cargo/config.toml` so private repos resolve via the user's git auth). `local-paths` emits `path = ...` deps against a local moonproof checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a debug build whose source checkout still exists uses that checkout (`local-paths`); any other build uses `ssh`
+          How to wire up the moonproof Cargo deps in the scaffolded project. `crates-io` emits crates.io version requirements matching this CLI version (override with `--deps-version`). `https` and `ssh` emit git dependencies pinned to `--ref` (or the commit this binary was built from) along with a `.cargo/config.toml` enabling `net.git-fetch-with-cli = true`. `local-paths` emits `path = ...` deps against a local moonproof checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a debug build whose source checkout still exists uses `local-paths`; release builds use `crates-io`
 
           Possible values:
-          - ssh:         Emit `{ git = "ssh://git@github.com/..." }` deps. Default while the moonproof repo is private — relies on the user's ssh keys for resolution
-          - https:       Emit `{ git = "https://..." }` deps. Combine with the scaffold's `.cargo/config.toml` (`net.git-fetch-with-cli = true`) so private repos resolve via the user's git auth
+          - crates-io:   Emit crates.io version deps. Default for release builds. Version defaults to this CLI's `CARGO_PKG_VERSION`; override with `--deps-version`
+          - ssh:         Emit `{ git = "ssh://git@github.com/..." }` deps using your SSH keys for git resolution
+          - https:       Emit `{ git = "https://..." }` deps along with `.cargo/config.toml` (`net.git-fetch-with-cli = true`)
           - local-paths: Emit `{ path = "<workspace>/crates/<dir>" }` deps against a local moonproof checkout. For developing inside the repo
-          - crates-io:   Emit crates.io version deps (`"0.1.0"` style). Use after the moonproof crates ship to crates.io. Version defaults to this CLI's `CARGO_PKG_VERSION`; override with `--deps-version`
 
       --no-keychain
           Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one

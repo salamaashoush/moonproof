@@ -22,11 +22,15 @@ const repoRoot = path.join(siteRoot, '..', '..');
 // ---------------------------------------------------------------------------
 
 function resolveMoonproofBinary(): string | null {
+  const cliDocPath = path.join(docsRoot, 'reference', 'cli.md');
   const candidates = [
     process.env.MOONPROOF_BIN,
     path.join(repoRoot, 'target/release/moonproof'),
     path.join(repoRoot, 'target/debug/moonproof'),
-    'moonproof',
+    // Only fall back to a globally installed `moonproof` on PATH if no
+    // committed CLI reference exists yet; otherwise an older global binary
+    // would overwrite `docs/reference/cli.md` with stale help text.
+    ...(fs.existsSync(cliDocPath) ? [] : ['moonproof']),
   ].filter((c): c is string => Boolean(c));
 
   for (const bin of candidates) {

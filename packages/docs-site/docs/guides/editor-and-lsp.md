@@ -95,14 +95,20 @@ The dedicated extension in `editors/vscode/` provides a Compact TextMate grammar
 | `moonproof.path` | `"moonproof"` | Path to the `moonproof` CLI binary (restarts the LSP automatically when changed). |
 | `moonproof.trace.server` | `"off"` | Traces JSON-RPC communication between VS Code and `moonproof lsp` (`"off"`, `"messages"`, or `"verbose"`). |
 
-#### Build and Install Locally
+#### Install or Build Locally
+
+Download the latest prebuilt `moonproof-compact-v0.2.1.vsix` from [GitHub Releases](https://github.com/salamaashoush/moonproof/releases) and install it directly, or package it from source:
 
 ```bash title="Shell"
+# Install a downloaded release VSIX:
+code --install-extension moonproof-compact-v0.2.1.vsix
+
+# Or build and package from a local checkout:
 cd editors/vscode
 bun install
 bun run build
 bun run package
-code --install-extension moonproof-compact-0.1.0.vsix
+code --install-extension moonproof-compact-v0.2.1.vsix
 ```
 
 ### Zed

@@ -11,14 +11,14 @@ Moonproof exposes a single top-level application crate (`moonproof`), a single-i
 
 ```toml title="Cargo.toml"
 [dependencies]
-moonproof = "0.1"
+moonproof = "0.2"
 # Or depend on the single-import dApp facade directly:
-# moonproof-dapp = "0.1"
+# moonproof-dapp = "0.2"
 
 [dev-dependencies]
-moonproof-test = { version = "0.1", features = ["sandbox"] }
+moonproof-test = { version = "0.2", features = ["sandbox"] }
 # `zkir-check` is enabled by default in both `moonproof-testkit` and `moonproof-simulator`.
-moonproof-testkit = "0.1"
+moonproof-testkit = "0.2"
 ```
 
 ### Crate Feature Flags
@@ -87,14 +87,17 @@ Native Rust dApps and backend services do not need to depend on internal workspa
 ```rust title="src/dapp_service.rs"
 use moonproof_dapp::prelude::*;
 use moonproof_dapp::{
-    build_merkle_path, historic_merkle_path_from_state, persistent_hash, transient_hash,
-    Client, ContractHandle, ProvenTx,
+    build_merkle_path, degrade_to_transient, historic_merkle_path_from_state, persistent_hash,
+    transient_hash, Client, ContractHandle, ProvenTx,
 };
 
 // Build a unified client (simulator or live network), compute Compact-compatible
 // hashes/Merkle paths off-chain, and inspect `ProvenTx` instances through one crate.
-let digest = persistent_hash(&my_leaf_bytes);
-let transient = transient_hash(&[digest]);
+// `persistent_hash` accepts `&[&[u8]]` chunks; `transient_hash` requires canonical
+// BLS12-381 scalar elements (convert 32-byte digests with `degrade_to_transient`).
+let digest = persistent_hash(&[&my_leaf_bytes[..]]);
+let elem = degrade_to_transient(&digest);
+let transient = transient_hash(&[elem])?;
 ```
 
 ## Declarative Testing with `moonproof_testkit::Chain`

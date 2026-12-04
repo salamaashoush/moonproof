@@ -231,6 +231,12 @@ moonproof init my-counter --language rust
 cd my-counter
 ```
 
+Building a browser dApp? Scaffold a pre-wired React + Vite + Wallet + `@moonproof/wasm` project in one command:
+
+```bash title="Shell"
+moonproof init my-dapp --language typescript --template react
+```
+
 Each scaffolded project includes:
 - **`moonproof.toml`:** Declarative manifest using the 5 built-in Midnight network presets (`localdev`, `localdev-emulator` targeting Android `10.0.2.2`, `preview`, `preprod`, and `mainnet`). When targeting `preprod` or `mainnet` with Blockfrost-backed endpoints, set `BLOCKFROST_PROJECT_ID_PREPROD`, `BLOCKFROST_PROJECT_ID_MAINNET`, or `BLOCKFROST_PROJECT_ID`.
 - **`contracts/counter.compact`:** Starter Compact contract with ledger state and exported circuits.
@@ -619,7 +625,7 @@ For fine-grained styling from host stylesheets, components expose four CSS Shado
 
 ### `ConnectButton` and `ConnectModal`
 
-`<ConnectButton />` renders the Shadow DOM account picker by default. Passing a `children` render prop switches to headless button mode while keeping `<ConnectModal>` wired automatically:
+`<ConnectButton />` renders the Shadow DOM account picker and manages the connect dialog automatically (you do not need to mount `<ConnectModal />` separately unless you omit `<ConnectButton />` and trigger `openConnectModal()` from your own custom UI):
 
 ```tsx title="src/App.tsx"
 import {
@@ -636,15 +642,6 @@ function WalletHeader() {
   return (
     <header>
       <ConnectButton />
-
-      {/* Render-prop escape hatch for a custom button */}
-      <ConnectButton>
-        {({ isConnected: connected, isConnecting, openConnectModal }) => (
-          <button type="button" onClick={openConnectModal}>
-            {connected ? formattedNight : isConnecting ? "Connecting..." : "Custom Connect"}
-          </button>
-        )}
-      </ConnectButton>
 
       {isConnected && (
         <div>
@@ -671,6 +668,65 @@ export function App() {
     </MoonproofProvider>
   );
 }
+```
+
+If you want full control over the trigger button markup while keeping `<ConnectModal>` wired automatically, pass a `children` render prop instead of the default `<ConnectButton />`:
+
+```tsx title="src/CustomConnectButton.tsx"
+import { ConnectButton } from "@moonproof/react";
+
+export function CustomConnectButton() {
+  return (
+    <ConnectButton>
+      {({ isConnected, isConnecting, formattedNight, openConnectModal }) => (
+        <button type="button" onClick={openConnectModal}>
+          {isConnected ? formattedNight : isConnecting ? "Connecting..." : "Custom Connect"}
+        </button>
+      )}
+    </ConnectButton>
+  );
+}
+```
+
+## Connecting a Wallet to `@moonproof/wasm` Contracts
+
+Once connected, pass `useWallet().transport` directly to `connect()` from `@moonproof/wasm` to deploy or interact with Midnight contracts from the browser:
+
+```tsx title="src/CounterAction.tsx"
+import { useWallet } from "@moonproof/react";
+import { connect, load, ready } from "@moonproof/wasm";
+
+export function CounterAction({ contractAddress }: { contractAddress: string }) {
+  const { transport, isConnected } = useWallet();
+
+  async function handleIncrement() {
+    if (!transport) return;
+    await ready;
+    const chain = await connect(transport, {
+      proofServerUrl: "http://127.0.0.1:6300",
+      privateState: "localStorage",
+    });
+    const counter = await chain.join(await load("/contracts/counter"), contractAddress);
+    await counter.tx.increment();
+  }
+
+  return (
+    <button type="button" disabled={!isConnected} onClick={() => void handleIncrement()}>
+      Increment Counter
+    </button>
+  );
+}
+```
+
+Because `@moonproof/wasm` uses top-level `await` for WebAssembly instantiation, Vite 6+ projects need ESNext output and dependency pre-bundling exclusion in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  build: { target: "esnext" },
+  optimizeDeps: { exclude: ["@moonproof/wasm"] },
+});
 ```
 
 ## Related guides
@@ -2646,14 +2702,20 @@ The dedicated extension in `editors/vscode/` provides a Compact TextMate grammar
 | `moonproof.path` | `"moonproof"` | Path to the `moonproof` CLI binary (restarts the LSP automatically when changed). |
 | `moonproof.trace.server` | `"off"` | Traces JSON-RPC communication between VS Code and `moonproof lsp` (`"off"`, `"messages"`, or `"verbose"`). |
 
-#### Build and Install Locally
+#### Install or Build Locally
+
+Download the latest prebuilt `moonproof-compact-v0.2.1.vsix` from [GitHub Releases](https://github.com/salamaashoush/moonproof/releases) and install it directly, or package it from source:
 
 ```bash title="Shell"
+# Install a downloaded release VSIX:
+code --install-extension moonproof-compact-v0.2.1.vsix
+
+# Or build and package from a local checkout:
 cd editors/vscode
 bun install
 bun run build
 bun run package
-code --install-extension moonproof-compact-0.1.0.vsix
+code --install-extension moonproof-compact-v0.2.1.vsix
 ```
 
 ### Zed
@@ -3359,14 +3421,14 @@ Moonproof exposes a single top-level application crate (`moonproof`), a single-i
 
 ```toml title="Cargo.toml"
 [dependencies]
-moonproof = "0.1"
+moonproof = "0.2"
 # Or depend on the single-import dApp facade directly:
-# moonproof-dapp = "0.1"
+# moonproof-dapp = "0.2"
 
 [dev-dependencies]
-moonproof-test = { version = "0.1", features = ["sandbox"] }
+moonproof-test = { version = "0.2", features = ["sandbox"] }
 # `zkir-check` is enabled by default in both `moonproof-testkit` and `moonproof-simulator`.
-moonproof-testkit = "0.1"
+moonproof-testkit = "0.2"
 ```
 
 ### Crate Feature Flags
@@ -3435,14 +3497,17 @@ Native Rust dApps and backend services do not need to depend on internal workspa
 ```rust title="src/dapp_service.rs"
 use moonproof_dapp::prelude::*;
 use moonproof_dapp::{
-    build_merkle_path, historic_merkle_path_from_state, persistent_hash, transient_hash,
-    Client, ContractHandle, ProvenTx,
+    build_merkle_path, degrade_to_transient, historic_merkle_path_from_state, persistent_hash,
+    transient_hash, Client, ContractHandle, ProvenTx,
 };
 
 // Build a unified client (simulator or live network), compute Compact-compatible
 // hashes/Merkle paths off-chain, and inspect `ProvenTx` instances through one crate.
-let digest = persistent_hash(&my_leaf_bytes);
-let transient = transient_hash(&[digest]);
+// `persistent_hash` accepts `&[&[u8]]` chunks; `transient_hash` requires canonical
+// BLS12-381 scalar elements (convert 32-byte digests with `degrade_to_transient`).
+let digest = persistent_hash(&[&my_leaf_bytes[..]]);
+let elem = degrade_to_transient(&digest);
+let transient = transient_hash(&[elem])?;
 ```
 
 ## Declarative Testing with `moonproof_testkit::Chain`
@@ -3763,7 +3828,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 
 ## Simulator Testing with `@moonproof/test`
 
-Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`.
+Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`. For a ready-to-run React + Vite + Wallet + WASM web dApp, pass `--template react` (`moonproof init my-dapp --language typescript --template react`).
 
 ### Basic Fixture & Account Impersonation
 
@@ -3942,8 +4007,8 @@ All matchers work on both Bun Test and Vitest with `.not` negation support:
 
 - **HTTP proof server:** `httpClientProofProvider(url, zkConfigProvider)` and `httpClientProvingProvider(url, zkConfigProvider)`.
 - **Local native Rust Halo2 prover:** `localProofProvider(zkConfigProvider)`, `localProvingProvider(zkConfigProvider)`, and `LocalProofProvider` (with `fetchSrs(k)`, `getCircuitInfo(zkirJson)`, and `getCircuitK(zkirJson)` for SRS pre-fetching and circuit inspection).
-- **CLI subprocess & desktop app provers:** `cliProofProvider(...)` shells out to `moonproof` with no NAPI link required, and `appProofProvider(...)` launches Moonproof Wallet via deep link.
-- **Fallback composition:** `FallbackProofProvider` chains any ordered list of `ProvingProvider` instances (for example, local native prover first, remote proof server second).
+- **CLI subprocess & desktop app provers:** `cliProofProvider(zkConfigProvider, options?)` shells out to `moonproof` with no NAPI link required, and `appProofProvider(zkConfigProvider, options?)` launches Moonproof Wallet via deep link.
+- **Fallback composition:** `new FallbackProofProvider(primary, fallback)` tries `primary` first and falls back to `fallback` on failure (compose nested `FallbackProofProvider` instances if you need more than two providers).
 
 ```ts title="src/prover.ts"
 import {
@@ -3974,8 +4039,8 @@ const proofProvider = createProofProvider(provingProvider);
 // Standalone transaction-level factories are also one-liners:
 const httpOnly = httpClientProofProvider("http://127.0.0.1:6300", zkConfigProvider);
 const localOnly = localProofProvider(zkConfigProvider);
-const cliOnly = cliProofProvider({ zkConfigProvider });
-const appOnly = appProofProvider({ zkConfigProvider });
+const cliOnly = cliProofProvider(zkConfigProvider);
+const appOnly = appProofProvider(zkConfigProvider);
 ```
 
 ### CAIP-372 / `@midnight-ntwrk/dapp-connector-api` v4.1.0 Wallet Shim (`@moonproof/midnight-js-provider`)
@@ -4061,6 +4126,25 @@ for await (const tick of blocks) {
 `@moonproof/wasm` supports core in-browser contract execution (`deploy`, `join`, `call`, `tx`, `ledger`, `batch`, `fund`, `balance`, `now`, `advance`, `snapshot`, `revert`). Advanced simulator testing extensions (`setZkirCheck`, `warp`, `deal`, `prank`, `diffSince`, `profiler*`, `beginInvariants`, dynamic witnesses, and `staticAudit`) are currently exposed on `@moonproof/node` (NAPI-RS).
 :::
 
+#### Vite Configuration
+
+`@moonproof/wasm` uses top-level `await` for WebAssembly instantiation. In **Vite 6+**, set `build.target` to `"esnext"` and exclude `@moonproof/wasm` from dependency pre-bundling so Vite preserves the `.wasm` asset and top-level `await`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  build: { target: "esnext" },
+  optimizeDeps: { exclude: ["@moonproof/wasm"] },
+});
+```
+
+To scaffold a pre-configured React + Vite + Wallet + `@moonproof/wasm` project in one command, run:
+
+```bash title="Terminal"
+moonproof init my-dapp --language typescript --template react
+```
+
 ### Compact Runtime Package (`@moonproof/runtime`)
 
 Generated TypeScript contract bindings import `@moonproof/runtime`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
@@ -4072,10 +4156,9 @@ Generated TypeScript contract bindings import `@moonproof/runtime`, which provid
 - **`@moonproof/react`** wraps both packages with `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`.
 
 ```tsx title="src/App.tsx"
-import { connectWallet, MidnightWalletRegistry } from "@moonproof/wallet";
+import { MidnightWalletRegistry } from "@moonproof/wallet";
 import {
   ConnectButton,
-  ConnectModal,
   MoonproofProvider,
   useBalances,
   useMoonproof,
@@ -4112,13 +4195,17 @@ function WalletStatus() {
 export function App() {
   return (
     <MoonproofProvider networkId="preview" autoReconnect theme="midnight">
+      {/* `<ConnectButton />` already mounts and manages the connect dialog. */}
       <ConnectButton />
-      <ConnectModal />
       <WalletStatus />
     </MoonproofProvider>
   );
 }
 ```
+
+:::tip When to render `<ConnectModal />` directly
+`<ConnectButton />` already mounts and controls the connect dialog (both in default Shadow DOM mode and render-prop mode), so you should **not** render `<ConnectModal />` alongside it. Only mount `<ConnectModal />` yourself when you omit `<ConnectButton />` and trigger `openConnectModal()` from your own custom UI.
+:::
 
 For full wallet discovery, Shadow DOM mounting (`mountConnectDialog` / `mountAccountPicker`), theme customization, and React hook documentation, see the [Web & React Wallet Guide](/wallet/web-and-react). See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands and network configuration.
 
@@ -4211,7 +4298,7 @@ For `asyncio` suites, swap in `moonproof.async_simulator(zkir_check=True)` and u
 ## Go
 
 - **Install:** `go get github.com/salamaashoush/moonproof-go`
-- **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof codegen --lang go --out contracts`
+- **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof build` emits Go bindings into `managed/<name>/contract/` by default (override with `moonproof codegen --lang go --out contracts`)
 - **Modes:** Synchronous `*Chain` and `*Contract` with functional options (`WithZkirCheck`), `defer`-safe scopes, and zero-dependency `TestingTB` assertions (`RequirePrivacyClean`, `RequireZkirPassed`, `RequireInvariants`, `RequireRevert`).
 
 ```go title="simulator_test.go"
@@ -4426,7 +4513,8 @@ final class SimulatorTests: XCTestCase {
             return try await counter.readInt64("round")
         }
         XCTAssertEqual(inside, 2)
-        XCTAssertEqual(try await counter.readInt64("round"), 1)
+        let after = try await counter.readInt64("round")
+        XCTAssertEqual(after, 1)
 
         // 5. @resultBuilder stateful invariant fuzzing
         let report = try await chain.invariants(runs: 16, depth: 8, seed: 42, maxShrinkSteps: 64) {
@@ -4465,10 +4553,12 @@ public sealed class SimulatorTests {
         using var chain = MoonproofSdk.Simulator();
         chain.SetZkirCheck(true);
 
-        using var counterArt = MoonproofSdk.Load("managed/counter");
-        using var registryArt = MoonproofSdk.Load("managed/registry");
-        using var counter = await chain.DeployArtifact(counterArt);
-        using var registry = await chain.DeployArtifact(registryArt);
+        // Resolve project contracts by name via `moonproof.toml` / `MOONPROOF_PROJECT_ROOT`
+        // (relative `MoonproofSdk.Load("managed/counter")` fails under `dotnet test`,
+        // where CWD is `tests/bin/Debug/net8.0/`; when loading artifacts directly, join
+        // with `Environment.GetEnvironmentVariable("MOONPROOF_PROJECT_ROOT")`).
+        using var counter = await chain.Deploy("counter");
+        using var registry = await chain.Deploy("registry");
 
         // 1. Structured state diffs + live ZKIR v3.2 verification
         using var outcome = await counter.TxWithDiffAsync("increment");
@@ -4525,7 +4615,7 @@ public sealed class SimulatorTests {
 ## Ruby
 
 - **Install:** `gem install moonproof` (RubyGems platform gems)
-- **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof codegen --lang ruby --out lib/contracts`
+- **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof build` emits Ruby bindings into `managed/<name>/contract/` by default (override with `moonproof codegen --lang ruby --out lib/contracts`)
 - **Modes:** Synchronous Ruby facade with `ensure`-backed resource blocks (`with_witness`, `with_prank`, `with_snapshot`), bang privacy assertions (`assert_privacy_clean!`), and both `instance_eval` block and fluent chaining DSLs for `chain.invariants`.
 
 ```ruby title="test/simulator_test.rb"
@@ -4596,9 +4686,9 @@ Beyond the simulator and invariant testing DSL shown above, every UniFFI languag
 | **HD Wallet & Sub-Wallets** | `Wallet` | BIP39/HD derivation, Bech32m addresses, shielded / unshielded / DUST sub-wallet state folding, transfer recipe building, and fee balancing. |
 | **Indexer Queries & Streams** | `IndexerClient` | Read-only GraphQL v4 HTTP queries and resumable GraphQL WebSocket subscriptions for blocks, contract actions, shielded/unshielded transactions, and DUST events. |
 | **Node RPC Client** | `NodeClient` | Direct Substrate/Polkadot Midnight node submission and transaction lifecycle event streaming. |
-| **Keystore & Custom Signers** | `Keystore` (`SecretBytes`, `SigningProvider`) | Encrypted key management with opaque `SecretBytes` handles (secrets never cross FFI as plain records or raw byte fields) and host-implemented `SigningProvider` callbacks. |
-| **Atomic Batches & Maintenance** | `Batch`, `Maintenance` | Multi-call atomic transaction batching (`begin_batch` / `call_in` / `commit_batch` / `abort_batch`) and contract verifier-key rotation / authority replacement. |
-| **Off-Chain Crypto & Coverage** | `CompactCrypto`, `flush_coverage` | Compact-compatible hashing, commitments, and Merkle proof helpers off-chain, plus explicit `flush_coverage` for multi-process deep IR coverage aggregation. |
+| **Keystore & Custom Signers** | `keystore_*` / `Keystore*` functions, `SecretBytes`, `SigningProvider` | Module/package-level encrypted keystore functions (`keystore_create`, `keystore_read`, `keystore_list`, `keystore_delete` in Python/Ruby; `KeystoreCreate`, `KeystoreDelete` in Go; `keystoreCreate` in Kotlin/Swift/C#), opaque `SecretBytes` handles (secrets never cross FFI as plain records), and host-implemented `SigningProvider` callbacks. |
+| **Atomic Batches & Maintenance** | `chain.batch()` / `BatchAsync` / `begin_batch*`, `Contract` maintenance & `submit_*_tx` functions | Multi-call atomic transaction batching via `chain.batch()` (Python, Go `chain.Batch`, Kotlin, Swift, Ruby), `chain.BatchAsync` (C#), or low-level `begin_batch` / `begin_batch_sync` / `call_in_batch` / `commit_batch` / `abort_batch`; contract verifier-key rotation and authority replacement via `Contract` methods (`remove_verifier_key`, `insert_verifier_key`, `replace_authority`) and live-network `submit_insert_verifier_key_tx` / `submit_remove_verifier_key_tx` / `submit_replace_authority_tx` functions. |
+| **Off-Chain Crypto & Coverage** | `CompactCrypto` (Python, Kotlin, Swift, C#, Ruby), `Compact*` functions (Go), `flush_coverage` | Compact-compatible hashing, commitments, and Merkle proof helpers off-chain (exposed as `CompactCrypto` in Python/Kotlin/Swift/C#/Ruby and as top-level `CompactPersistentHash` / `CompactTransientHash` / `CompactMerkleTreePathBytes32` functions in Go), plus explicit `flush_coverage` (`FlushCoverage` / `flushCoverage`) for multi-process deep IR coverage aggregation. |
 
 ---
 
@@ -4635,6 +4725,10 @@ dependencies:
   moonproof_sdk:
     path: ../../crates/flutter-sdk
 ```
+
+:::info Packaging Status
+`moonproof_sdk` currently ships as a local workspace path package (`crates/flutter-sdk`) while prebuilt `pub.dev` packaging is being prepared. Build the native bridge library once from a Moonproof checkout (`cargo build -p moonproof-flutter-sdk`) or point `MOONPROOF_FLUTTER_SDK_LIB` at the compiled dynamic library.
+:::
 
 Initialize the native bridge once before opening a simulator or connecting to a network:
 
@@ -4794,6 +4888,7 @@ Flutter apps on iOS, Android, macOS, Linux, and Windows connect directly to Midn
 
 ```dart title="lib/wallet_service.dart"
 import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'contracts/vault.dart';
 
 Future<void> connectMobileWallet() async {
   await MoonproofSdk.init();
@@ -4804,7 +4899,7 @@ Future<void> connectMobileWallet() async {
 
   // Derive unshielded NIGHT, shielded, and DUST addresses.
   final addresses = await MoonproofSdk.deriveAddresses(mnemonic, network: 'preview');
-  print('Unshielded: ${addresses.unshieldedAddress}');
+  print('Unshielded: ${addresses.nightAddress}');
   print('Shielded:   ${addresses.shieldedAddress}');
 
   // Connect to Midnight Preview (hosted, no API key required).
@@ -4820,9 +4915,11 @@ Future<void> connectMobileWallet() async {
   );
 
   // Stage private witness secrets strictly in memory and wipe in `finally`.
+  // Standalone `connectEndpoint` chains have no `moonproof.toml` on disk, so join
+  // through the generated `Vault.join` facade (which carries the embedded contract IR).
   final witnesses = MoonproofWitnesses();
   await witnesses.withScoped({'secret_key': mySecretBytes}, () async {
-    final contract = await chain.join('vault', deployedAddress, witnesses: witnesses);
+    final contract = await Vault.join(chain, deployedAddress, witnesses: witnesses);
     await contract.tx('deposit', [100]);
   });
 }
@@ -4846,7 +4943,7 @@ When running `dart test` locally against an unreleased Moonproof checkout, build
 
 # CLI Reference
 
-> Auto-generated directly from `moonproof 0.1.0` via `bun run docs:generate`. Do not edit by hand.
+> Auto-generated directly from `moonproof 0.2.1` via `bun run docs:generate`. Do not edit by hand.
 
 ## Global Options & Automation
 
@@ -4925,7 +5022,7 @@ Options:
           Decrease log verbosity (-q = warn, -qq = error)
 
       --template <TEMPLATE>
-          Template variant within the chosen language. Currently only "counter" ships per language
+          Template variant within the chosen language: "counter" (all languages) and "react" (typescript)
           
           [default: counter]
 
@@ -4971,13 +5068,13 @@ Options:
           [possible values: human, json]
 
       --deps <DEPS>
-          How to wire up the moonproof Cargo deps in the scaffolded project. `ssh` emits `ssh://git@github.com/...` URLs pinned to the commit this binary was built from. `https` emits public github URLs (combine with the scaffold's `.cargo/config.toml` so private repos resolve via the user's git auth). `local-paths` emits `path = ...` deps against a local moonproof checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a debug build whose source checkout still exists uses that checkout (`local-paths`); any other build uses `ssh`
+          How to wire up the moonproof Cargo deps in the scaffolded project. `crates-io` emits crates.io version requirements matching this CLI version (override with `--deps-version`). `https` and `ssh` emit git dependencies pinned to `--ref` (or the commit this binary was built from) along with a `.cargo/config.toml` enabling `net.git-fetch-with-cli = true`. `local-paths` emits `path = ...` deps against a local moonproof checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a debug build whose source checkout still exists uses `local-paths`; release builds use `crates-io`
 
           Possible values:
-          - ssh:         Emit `{ git = "ssh://git@github.com/..." }` deps. Default while the moonproof repo is private — relies on the user's ssh keys for resolution
-          - https:       Emit `{ git = "https://..." }` deps. Combine with the scaffold's `.cargo/config.toml` (`net.git-fetch-with-cli = true`) so private repos resolve via the user's git auth
+          - crates-io:   Emit crates.io version deps. Default for release builds. Version defaults to this CLI's `CARGO_PKG_VERSION`; override with `--deps-version`
+          - ssh:         Emit `{ git = "ssh://git@github.com/..." }` deps using your SSH keys for git resolution
+          - https:       Emit `{ git = "https://..." }` deps along with `.cargo/config.toml` (`net.git-fetch-with-cli = true`)
           - local-paths: Emit `{ path = "<workspace>/crates/<dir>" }` deps against a local moonproof checkout. For developing inside the repo
-          - crates-io:   Emit crates.io version deps (`"0.1.0"` style). Use after the moonproof crates ship to crates.io. Version defaults to this CLI's `CARGO_PKG_VERSION`; override with `--deps-version`
 
       --no-keychain
           Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one

@@ -88,7 +88,7 @@ For `asyncio` suites, swap in `moonproof.async_simulator(zkir_check=True)` and u
 ## Go
 
 - **Install:** `go get github.com/salamaashoush/moonproof-go`
-- **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof codegen --lang go --out contracts`
+- **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof build` emits Go bindings into `managed/<name>/contract/` by default (override with `moonproof codegen --lang go --out contracts`)
 - **Modes:** Synchronous `*Chain` and `*Contract` with functional options (`WithZkirCheck`), `defer`-safe scopes, and zero-dependency `TestingTB` assertions (`RequirePrivacyClean`, `RequireZkirPassed`, `RequireInvariants`, `RequireRevert`).
 
 ```go title="simulator_test.go"
@@ -303,7 +303,8 @@ final class SimulatorTests: XCTestCase {
             return try await counter.readInt64("round")
         }
         XCTAssertEqual(inside, 2)
-        XCTAssertEqual(try await counter.readInt64("round"), 1)
+        let after = try await counter.readInt64("round")
+        XCTAssertEqual(after, 1)
 
         // 5. @resultBuilder stateful invariant fuzzing
         let report = try await chain.invariants(runs: 16, depth: 8, seed: 42, maxShrinkSteps: 64) {
@@ -342,10 +343,12 @@ public sealed class SimulatorTests {
         using var chain = MoonproofSdk.Simulator();
         chain.SetZkirCheck(true);
 
-        using var counterArt = MoonproofSdk.Load("managed/counter");
-        using var registryArt = MoonproofSdk.Load("managed/registry");
-        using var counter = await chain.DeployArtifact(counterArt);
-        using var registry = await chain.DeployArtifact(registryArt);
+        // Resolve project contracts by name via `moonproof.toml` / `MOONPROOF_PROJECT_ROOT`
+        // (relative `MoonproofSdk.Load("managed/counter")` fails under `dotnet test`,
+        // where CWD is `tests/bin/Debug/net8.0/`; when loading artifacts directly, join
+        // with `Environment.GetEnvironmentVariable("MOONPROOF_PROJECT_ROOT")`).
+        using var counter = await chain.Deploy("counter");
+        using var registry = await chain.Deploy("registry");
 
         // 1. Structured state diffs + live ZKIR v3.2 verification
         using var outcome = await counter.TxWithDiffAsync("increment");
@@ -402,7 +405,7 @@ public sealed class SimulatorTests {
 ## Ruby
 
 - **Install:** `gem install moonproof` (RubyGems platform gems)
-- **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof codegen --lang ruby --out lib/contracts`
+- **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof build` emits Ruby bindings into `managed/<name>/contract/` by default (override with `moonproof codegen --lang ruby --out lib/contracts`)
 - **Modes:** Synchronous Ruby facade with `ensure`-backed resource blocks (`with_witness`, `with_prank`, `with_snapshot`), bang privacy assertions (`assert_privacy_clean!`), and both `instance_eval` block and fluent chaining DSLs for `chain.invariants`.
 
 ```ruby title="test/simulator_test.rb"
@@ -473,9 +476,9 @@ Beyond the simulator and invariant testing DSL shown above, every UniFFI languag
 | **HD Wallet & Sub-Wallets** | `Wallet` | BIP39/HD derivation, Bech32m addresses, shielded / unshielded / DUST sub-wallet state folding, transfer recipe building, and fee balancing. |
 | **Indexer Queries & Streams** | `IndexerClient` | Read-only GraphQL v4 HTTP queries and resumable GraphQL WebSocket subscriptions for blocks, contract actions, shielded/unshielded transactions, and DUST events. |
 | **Node RPC Client** | `NodeClient` | Direct Substrate/Polkadot Midnight node submission and transaction lifecycle event streaming. |
-| **Keystore & Custom Signers** | `Keystore` (`SecretBytes`, `SigningProvider`) | Encrypted key management with opaque `SecretBytes` handles (secrets never cross FFI as plain records or raw byte fields) and host-implemented `SigningProvider` callbacks. |
-| **Atomic Batches & Maintenance** | `Batch`, `Maintenance` | Multi-call atomic transaction batching (`begin_batch` / `call_in` / `commit_batch` / `abort_batch`) and contract verifier-key rotation / authority replacement. |
-| **Off-Chain Crypto & Coverage** | `CompactCrypto`, `flush_coverage` | Compact-compatible hashing, commitments, and Merkle proof helpers off-chain, plus explicit `flush_coverage` for multi-process deep IR coverage aggregation. |
+| **Keystore & Custom Signers** | `keystore_*` / `Keystore*` functions, `SecretBytes`, `SigningProvider` | Module/package-level encrypted keystore functions (`keystore_create`, `keystore_read`, `keystore_list`, `keystore_delete` in Python/Ruby; `KeystoreCreate`, `KeystoreDelete` in Go; `keystoreCreate` in Kotlin/Swift/C#), opaque `SecretBytes` handles (secrets never cross FFI as plain records), and host-implemented `SigningProvider` callbacks. |
+| **Atomic Batches & Maintenance** | `chain.batch()` / `BatchAsync` / `begin_batch*`, `Contract` maintenance & `submit_*_tx` functions | Multi-call atomic transaction batching via `chain.batch()` (Python, Go `chain.Batch`, Kotlin, Swift, Ruby), `chain.BatchAsync` (C#), or low-level `begin_batch` / `begin_batch_sync` / `call_in_batch` / `commit_batch` / `abort_batch`; contract verifier-key rotation and authority replacement via `Contract` methods (`remove_verifier_key`, `insert_verifier_key`, `replace_authority`) and live-network `submit_insert_verifier_key_tx` / `submit_remove_verifier_key_tx` / `submit_replace_authority_tx` functions. |
+| **Off-Chain Crypto & Coverage** | `CompactCrypto` (Python, Kotlin, Swift, C#, Ruby), `Compact*` functions (Go), `flush_coverage` | Compact-compatible hashing, commitments, and Merkle proof helpers off-chain (exposed as `CompactCrypto` in Python/Kotlin/Swift/C#/Ruby and as top-level `CompactPersistentHash` / `CompactTransientHash` / `CompactMerkleTreePathBytes32` functions in Go), plus explicit `flush_coverage` (`FlushCoverage` / `flushCoverage`) for multi-process deep IR coverage aggregation. |
 
 ---
 

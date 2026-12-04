@@ -275,7 +275,7 @@ For fine-grained styling from host stylesheets, components expose four CSS Shado
 
 ### `ConnectButton` and `ConnectModal`
 
-`<ConnectButton />` renders the Shadow DOM account picker by default. Passing a `children` render prop switches to headless button mode while keeping `<ConnectModal>` wired automatically:
+`<ConnectButton />` renders the Shadow DOM account picker and manages the connect dialog automatically (you do not need to mount `<ConnectModal />` separately unless you omit `<ConnectButton />` and trigger `openConnectModal()` from your own custom UI):
 
 ```tsx title="src/App.tsx"
 import {
@@ -292,15 +292,6 @@ function WalletHeader() {
   return (
     <header>
       <ConnectButton />
-
-      {/* Render-prop escape hatch for a custom button */}
-      <ConnectButton>
-        {({ isConnected: connected, isConnecting, openConnectModal }) => (
-          <button type="button" onClick={openConnectModal}>
-            {connected ? formattedNight : isConnecting ? "Connecting..." : "Custom Connect"}
-          </button>
-        )}
-      </ConnectButton>
 
       {isConnected && (
         <div>
@@ -327,6 +318,65 @@ export function App() {
     </MoonproofProvider>
   );
 }
+```
+
+If you want full control over the trigger button markup while keeping `<ConnectModal>` wired automatically, pass a `children` render prop instead of the default `<ConnectButton />`:
+
+```tsx title="src/CustomConnectButton.tsx"
+import { ConnectButton } from "@moonproof/react";
+
+export function CustomConnectButton() {
+  return (
+    <ConnectButton>
+      {({ isConnected, isConnecting, formattedNight, openConnectModal }) => (
+        <button type="button" onClick={openConnectModal}>
+          {isConnected ? formattedNight : isConnecting ? "Connecting..." : "Custom Connect"}
+        </button>
+      )}
+    </ConnectButton>
+  );
+}
+```
+
+## Connecting a Wallet to `@moonproof/wasm` Contracts
+
+Once connected, pass `useWallet().transport` directly to `connect()` from `@moonproof/wasm` to deploy or interact with Midnight contracts from the browser:
+
+```tsx title="src/CounterAction.tsx"
+import { useWallet } from "@moonproof/react";
+import { connect, load, ready } from "@moonproof/wasm";
+
+export function CounterAction({ contractAddress }: { contractAddress: string }) {
+  const { transport, isConnected } = useWallet();
+
+  async function handleIncrement() {
+    if (!transport) return;
+    await ready;
+    const chain = await connect(transport, {
+      proofServerUrl: "http://127.0.0.1:6300",
+      privateState: "localStorage",
+    });
+    const counter = await chain.join(await load("/contracts/counter"), contractAddress);
+    await counter.tx.increment();
+  }
+
+  return (
+    <button type="button" disabled={!isConnected} onClick={() => void handleIncrement()}>
+      Increment Counter
+    </button>
+  );
+}
+```
+
+Because `@moonproof/wasm` uses top-level `await` for WebAssembly instantiation, Vite 6+ projects need ESNext output and dependency pre-bundling exclusion in `vite.config.ts`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  build: { target: "esnext" },
+  optimizeDeps: { exclude: ["@moonproof/wasm"] },
+});
 ```
 
 ## Related guides

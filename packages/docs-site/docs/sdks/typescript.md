@@ -23,7 +23,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 
 ## Simulator Testing with `@moonproof/test`
 
-Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`.
+Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`. For a ready-to-run React + Vite + Wallet + WASM web dApp, pass `--template react` (`moonproof init my-dapp --language typescript --template react`).
 
 ### Basic Fixture & Account Impersonation
 
@@ -202,8 +202,8 @@ All matchers work on both Bun Test and Vitest with `.not` negation support:
 
 - **HTTP proof server:** `httpClientProofProvider(url, zkConfigProvider)` and `httpClientProvingProvider(url, zkConfigProvider)`.
 - **Local native Rust Halo2 prover:** `localProofProvider(zkConfigProvider)`, `localProvingProvider(zkConfigProvider)`, and `LocalProofProvider` (with `fetchSrs(k)`, `getCircuitInfo(zkirJson)`, and `getCircuitK(zkirJson)` for SRS pre-fetching and circuit inspection).
-- **CLI subprocess & desktop app provers:** `cliProofProvider(...)` shells out to `moonproof` with no NAPI link required, and `appProofProvider(...)` launches Moonproof Wallet via deep link.
-- **Fallback composition:** `FallbackProofProvider` chains any ordered list of `ProvingProvider` instances (for example, local native prover first, remote proof server second).
+- **CLI subprocess & desktop app provers:** `cliProofProvider(zkConfigProvider, options?)` shells out to `moonproof` with no NAPI link required, and `appProofProvider(zkConfigProvider, options?)` launches Moonproof Wallet via deep link.
+- **Fallback composition:** `new FallbackProofProvider(primary, fallback)` tries `primary` first and falls back to `fallback` on failure (compose nested `FallbackProofProvider` instances if you need more than two providers).
 
 ```ts title="src/prover.ts"
 import {
@@ -234,8 +234,8 @@ const proofProvider = createProofProvider(provingProvider);
 // Standalone transaction-level factories are also one-liners:
 const httpOnly = httpClientProofProvider("http://127.0.0.1:6300", zkConfigProvider);
 const localOnly = localProofProvider(zkConfigProvider);
-const cliOnly = cliProofProvider({ zkConfigProvider });
-const appOnly = appProofProvider({ zkConfigProvider });
+const cliOnly = cliProofProvider(zkConfigProvider);
+const appOnly = appProofProvider(zkConfigProvider);
 ```
 
 ### CAIP-372 / `@midnight-ntwrk/dapp-connector-api` v4.1.0 Wallet Shim (`@moonproof/midnight-js-provider`)
@@ -321,6 +321,25 @@ for await (const tick of blocks) {
 `@moonproof/wasm` supports core in-browser contract execution (`deploy`, `join`, `call`, `tx`, `ledger`, `batch`, `fund`, `balance`, `now`, `advance`, `snapshot`, `revert`). Advanced simulator testing extensions (`setZkirCheck`, `warp`, `deal`, `prank`, `diffSince`, `profiler*`, `beginInvariants`, dynamic witnesses, and `staticAudit`) are currently exposed on `@moonproof/node` (NAPI-RS).
 :::
 
+#### Vite Configuration
+
+`@moonproof/wasm` uses top-level `await` for WebAssembly instantiation. In **Vite 6+**, set `build.target` to `"esnext"` and exclude `@moonproof/wasm` from dependency pre-bundling so Vite preserves the `.wasm` asset and top-level `await`:
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  build: { target: "esnext" },
+  optimizeDeps: { exclude: ["@moonproof/wasm"] },
+});
+```
+
+To scaffold a pre-configured React + Vite + Wallet + `@moonproof/wasm` project in one command, run:
+
+```bash title="Terminal"
+moonproof init my-dapp --language typescript --template react
+```
+
 ### Compact Runtime Package (`@moonproof/runtime`)
 
 Generated TypeScript contract bindings import `@moonproof/runtime`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
@@ -332,10 +351,9 @@ Generated TypeScript contract bindings import `@moonproof/runtime`, which provid
 - **`@moonproof/react`** wraps both packages with `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`.
 
 ```tsx title="src/App.tsx"
-import { connectWallet, MidnightWalletRegistry } from "@moonproof/wallet";
+import { MidnightWalletRegistry } from "@moonproof/wallet";
 import {
   ConnectButton,
-  ConnectModal,
   MoonproofProvider,
   useBalances,
   useMoonproof,
@@ -372,12 +390,16 @@ function WalletStatus() {
 export function App() {
   return (
     <MoonproofProvider networkId="preview" autoReconnect theme="midnight">
+      {/* `<ConnectButton />` already mounts and manages the connect dialog. */}
       <ConnectButton />
-      <ConnectModal />
       <WalletStatus />
     </MoonproofProvider>
   );
 }
 ```
+
+:::tip When to render `<ConnectModal />` directly
+`<ConnectButton />` already mounts and controls the connect dialog (both in default Shadow DOM mode and render-prop mode), so you should **not** render `<ConnectModal />` alongside it. Only mount `<ConnectModal />` yourself when you omit `<ConnectButton />` and trigger `openConnectModal()` from your own custom UI.
+:::
 
 For full wallet discovery, Shadow DOM mounting (`mountConnectDialog` / `mountAccountPicker`), theme customization, and React hook documentation, see the [Web & React Wallet Guide](/wallet/web-and-react). See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands and network configuration.

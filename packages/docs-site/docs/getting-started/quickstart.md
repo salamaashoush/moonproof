@@ -16,6 +16,12 @@ moonproof init my-counter --language rust
 cd my-counter
 ```
 
+Building a browser dApp? Scaffold a pre-wired React + Vite + Wallet + `@moonproof/wasm` project in one command:
+
+```bash title="Shell"
+moonproof init my-dapp --language typescript --template react
+```
+
 Each scaffolded project includes:
 - **`moonproof.toml`:** Declarative manifest using the 5 built-in Midnight network presets (`localdev`, `localdev-emulator` targeting Android `10.0.2.2`, `preview`, `preprod`, and `mainnet`). When targeting `preprod` or `mainnet` with Blockfrost-backed endpoints, set `BLOCKFROST_PROJECT_ID_PREPROD`, `BLOCKFROST_PROJECT_ID_MAINNET`, or `BLOCKFROST_PROJECT_ID`.
 - **`contracts/counter.compact`:** Starter Compact contract with ledger state and exported circuits.

@@ -23,6 +23,10 @@ dependencies:
     path: ../../crates/flutter-sdk
 ```
 
+:::info Packaging Status
+`moonproof_sdk` currently ships as a local workspace path package (`crates/flutter-sdk`) while prebuilt `pub.dev` packaging is being prepared. Build the native bridge library once from a Moonproof checkout (`cargo build -p moonproof-flutter-sdk`) or point `MOONPROOF_FLUTTER_SDK_LIB` at the compiled dynamic library.
+:::
+
 Initialize the native bridge once before opening a simulator or connecting to a network:
 
 ```dart title="lib/main.dart"
@@ -181,6 +185,7 @@ Flutter apps on iOS, Android, macOS, Linux, and Windows connect directly to Midn
 
 ```dart title="lib/wallet_service.dart"
 import 'package:moonproof_sdk/moonproof_sdk.dart';
+import 'contracts/vault.dart';
 
 Future<void> connectMobileWallet() async {
   await MoonproofSdk.init();
@@ -191,7 +196,7 @@ Future<void> connectMobileWallet() async {
 
   // Derive unshielded NIGHT, shielded, and DUST addresses.
   final addresses = await MoonproofSdk.deriveAddresses(mnemonic, network: 'preview');
-  print('Unshielded: ${addresses.unshieldedAddress}');
+  print('Unshielded: ${addresses.nightAddress}');
   print('Shielded:   ${addresses.shieldedAddress}');
 
   // Connect to Midnight Preview (hosted, no API key required).
@@ -207,9 +212,11 @@ Future<void> connectMobileWallet() async {
   );
 
   // Stage private witness secrets strictly in memory and wipe in `finally`.
+  // Standalone `connectEndpoint` chains have no `moonproof.toml` on disk, so join
+  // through the generated `Vault.join` facade (which carries the embedded contract IR).
   final witnesses = MoonproofWitnesses();
   await witnesses.withScoped({'secret_key': mySecretBytes}, () async {
-    final contract = await chain.join('vault', deployedAddress, witnesses: witnesses);
+    final contract = await Vault.join(chain, deployedAddress, witnesses: witnesses);
     await contract.tx('deposit', [100]);
   });
 }
