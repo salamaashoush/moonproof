@@ -97,6 +97,9 @@ pub struct ContractReport {
     pub counts: Counts,
     pub findings: Vec<Finding>,
     pub skips: Vec<String>,
+    /// Circuits `MoonVM` runs on the interpreter because the bytecode
+    /// compiler cannot take them.
+    pub interpreted: Vec<String>,
 }
 
 type Outcome = Result<(Vec<u8>, Vec<String>), String>;
@@ -130,6 +133,8 @@ pub fn run_contract(
     let Some(witness_queue) = witness_queue(&ir, &mut report) else {
         return report;
     };
+    let exec = exec_for(&ir);
+    report.interpreted = exec.interpreted_circuits();
     let run = Run {
         contract_js: dir
             .join("contract")
@@ -143,20 +148,24 @@ pub fn run_contract(
             .filter(|n| !RUNTIME_WITNESSES.contains(&n.as_str()))
             .collect(),
         witness_queue,
-        exec: MoonVm::new(
-            Arc::new(ir.clone()),
-            Arc::new(DefaultWitnesses(
-                ir.witnesses
-                    .iter()
-                    .map(|w| (w.name.clone(), w.result_type.clone()))
-                    .collect(),
-            )),
-        ),
+        exec,
         oracle,
         rt,
     };
     run.contract(&ir, &mut report);
     report
+}
+
+fn exec_for(ir: &MoonIr) -> MoonVm<DefaultWitnesses> {
+    MoonVm::new(
+        Arc::new(ir.clone()),
+        Arc::new(DefaultWitnesses(
+            ir.witnesses
+                .iter()
+                .map(|w| (w.name.clone(), w.result_type.clone()))
+                .collect(),
+        )),
+    )
 }
 
 impl ContractReport {

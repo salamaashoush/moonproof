@@ -2662,6 +2662,10 @@ impl<'a> BytecodeVm<'a> {
 
         // Rare fallback: execute uncompilable callee via AST interpreter while
         // sharing the exact same VM session and mutable buffers.
+        tracing::debug!(
+            circuit = %circuit.name,
+            "MoonVM: no bytecode for this callee; running it on the interpreter"
+        );
         let mut callee_args =
             VarMap::with_capacity_and_hasher(circuit.arguments.len(), FxBuildHasher);
         for (def, &s) in circuit.arguments.iter().zip(arg_slots.iter()) {
@@ -3762,6 +3766,7 @@ mod tests {
                 c.name
             );
         }
+        assert_eq!(exec.interpreted_circuits(), Vec::<String>::new(), "{label}");
     }
 
     fn assert_exec_bit_identical(

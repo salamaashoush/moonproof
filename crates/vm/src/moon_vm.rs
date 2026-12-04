@@ -1,4 +1,4 @@
-//! [`MoonVm`] — the runtime-ir-driven off-chain executor.
+//! [`MoonVm`] — the `MoonIr`-driven off-chain executor.
 //!
 //! Loads a parsed `contract.mpir` ([`MoonIr`]) plus a host-supplied
 //! [`Witnesses`] callback table, and exposes inherent methods for
@@ -194,6 +194,22 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         &self.ir
     }
 
+    /// The circuits (and `"constructor"`) the bytecode compiler cannot
+    /// take, which `MoonVM` runs on the AST interpreter instead. Compiles
+    /// every body to find out, so a later call of any of them is cached.
+    #[must_use]
+    pub fn interpreted_circuits(&self) -> Vec<String> {
+        let mut out: Vec<String> = (0..self.ir.circuits.len())
+            .filter(|&i| self.index.compiled_circuit(&self.ir, i).is_none())
+            .map(|i| self.ir.circuits[i].name.clone())
+            .collect();
+        let ctor_is_noop = matches!(self.ir.constructor.body, moonproof_ir::ir::Statement::Noop);
+        if !ctor_is_noop && self.index.compiled_constructor(&self.ir).is_none() {
+            out.insert(0, "constructor".to_owned());
+        }
+        out
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(crate) fn index(&self) -> &IrIndex {
@@ -382,6 +398,11 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         } else {
             None
         };
+        if use_bytecode && !body_is_noop && compiled_ctor.is_none() {
+            tracing::debug!(
+                "MoonVM: no bytecode for the constructor; running it on the interpreter"
+            );
+        }
 
         let init_ops_need_args = self.init_ops_need_args();
         let args_map = if init_ops_need_args || (!body_is_noop && compiled_ctor.is_none()) {
@@ -995,6 +1016,10 @@ impl<W: Witnesses + 'static> MoonVm<W> {
                 return self
                     .run_circuit_bytecode(circuit, compiled, ctx, args, witnesses, call_tree);
             }
+            tracing::debug!(
+                circuit = %circuit.name,
+                "MoonVM: no bytecode for this circuit; running it on the interpreter"
+            );
         }
 
         let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
