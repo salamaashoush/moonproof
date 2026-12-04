@@ -5,7 +5,7 @@ authors.workspace = true
 edition = "2024"
 license.workspace = true
 repository.workspace = true
-description = "Lift stock (non-fork) compactc `contract/index.js` emit into runtime-ir. A second producer of runtime-ir alongside the patched fork's CBOR, so moonproof drives contracts compiled by the upstream Compact toolchain."
+description = "Lift the official compactc's `contract/index.js` output into MoonIr, the contract IR moonproof executes"
 
 [lints]
 workspace = true

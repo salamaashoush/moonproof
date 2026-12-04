@@ -635,9 +635,23 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
     let call = ast::as_call(e).ok_or_else(|| LiftError::shape("expr", "not a call"))?;
 
     if let Some(chain) = ast::member_chain(&call.callee) {
-        // `_descriptor_N.fromValue(inner)` → inner (decode glue).
-        if chain.len() == 2 && ast::descriptor_id(chain[0]).is_some() && chain[1] == "fromValue" {
-            return lift_expr(first_expr_arg(call)?, ctx);
+        // `_descriptor_N.fromValue(inner)` → inner (decode glue). Around a
+        // ledger read, descriptor N is exactly the type the read decodes
+        // to, which the field's storage shape alone cannot tell
+        // (`Set.size` vs `Set.member`, `List.head` vs `List.length`).
+        if chain.len() == 2
+            && let Some(id) = ast::descriptor_id(chain[0])
+            && chain[1] == "fromValue"
+        {
+            let mut inner = lift_expr(first_expr_arg(call)?, ctx)?;
+            if let Expression::AdtOp(inv) = &mut inner
+                && inv.op_class == "read"
+                && inv.adt != "Kernel"
+                && let Some(ty) = ctx.descriptors.get(id)
+            {
+                inv.result_type = ty.clone();
+            }
+            return Ok(inner);
         }
         if chain == ["__compactRuntime", "queryLedgerState"] {
             return lift_query_ledger(call, ctx);

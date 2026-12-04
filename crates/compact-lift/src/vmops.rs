@@ -612,12 +612,37 @@ fn lift_align_or_ref(
         .value_of(descriptor_id)
         .cloned()
         .unwrap_or_else(|| descriptor_to_value(descriptor));
-    let value_expr = lift_arg_expr_value(arg, descriptor, ctx)?;
+    let value_expr = enum_variant_name(descriptor, lift_arg_expr_value(arg, descriptor, ctx)?);
     let mut map = BTreeMap::new();
     map.insert("vm".to_owned(), RuntimeValue::String("ref".to_owned()));
     map.insert("type".to_owned(), type_value);
     map.insert("value".to_owned(), value_expr);
     Ok(RuntimeValue::Object(map))
+}
+
+/// The JS writes an enum value as its variant index; `MoonIr` spells a
+/// literal enum value by variant name.
+fn enum_variant_name(descriptor: &TypeDescriptor, value: RuntimeValue) -> RuntimeValue {
+    let TypeDescriptor::Enum { elements, .. } = crate::types::unwrap_alias(descriptor) else {
+        return value;
+    };
+    let index = value
+        .get("value")
+        .filter(|_| value.get("expr").and_then(RuntimeValue::as_str) == Some("literal"))
+        .and_then(RuntimeValue::as_i128)
+        .and_then(|i| usize::try_from(i).ok());
+    match index.and_then(|i| elements.get(i)) {
+        Some(name) => {
+            let mut map = BTreeMap::new();
+            map.insert(
+                "expr".to_owned(),
+                RuntimeValue::String("literal".to_owned()),
+            );
+            map.insert("value".to_owned(), RuntimeValue::String(name.clone()));
+            RuntimeValue::Object(map)
+        }
+        None => value,
+    }
 }
 
 /// The `toValue` argument of a `ref` unit as an IR-expression value

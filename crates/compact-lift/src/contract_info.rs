@@ -2,7 +2,7 @@
 //! the stock compactc emits next to `contract/index.js`.
 //!
 //! It carries the three version strings and the `ledger` table (whose
-//! shape is byte-identical to the fork IR's `ledger`), plus witness and
+//! shape is byte-identical to `MoonIr`'s `ledger`), plus witness and
 //! exported-circuit signatures. The descriptor table, the full circuit
 //! set (helpers included), and circuit/constructor bodies are not here —
 //! those are lifted from `index.js`.
@@ -75,6 +75,53 @@ pub struct CiCircuitSig {
 }
 
 impl ContractInfo {
+    /// Every enum type the contract's ledger, witnesses and circuits
+    /// name, once each, in the order they first appear.
+    #[must_use]
+    pub fn enums(&self) -> Vec<(String, Vec<String>)> {
+        fn walk(ty: &TypeDescriptor, out: &mut Vec<(String, Vec<String>)>) {
+            match ty {
+                TypeDescriptor::Enum { name, elements } => {
+                    if !out.iter().any(|(n, _)| n == name) {
+                        out.push((name.clone(), elements.clone()));
+                    }
+                }
+                TypeDescriptor::Struct { elements, .. } => {
+                    for f in elements {
+                        walk(&f.field_type, out);
+                    }
+                }
+                TypeDescriptor::Tuple { types } => {
+                    for t in types {
+                        walk(t, out);
+                    }
+                }
+                TypeDescriptor::Vector { elt_type, .. } => walk(elt_type, out),
+                TypeDescriptor::Alias { of, .. } => walk(of, out),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for field in &self.ledger {
+            for ty in field.storage.types() {
+                walk(ty, &mut out);
+            }
+        }
+        for w in &self.witnesses {
+            for a in &w.arguments {
+                walk(&a.arg_type, &mut out);
+            }
+            walk(&w.result_type, &mut out);
+        }
+        for c in &self.circuits {
+            for a in &c.arguments {
+                walk(&a.arg_type, &mut out);
+            }
+            walk(&c.result_type, &mut out);
+        }
+        out
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         let bytes = std::fs::read(path).map_err(|source| LiftError::Io {
             path: path.to_path_buf(),

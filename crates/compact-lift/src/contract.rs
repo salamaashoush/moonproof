@@ -63,7 +63,7 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<MoonIr> {
 
     let allocator = Allocator::with_capacity(source.len().saturating_mul(2));
     let program = parse::parse_module(&allocator, &source, &js_path)?;
-    let descriptors = Descriptors::extract(&program)?;
+    let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
     assemble(&program, &descriptors, &info)
 }
 
@@ -75,7 +75,7 @@ pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> 
     let info = ContractInfo::from_bytes(contract_info_json.as_bytes(), info_path)?;
     let allocator = Allocator::with_capacity(js_source.len().saturating_mul(2));
     let program = parse::parse_module(&allocator, js_source, js_path)?;
-    let descriptors = Descriptors::extract(&program)?;
+    let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
     assemble(&program, &descriptors, &info)
 }
 

@@ -979,6 +979,19 @@ impl Storage {
             Self::HistoricMerkleTree { .. } => "HistoricMerkleTree",
         }
     }
+    /// The value types the storage holds (a map's key and value).
+    #[must_use]
+    pub fn types(&self) -> Vec<&TypeDescriptor> {
+        match self {
+            Self::Counter => Vec::new(),
+            Self::Map { key, value } => vec![key, value],
+            Self::Cell { of }
+            | Self::Set { of }
+            | Self::List { of }
+            | Self::MerkleTree { of }
+            | Self::HistoricMerkleTree { of } => vec![of],
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

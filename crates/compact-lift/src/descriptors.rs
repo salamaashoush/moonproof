@@ -115,19 +115,33 @@ impl Descriptors {
     /// Walk the module top-level and resolve every descriptor + struct
     /// class.
     pub fn extract(program: &Program<'_>) -> Result<Self> {
+        Self::extract_with_enums(program, Vec::new())
+    }
+
+    /// Like [`Self::extract`], with `known_enums` (name and variants)
+    /// tried after the exported enums the JS declares. Only exported
+    /// enums appear in `index.js`; `contract-info.json` names the rest.
+    pub fn extract_with_enums(
+        program: &Program<'_>,
+        known_enums: Vec<(String, Vec<String>)>,
+    ) -> Result<Self> {
         let mut by_id: Vec<TypeDescriptor> = Vec::new();
         let mut align_bytes: Vec<Option<u32>> = Vec::new();
         // Class identifier (`_Either_0`) → its resolved Struct/Enum
         // descriptor, available the moment `new _Either_0()` appears.
         let mut classes: IndexMap<String, (TypeDescriptor, Option<u32>)> = IndexMap::new();
-        // Exported TypeScript-style enum IIFEs (`export var State; (function (State) { ... })`)
-        // in source order, matched to `new CompactTypeEnum(maxVal, align)`.
-        let mut enums: Vec<(String, Vec<String>)> = Vec::new();
+        // Enums by name and variants, matched to `new CompactTypeEnum(maxVal,
+        // align)` by variant count: the known ones, then any exported
+        // TypeScript-style enum IIFE (`export var State; (function (State) { ... })`)
+        // not already among them.
+        let mut enums: Vec<(String, Vec<String>)> = known_enums;
 
         for stmt in &program.body {
             match stmt {
                 Statement::ExpressionStatement(expr_stmt) => {
-                    if let Some((name, variants)) = extract_enum_iife(&expr_stmt.expression) {
+                    if let Some((name, variants)) = extract_enum_iife(&expr_stmt.expression)
+                        && !enums.iter().any(|(known, _)| *known == name)
+                    {
                         enums.push((name, variants));
                     }
                 }

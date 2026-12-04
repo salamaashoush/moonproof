@@ -667,8 +667,9 @@ fn apply_use_sites(
                 if entry.args.len() < c.params.len() {
                     entry.args.resize(c.params.len(), UNKNOWN);
                 }
-                if matches!(entry.args[i], TypeDescriptor::Unknown) {
-                    entry.args[i] = t.clone();
+                let picked = pick_type(entry.args[i].clone(), t.clone());
+                if type_differs(&entry.args[i], &picked) {
+                    entry.args[i] = picked;
                     changed = true;
                 }
             }
@@ -3084,10 +3085,14 @@ fn opt(t: TypeDescriptor) -> Option<TypeDescriptor> {
     }
 }
 
+/// The JS spells an enum value as its variant index, so a numeric type
+/// learned from such a literal yields to an enum seen elsewhere.
 fn pick_type(a: TypeDescriptor, b: TypeDescriptor) -> TypeDescriptor {
     if matches!(a, TypeDescriptor::Unknown)
-        || (matches!(types::unwrap_alias(&a), TypeDescriptor::Uint { .. })
-            && matches!(types::unwrap_alias(&b), TypeDescriptor::Enum { .. }))
+        || (matches!(
+            types::unwrap_alias(&a),
+            TypeDescriptor::Uint { .. } | TypeDescriptor::Field
+        ) && matches!(types::unwrap_alias(&b), TypeDescriptor::Enum { .. }))
     {
         b
     } else {
