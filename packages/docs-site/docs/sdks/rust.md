@@ -25,7 +25,6 @@ moonproof-testkit = "0.2"
 
 - **`zkir-check` (default on in `moonproof-testkit` and `moonproof-simulator`):** Compiles contracts to ZKIR v3.2 and verifies live circuit transcripts via `set_zkir_check(true)`.
 - **`network` (opt-in on `moonproof-testkit`):** Enables `NetworkChain` (proving, wallet signing, and submission against `localdev`, `preview`, `preprod`, or `mainnet`).
-- **`ledger8` (opt-in on `moonproof-testkit` and `moonproof-simulator`):** Switches the isolated `moonproof-ledger` dependency from Ledger 9 (default) to Ledger 8 compatibility builds.
 
 Import the prelude in application code:
 

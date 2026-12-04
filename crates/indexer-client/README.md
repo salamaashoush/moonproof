@@ -70,7 +70,7 @@ The schema is vendored from `midnightntwrk/midnight-indexer` at `indexer-api/gra
 
 ```bash
 bun run schema:indexer              # from main
-bun run schema:indexer ledger-8     # from a specific ref
+bun run schema:indexer v4.4.101     # from a specific ref
 # or directly:
 bash scripts/sync-indexer-schema.sh [ref]
 ```

@@ -151,7 +151,7 @@ layout: default
 <div class="arch-arrow">▼</div>
 
 <div class="arch-bar" style="background: rgba(79, 70, 229, 0.25); border: 1px solid rgba(129, 140, 248, 0.55); color: #e0e7ff;">
-  <code>crates/ledger</code> — Isolated Dual Ledger 8 &amp; 9 Facade (<code>xtask check-ledger-boundary</code>)
+  <code>crates/ledger</code> — Isolated Ledger 9 Facade (<code>xtask check-ledger-boundary</code>)
 </div>
 
 <div class="arch-arrow">▼</div>

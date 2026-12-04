@@ -47,7 +47,7 @@ moonproof dev stop
 | Layer | Crates / Directories | Role |
 |---|---|---|
 | **CLI & Orchestration** | `crates/cli`, `crates/config`, `crates/session`, `crates/harness`, `crates/console` | Single-binary `moonproof` CLI (32 commands), layered `moonproof.toml`, sans-I/O `DeployMachine` + atomic journals, Bollard devnet harness, interactive console |
-| **Ledger Isolation** | `crates/ledger` | **Sole crate** permitted to depend on `midnight-*` crates (Ledger 9 default, optional `ledger8` feature); enforced by `cargo xtask check-ledger-boundary` |
+| **Ledger Isolation** | `crates/ledger` | **Sole crate** permitted to depend on `midnight-*` crates (ledger 9); enforced by `cargo xtask check-ledger-boundary` |
 | **Runtime, IR & Compiler** | `crates/runtime-ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` | WASM-safe IR executor, zero-cost-when-off tracer & coverage, OXC `contract/index.js` lifter, pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation |
 | **Audit, Profile & Sim** | `crates/contracts`, `crates/simulator`, `crates/testkit`, `crates/test`, `crates/test-macros` | `MP001`–`MP005` static privacy auditor, 5D ZKIR/DUST profiler, offline simulator, multi-process coverage & audit aggregation, Rust test macros |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR prover with automatic ZSwap/DUST key & SRS resolution, local/remote backend, Midnight-compatible Axum HTTP server (`:6300`) |

@@ -1,6 +1,6 @@
 # CLI Reference
 
-> Auto-generated directly from `moonproof 0.2.1` via `bun run docs:generate`. Do not edit by hand.
+> Auto-generated directly from `moonproof 0.2.2` via `bun run docs:generate`. Do not edit by hand.
 
 ## Global Options & Automation
 
@@ -2045,9 +2045,6 @@ Options:
           - never:  Never emit ANSI color escapes
           
           [default: auto]
-
-      --ledger <LEDGER>
-          Ledger generation to bring up: `8` (mainnet's) or `9` (release-candidate across node, indexer and proof-server). Defaults to the generation this binary was built against
 
       --log-format <LOG_FORMAT>
           Diagnostic log format on stderr

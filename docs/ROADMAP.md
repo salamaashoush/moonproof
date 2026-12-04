@@ -37,5 +37,3 @@ Midnight dApps and wallets depend on both Substrate WebSocket RPC (`PolkadotNode
 
 ### 3. Ledger & Distribution Follow-Ups
 - **Publish `compactc` `0.36.1-runtime-ir.1` fork release** and publish `@moonproof/node` / `@moonproof/runtime` / `@moonproof/sdk` packages to npm with prebuilt NAPI platform binaries.
-- **Blockfrost mainnet/preprod network presets** with configurable `project_id` support in `moonproof.toml`.
-- **Single-binary dual Ledger 8 / Ledger 9 runtime dispatch** for reading pre-fork Ledger 8 history without recompiling with `--features moonproof-cli/ledger8`.

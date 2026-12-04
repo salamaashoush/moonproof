@@ -108,7 +108,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
-| **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Exposes stable internal types and switches ledger generations (Ledger 9 default, optional `ledger8` feature). |
+| **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
 | **Runtime & MoonVM** | `crates/runtime-ir`, `crates/runtime`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |

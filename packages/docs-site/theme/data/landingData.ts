@@ -337,7 +337,7 @@ moonproof deploy --network preprod`,
         tone: 'accent',
       },
       {
-        text: '▸ Devnet        Bollard warm-cache sandbox · Ledger 8 & 9 ready',
+        text: '▸ Devnet        Bollard warm-cache sandbox · Ledger 9 ready',
         tone: 'muted',
       },
     ],
@@ -776,7 +776,7 @@ moonproof test --privacy-audit=fail --coverage`,
       },
       {
         title: 'Zero-compose Bollard devnets',
-        detail: 'Warm-cache local sandboxes for Ledger 8 and 9.',
+        detail: 'Warm-cache local Ledger 9 sandboxes.',
       },
       {
         title: 'Indexer v4 & MCP',

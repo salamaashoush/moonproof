@@ -31,7 +31,7 @@ Pick the workflow that matches how your team builds on Midnight:
 
 | Component | Crate / package / command | Purpose |
 | --- | --- | --- |
-| **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. Includes the interactive `console` REPL, 9-language `run` script runner, `moonproof wallet serve` (14 HTTP routes), and dual Ledger 8 & Ledger 9 support (`moonproof dev start --ledger 8\|9`). |
+| **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. Includes the interactive `console` REPL, 9-language `run` script runner, `moonproof wallet serve` (14 HTTP routes). |
 | **Universal Wallet & React UI Stack** | `@moonproof/{wallet,wallet-ui,react,extension}`, `moonproof-dapp-bridge`, `moonproof wallet serve` | Headless CAIP-372 discovery, Shadow DOM modal UI, React hooks, 14-route HTTP wallet daemon, local `moonproof-dapp-bridge` relay, Flutter desktop/mobile wallets, and zero-key Chrome MV3 companion extension. See [Web & React](/wallet/web-and-react), [Wallet Server](/wallet/wallet-server), and [Desktop, Mobile & Extension](/wallet/desktop-mobile-and-extension). |
 | **Browser Web Playground IDE** | `playground-wasm` | Zero-install browser IDE combining Ledger 9 MoonVM simulation, LSP diagnostics, privacy auditing, 5D profiling, and multi-language codegen. See [Web Playground IDE](/guides/playground). |
 | **MoonVM Bytecode Executor** | `moonproof-runtime` (`crates/runtime`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
@@ -43,7 +43,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | **Compact Package Manager** | `moonproof pkg` | Node-free dependency manager (`path`, `git`, HTTPS `npm` tarballs with custom `--registry`) with canonical SHA-256 `moonproof.lock`, offline cache, pragma checks, and automatic `COMPACT_PATH` wiring. |
 | **Sans-I/O Deployer & Session Engine** | `moonproof deploy` (`crates/contracts`, `crates/session`) | Sans-I/O `DeployMachine` and `@`-sentinel engine (`@wallet`, `@contract:<name>`, `@domain:<label>`, `@hex32:<value>`, `@now`, `@nonce`) with crash-safe atomic `.moonproof/deployments/<network>.toml` journals, `--resume`, and incremental verifier-key maintenance passes. |
 | **Indexer v4 Client** | `moonproof-indexer` (`crates/indexer`) | Typed GraphQL HTTP and WebSocket client covering all 9 Midnight Indexer v4 subscriptions (blocks, contract actions, shielded/unshielded/DUST sync, and transaction status). |
-| **Zero-Compose Ephemeral Sandboxes** | `moonproof-harness` (`crates/harness`) | Direct Bollard Docker orchestration for `moonproof dev` and `moonproof test --integration` with dual Ledger 8/9 stacks, no `docker-compose.yml` required, and `docker commit` warm-cache snapshots. |
+| **Zero-Compose Ephemeral Sandboxes** | `moonproof-harness` (`crates/harness`) | Direct Bollard Docker orchestration for `moonproof dev` and `moonproof test --integration` with no `docker-compose.yml` required, and `docker commit` warm-cache snapshots. |
 | **9-Language SDKs** | `moonproof` (Rust), `@moonproof/*` (TS/Node/WASM), UniFFI, FRB | Typed contract codegen and shared simulator/client APIs for Rust, TypeScript/JS, Python, Go, Kotlin, Swift, C#, Ruby, and [Dart/Flutter](/sdks/dart-flutter). |
 | **Native MCP Server & Agent Skills** | `moonproof mcp`, `moonproof agent init` | Zero-Node stdio JSON-RPC 2.0 MCP server with 6 atomic tools, 4 MCP resources, and 3 progressive-disclosure Compact Agent Skill bundles. |
 
@@ -1316,15 +1316,11 @@ moonproof faucet --address mn_addr_preview1... --network preview --timeout 180
 Manage the local Docker Midnight harness (node, indexer, and optional proof server) with `moonproof dev`:
 
 ```bash title="Shell"
-# Start the local devnet (default ledger generation)
+# Start the local devnet
 moonproof dev start
 
 # Skip the ~2 GiB proof-server container (use in-process proving or `moonproof prove serve`)
 moonproof dev start --no-proof-server
-
-# Pin ledger generation 8 (mainnet) or 9 (release candidate)
-moonproof dev start --ledger 8
-moonproof dev start --ledger 9
 
 # Inspect status, stream service logs, wipe volumes, or full reset
 moonproof dev status
@@ -3435,7 +3431,6 @@ moonproof-testkit = "0.2"
 
 - **`zkir-check` (default on in `moonproof-testkit` and `moonproof-simulator`):** Compiles contracts to ZKIR v3.2 and verifies live circuit transcripts via `set_zkir_check(true)`.
 - **`network` (opt-in on `moonproof-testkit`):** Enables `NetworkChain` (proving, wallet signing, and submission against `localdev`, `preview`, `preprod`, or `mainnet`).
-- **`ledger8` (opt-in on `moonproof-testkit` and `moonproof-simulator`):** Switches the isolated `moonproof-ledger` dependency from Ledger 9 (default) to Ledger 8 compatibility builds.
 
 Import the prelude in application code:
 
@@ -4943,7 +4938,7 @@ When running `dart test` locally against an unreleased Moonproof checkout, build
 
 # CLI Reference
 
-> Auto-generated directly from `moonproof 0.2.1` via `bun run docs:generate`. Do not edit by hand.
+> Auto-generated directly from `moonproof 0.2.2` via `bun run docs:generate`. Do not edit by hand.
 
 ## Global Options & Automation
 
@@ -6988,9 +6983,6 @@ Options:
           - never:  Never emit ANSI color escapes
           
           [default: auto]
-
-      --ledger <LEDGER>
-          Ledger generation to bring up: `8` (mainnet's) or `9` (release-candidate across node, indexer and proof-server). Defaults to the generation this binary was built against
 
       --log-format <LOG_FORMAT>
           Diagnostic log format on stderr
@@ -12514,7 +12506,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
-| **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Exposes stable internal types and switches ledger generations (Ledger 9 default, optional `ledger8` feature). |
+| **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
 | **Runtime & MoonVM** | `crates/runtime-ir`, `crates/runtime`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |

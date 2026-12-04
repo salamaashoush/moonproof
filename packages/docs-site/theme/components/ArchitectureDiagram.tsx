@@ -131,7 +131,7 @@ export function ArchitectureDiagram() {
               </h3>
               <p className="mp-arch-core-sub">
                 3-way differential conformance across 16 fixtures guarantees
-                bit-identical Ledger 8 &amp; 9 execution across native binaries,
+                bit-identical Ledger 9 execution across native binaries,
                 daemons, SDKs, and WASM.
               </p>
             </div>

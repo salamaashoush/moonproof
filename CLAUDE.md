@@ -5,7 +5,7 @@
 Rust workspace with multiple crates + npm packages:
 
 - `crates/cli` — `moonproof`: single-binary CLI (32 commands: project scaffolding, Compact package manager, build/codegen/test/check/audit/profile/fmt/fixup/lsp/mcp/agent, deploy/verify/contract, harness lifecycle, keystore, wallet, faucet, toolchain pinning, layered XDG config, doctor diagnostics). Library + binary; benches and tests reuse internal modules via `moonproof_cli::`.
-- `crates/ledger` — `moonproof-ledger`: sole workspace crate allowed to import `midnight-*` crates (Ledger 9 default, optional `ledger8` feature); enforced by `cargo xtask check-ledger-boundary`.
+- `crates/ledger` — `moonproof-ledger`: sole workspace crate allowed to import `midnight-*` crates (ledger 9); enforced by `cargo xtask check-ledger-boundary`.
 - `crates/prover` — `moonproof-prover`: ProverEngine with built-in ZSwap/Dust key resolution, wraps Midnight ZKIR v2/v3
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
@@ -69,7 +69,7 @@ cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 
 ## Contract key locations
 
-On ledger 9 a contract call's preimage names its keys `contract:<address hex>/<circuit>?vk=<sha256 of the tagged deployed verifier key>`, the midnight-js 5 grammar. Rust (`crates/contracts/src/key_location.rs`) and the SDK both resolve by matching the verifier key, never by circuit name alone; the ledger-8 build keeps bare circuit ids. `midnight/...` locations are built-ins the prover resolves itself.
+A contract call's preimage names its keys `contract:<address hex>/<circuit>?vk=<sha256 of the tagged deployed verifier key>`, the midnight-js 5 grammar. Rust (`crates/contracts/src/key_location.rs`) and the SDK both resolve by matching the verifier key, never by circuit name alone; a bare circuit id is refused. `midnight/...` locations are built-ins the prover resolves itself.
 
 ## Built-in Key Resolution
 
@@ -109,53 +109,44 @@ All endpoints match the official Midnight proof-server binary protocol:
 
 ## Ledger crates go through `crates/ledger` — never directly
 
-moonproof builds against **two** Midnight ledger generations. They are
-separate crate graphs (`midnight-ledger` vs `midnight-ledger-v9`, plus
-five siblings that went semver-major between them, `midnight-storage`
-among them), and which one a build targets is a feature on
-`moonproof-ledger`:
-
-```bash
-cargo build --workspace                                  # ledger 9 (default)
-cargo build --workspace --features moonproof-cli/ledger8  # ledger 8
-```
-
-`moonproof-cli` sits above every crate that needs a generation-specific
-`cfg`, and cargo unifies features across the graph, so its `ledger8`
-feature retargets the whole workspace. `ledger8` wins when both are on,
-because a default can never be switched off from below. A crate that
-gains such a `cfg` must add its own `ledger8 = ["moonproof-ledger/ledger8", ...]`
-and be listed in the CLI's.
-
-Ledger 9 is the default because every live network has run it since the
-November 2026 hard fork (mainnet 6 Nov, preview relaunched 7 Nov,
-preprod 9 Nov); ledger 8 transactions are rejected. Ledger 8 stays for
-reading pre-fork history on mainnet and preprod.
+moonproof builds against ledger 9, which every live network has run
+since the November 2026 hard fork; the network rejects ledger-8
+transactions. There is one generation and no ledger feature.
 
 **Only `crates/ledger` may name a `midnight-*` package.** Everything
-else imports from the facade:
+else imports from the facade, which re-exports the upstream crates
+under names without a version:
 
 ```rust
 use moonproof_ledger::{ledger, zswap, coin_structure, transient_crypto};
-use moonproof_ledger::{base_crypto, serialize, storage, zkir};
+use moonproof_ledger::{base_crypto, serialize, storage, zkir_v3};
 use moonproof_ledger::Db;                 // InMemoryDB, spelled once
 ```
 
-A crate that reaches for `midnight_ledger::…` directly pins itself to
-one generation and silently drops out of the other build. Enforced by
-`cargo xtask check-ledger-boundary`, which fails on any `midnight-*`
-dependency or `midnight_*::` path outside the facade.
+That keeps a ledger upgrade (ledger 10 is already in release candidates
+upstream) a change to the facade and the root pins, not to every
+caller. Enforced by `cargo xtask check-ledger-boundary`, which fails on
+any `midnight-*` dependency or `midnight_*::` path outside the facade.
 
-Adding a ledger crate: declare it in the root `[workspace.dependencies]`
-(twice, `-8` / `-9` suffixed, if the two generations disagree on the
-major), wire it into `crates/ledger/Cargo.toml` behind the right
-feature, re-export it from `crates/ledger/src/lib.rs`, and add its name
-to `LEDGER_CRATES` in `xtask/src/check_ledger_boundary.rs`.
+Call upstream APIs directly through the facade. The facade's own
+helpers exist only where upstream has no equivalent: the
+verifier-key slot helpers (a transient-crypto 3 key lives in an
+operation's `v3` slot, which the maintenance enums call `V4`), the raw
+signature helpers, and `foreign_curve`.
 
-Where the generations differ in *behaviour* rather than in types,
-branch on `moonproof_ledger::ERA` (or `HAS_ZKIR_V3`) rather than on a
-`cfg`, so both compilations still see the divergence. In a `cfg`, spell
-ledger 9 as `not(feature = "ledger8")`.
+Ledger 9 still carries the older proof stack: the built-in zswap and
+dust circuits are ZKIR v2 (minor 0) with transient-crypto 2.x keys, and
+contracts whose key sits in the `v2` slot still verify. So the prover
+keeps the `zkir_v2` / `transient_crypto_old` path beside `zkir_v3`.
+
+History before the fork (mainnet before 6 Nov 2026, preprod below block
+3,348,434) is ledger-8 encoded and unreadable here. Dust sync starts at
+the fork; shielded sync stops with `WalletError::PreForkHistory`.
+
+Adding a ledger crate: declare it in the root `[workspace.dependencies]`,
+add it to `crates/ledger/Cargo.toml`, re-export it from
+`crates/ledger/src/lib.rs`, and add its name to `LEDGER_CRATES` in
+`xtask/src/check_ledger_boundary.rs`.
 
 ## Code Standards
 

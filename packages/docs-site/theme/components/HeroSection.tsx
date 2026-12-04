@@ -47,7 +47,7 @@ export function HeroSection() {
         <div className="mp-hero-copy">
           <Link href="/reference/architecture" className="mp-status-pill">
             <span className="mp-status-dot" aria-hidden="true" />
-            <span>Ledger 8 &amp; 9 · CLI · Wallets · Playground · 9 SDKs</span>
+            <span>Ledger 9 · CLI · Wallets · Playground · 9 SDKs</span>
             <span className="mp-status-arrow" aria-hidden="true">
               →
             </span>

@@ -15,19 +15,17 @@ Three upstream sources tracked:
 
 ## Version pins
 
-moonproof builds against ledger 9 by default, the generation every live
-network has run since the November 2026 hard fork; ledger 8 stays
-behind the `ledger8` feature for reading pre-fork history. npm packages
-moved to the `@midnightntwrk` scope with midnight-js 5 and ledger-v9.
+moonproof builds against ledger 9, the generation every live network has
+run since the November 2026 hard fork. npm packages moved to the
+`@midnightntwrk` scope with midnight-js 5 and ledger-v9.
 
 | What | Pinned here | Where |
 |---|---|---|
-| ledger 9 crates | `midnight-ledger-v9` 1.0.2, zswap 9.0.1, onchain-runtime 4.0.1, coin-structure 3.0.1, transient-crypto 3.1.0, storage 3.1.0 | `Cargo.toml` (`-9` suffixed) |
-| ledger 8 crates | `midnight-ledger` 8.1.3, zswap 8.1.3, onchain-runtime 3.1.2, coin-structure 2.0.2, transient-crypto 2.2.0, storage 2.0.5 | `Cargo.toml` (`-8` suffixed) |
-| ZKIR | `midnight-zkir` 2.2.0 (v1/v2) and 3.2.1 (v3, as `midnight-zkir-v3`) | `Cargo.toml` |
+| ledger 9 crates | `midnight-ledger-v9` 1.0.2, zswap 9.0.1, onchain-runtime 4.0.1, coin-structure 3.0.1, transient-crypto 3.1.0, storage 3.1.0 | `Cargo.toml` |
+| ZKIR | `midnight-zkir` 2.2.0 (v2, built-in circuits; with transient-crypto 2.2.0) and 3.2.1 (v3) | `Cargo.toml` |
 | midnight-js | `@midnightntwrk/midnight-js-types` and `-protocol` 5.0.3 (ledger-v9 1.0.2 through `-protocol/v9`) | `packages/sdk/package.json` |
 | midnight-node image | 2.1.101 | `crates/harness/src/spec.rs`, `harness/standalone.yml` |
-| indexer-standalone image | 4.4.101 (serves both generations) | same |
+| indexer-standalone image | 4.4.101 | same |
 | proof-server image | 9.0.2 | same |
 | indexer GraphQL schema | v4.4.101 | `scripts/sync-indexer-schema.sh` writes `crates/indexer-client/graphql/schema.graphql` |
 | compactc fork | 0.36.1-runtime-ir.1 (upstream compactc 0.36.1, language 0.28.0, runtime 0.21.0) | `crates/cli/src/toolchain/install.rs` |

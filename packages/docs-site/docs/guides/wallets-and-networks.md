@@ -193,15 +193,11 @@ moonproof faucet --address mn_addr_preview1... --network preview --timeout 180
 Manage the local Docker Midnight harness (node, indexer, and optional proof server) with `moonproof dev`:
 
 ```bash title="Shell"
-# Start the local devnet (default ledger generation)
+# Start the local devnet
 moonproof dev start
 
 # Skip the ~2 GiB proof-server container (use in-process proving or `moonproof prove serve`)
 moonproof dev start --no-proof-server
-
-# Pin ledger generation 8 (mainnet) or 9 (release candidate)
-moonproof dev start --ledger 8
-moonproof dev start --ledger 9
 
 # Inspect status, stream service logs, wipe volumes, or full reset
 moonproof dev status
