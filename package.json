@@ -1,8 +1,8 @@
 {
   "name": "moonproof",
   "private": true,
-  "version": "0.1.0",
-  "description": "Third-party ZK proof generation toolkit for the Midnight blockchain — desktop app, HTTP server, and Node.js SDK",
+  "version": "0.2.0",
+  "description": "Third-party ZK proof generation toolkit for the Midnight blockchain \u2014 desktop app, HTTP server, and Node.js SDK",
   "type": "module",
   "workspaces": [
     "packages/runtime",

@@ -30,7 +30,7 @@
     },
     "packages/docs-site": {
       "name": "@moonproof/docs-site",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@rspress/core": "^2.0.10",
         "mermaid": "^12.4.1",
@@ -46,11 +46,11 @@
     },
     "packages/extension": {
       "name": "@moonproof/extension",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "packages/midnight-js-provider": {
       "name": "@moonproof/midnight-js-provider",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@moonproof/sdk": "workspace:*",
       },
@@ -60,7 +60,7 @@
     },
     "packages/node": {
       "name": "@moonproof/node",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@napi-rs/cli": "^3.11.1",
         "@types/node": "^26.6.7",
@@ -68,17 +68,17 @@
         "typescript": "^7.0.2",
       },
       "optionalDependencies": {
-        "@moonproof/node-darwin-arm64": "0.1.0",
-        "@moonproof/node-darwin-x64": "0.1.0",
-        "@moonproof/node-linux-arm64-gnu": "0.1.0",
-        "@moonproof/node-linux-x64-gnu": "0.1.0",
-        "@moonproof/node-win32-arm64-msvc": "0.1.0",
-        "@moonproof/node-win32-x64-msvc": "0.1.0",
+        "@moonproof/node-darwin-arm64": "0.2.0",
+        "@moonproof/node-darwin-x64": "0.2.0",
+        "@moonproof/node-linux-arm64-gnu": "0.2.0",
+        "@moonproof/node-linux-x64-gnu": "0.2.0",
+        "@moonproof/node-win32-arm64-msvc": "0.2.0",
+        "@moonproof/node-win32-x64-msvc": "0.2.0",
       },
     },
     "packages/react": {
       "name": "@moonproof/react",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@moonproof/wallet": "workspace:*",
         "@moonproof/wallet-ui": "workspace:*",
@@ -89,24 +89,24 @@
     },
     "packages/runtime": {
       "name": "@moonproof/runtime",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@napi-rs/cli": "^3.11.1",
         "@types/node": "^26.6.7",
         "typescript": "^7.0.2",
       },
       "optionalDependencies": {
-        "@moonproof/runtime-darwin-arm64": "0.1.0",
-        "@moonproof/runtime-darwin-x64": "0.1.0",
-        "@moonproof/runtime-linux-arm64-gnu": "0.1.0",
-        "@moonproof/runtime-linux-x64-gnu": "0.1.0",
-        "@moonproof/runtime-win32-arm64-msvc": "0.1.0",
-        "@moonproof/runtime-win32-x64-msvc": "0.1.0",
+        "@moonproof/runtime-darwin-arm64": "0.2.0",
+        "@moonproof/runtime-darwin-x64": "0.2.0",
+        "@moonproof/runtime-linux-arm64-gnu": "0.2.0",
+        "@moonproof/runtime-linux-x64-gnu": "0.2.0",
+        "@moonproof/runtime-win32-arm64-msvc": "0.2.0",
+        "@moonproof/runtime-win32-x64-msvc": "0.2.0",
       },
     },
     "packages/sdk": {
       "name": "@moonproof/sdk",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@midnightntwrk/midnight-js-protocol": "5.0.3",
         "@midnightntwrk/midnight-js-types": "5.0.3",
@@ -120,18 +120,18 @@
     },
     "packages/test": {
       "name": "@moonproof/test",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@moonproof/node": "workspace:*",
       },
     },
     "packages/wallet": {
       "name": "@moonproof/wallet",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
     "packages/wallet-ui": {
       "name": "@moonproof/wallet-ui",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "peerDependencies": {
         "@barqjs/arc": ">=0.2.0-next.4",
         "@barqjs/aria": ">=0.2.0-next.4",
@@ -139,7 +139,7 @@
         "@barqjs/css": ">=0.2.0-next.4",
         "@barqjs/lucide": ">=0.2.0-next.4",
         "@barqjs/web": ">=0.2.0-next.4",
-        "@moonproof/wallet": "^0.1.0",
+        "@moonproof/wallet": "^0.2.0",
       },
       "optionalPeers": [
         "@barqjs/arc",
@@ -152,7 +152,7 @@
     },
     "packages/wasm": {
       "name": "@moonproof/wasm",
-      "version": "0.1.0",
+      "version": "0.2.0",
     },
   },
   "packages": {
