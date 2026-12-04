@@ -186,14 +186,19 @@ fn mint_shape(slot: i128) -> Vec<String> {
     ]
 }
 
-/// The claim-nullifier / claim-coin family: `swap idx push-cell push-null
-/// ins swap`, distinguished only by the slot index.
+/// The claim-nullifier / claim-coin family, distinguished only by the
+/// slot index. The pushed one-element array is indexed by the claim's
+/// own membership, so a repeated claim reads out of bounds and fails.
 fn claim_shape(slot: i128) -> Vec<String> {
     vec![
         "swap:0".into(),
         format!("idx:align{slot}"),
         "push:cell".into(),
-        "push:null".into(),
+        "push:array".into(),
+        "dup:2".into(),
+        "dup:2".into(),
+        "member".into(),
+        "idx:stack".into(),
         "ins:2".into(),
         "swap:0".into(),
     ]
@@ -296,15 +301,13 @@ const FIXED_SHAPES: &[FixedShape] = &[
             "idx:align6",
             "dup:0",
             "type",
+            "branch:2",
             "push:cell",
-            "eq",
-            "branch:4",
-            "push:cell",
-            "swap:0",
-            "concat:0",
-            "jmp:2",
+            "jmp:3",
             "pop",
             "push:cell",
+            "push:cell",
+            "popeq",
             "popeq",
         ],
         "caller",

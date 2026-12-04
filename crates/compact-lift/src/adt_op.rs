@@ -24,6 +24,7 @@ use crate::value_encode::descriptor_to_value;
 enum Access {
     Read,
     Member,
+    CheckRoot,
     Write,
     Insert,
     Increment,
@@ -34,6 +35,7 @@ impl Access {
         match self {
             Access::Read => "read",
             Access::Member => "member",
+            Access::CheckRoot => "checkRoot",
             Access::Write => "write",
             Access::Insert => "insert",
             Access::Increment => "increment",
@@ -42,7 +44,7 @@ impl Access {
 
     fn op_class(self) -> &'static str {
         match self {
-            Access::Read | Access::Member => "read",
+            Access::Read | Access::Member | Access::CheckRoot => "read",
             Access::Write => "write",
             Access::Insert | Access::Increment => "update",
         }
@@ -62,6 +64,14 @@ fn op_name(instr: &VmInstr) -> Option<&str> {
 fn infer_access(vm_ops: &[VmInstr], storage: &Storage) -> Access {
     let names: Vec<&str> = vm_ops.iter().filter_map(op_name).collect();
     let has = |n: &str| names.contains(&n);
+
+    // `checkRoot` compares a digest with the tree's root, or looks it up
+    // among a historic tree's past roots.
+    match storage {
+        Storage::MerkleTree { .. } if has("root") && !has("ins") => return Access::CheckRoot,
+        Storage::HistoricMerkleTree { .. } if has("member") => return Access::CheckRoot,
+        _ => {}
+    }
 
     // A `member` test reads a Set / Map membership flag.
     if has("member") {
@@ -167,7 +177,7 @@ fn literal_field_path(indices: &[u32]) -> Vec<PathElement> {
 fn result_type(access: Access, storage: &Storage) -> TypeDescriptor {
     match access {
         Access::Read => LiftCtx::read_result_type(storage),
-        Access::Member => TypeDescriptor::Boolean,
+        Access::Member | Access::CheckRoot => TypeDescriptor::Boolean,
         // Mutations return unit.
         Access::Write | Access::Insert | Access::Increment => {
             TypeDescriptor::Tuple { types: Vec::new() }
@@ -229,6 +239,7 @@ fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Vec<VmInst
 /// recovered from the recipe's navigation index.
 pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtOpInvocation> {
     let field = target_field(&vm_ops, ctx, "reset")?;
+    let vm_ops = null_cell_default(vm_ops, &field.storage);
     let vm_ops = retype_contract_values(vm_ops, &field.storage);
     Ok(AdtOpInvocation {
         adt: LiftCtx::adt_of(&field.storage).to_owned(),
@@ -242,6 +253,37 @@ pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtO
         result_type: TypeDescriptor::Tuple { types: Vec::new() },
         vm_ops,
     })
+}
+
+/// A Cell's default is `(rt-null T)`, which compactc emits as a typed
+/// `vm:null`; the JS spells it `toValue(0n)` for an unsigned `T`, which
+/// lifts as a literal `align`. A Counter's default is a literal
+/// `align 0` in both, so only a Cell field's default cell is retyped.
+fn null_cell_default(vm_ops: Vec<VmInstr>, storage: &Storage) -> Vec<VmInstr> {
+    let Storage::Cell { of } = storage else {
+        return vm_ops;
+    };
+    vm_ops
+        .into_iter()
+        .map(|VmInstr(mut map)| {
+            let default_push = map.get("op").and_then(RuntimeValue::as_str) == Some("push")
+                && map.get("storage") == Some(&RuntimeValue::Bool(true));
+            if default_push
+                && let Some(RuntimeValue::Object(cell)) = map.get_mut("value")
+                && cell
+                    .get("value")
+                    .and_then(|v| v.get("vm"))
+                    .and_then(RuntimeValue::as_str)
+                    == Some("align")
+            {
+                let mut null = std::collections::BTreeMap::new();
+                null.insert("vm".to_owned(), RuntimeValue::String("null".to_owned()));
+                null.insert("type".to_owned(), descriptor_to_value(of));
+                cell.insert("value".to_owned(), RuntimeValue::Object(null));
+            }
+            VmInstr(map)
+        })
+        .collect()
 }
 
 /// Build an `AdtOpInvocation` guarded by `__compactRuntime.hasCoinCommitment(context, coin, recipient)`
