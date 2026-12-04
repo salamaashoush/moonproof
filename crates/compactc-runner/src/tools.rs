@@ -233,7 +233,7 @@ pub fn check_source_with_options(
     })?;
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
     let mut cmd = Command::new(&compactc);
-    cmd.arg("--skip-zk").arg("--vscode");
+    cmd.arg("--skip-zk").arg("--vscode").arg("--trace-passes");
     if let Some(compact_path) = build_compact_path(&options.compact_paths)? {
         cmd.arg("--compact-path").arg(compact_path);
     }
@@ -246,7 +246,7 @@ pub fn check_source_with_options(
     let raw_stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     let raw_stdout = String::from_utf8_lossy(&out.stdout);
     let combined = if raw_stderr.trim().is_empty() {
-        raw_stdout.as_ref()
+        crate::compiler_messages(&raw_stdout)
     } else {
         raw_stderr.as_str()
     };
@@ -265,6 +265,9 @@ pub fn check_source_with_options(
             severity: DiagnosticSeverity::Error,
             message: msg,
         });
+    }
+    if out.status.success() {
+        crate::keep_typed_ir(out_dir, &out.stdout)?;
     }
     Ok(CheckOutput {
         success: out.status.success(),

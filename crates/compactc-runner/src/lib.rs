@@ -184,49 +184,69 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
             stderr.trim()
         );
     }
-    let transcript = String::from_utf8_lossy(&out.stdout);
+    keep_typed_ir(out_dir, &out.stdout)
+}
+
+/// Write the typed program from a successful `compactc --trace-passes`
+/// run's stdout into `out_dir`'s [`TYPED_IR_FILE`], which every lift
+/// reads.
+///
+/// # Errors
+///
+/// When the transcript holds no typed program or the file cannot be
+/// written.
+pub fn keep_typed_ir(out_dir: &Path, stdout: &[u8]) -> Result<()> {
+    let transcript = String::from_utf8_lossy(stdout);
     let typed = pass_section(&transcript, TYPED_IR_PASS).ok_or_else(|| {
-        anyhow!(
-            "{} printed no `{TYPED_IR_PASS}` pass under --trace-passes",
-            compactc.display()
-        )
+        anyhow!("compactc printed no `{TYPED_IR_PASS}` pass under --trace-passes")
     })?;
     let typed_path = out_dir.join(TYPED_IR_FILE);
     if let Some(dir) = typed_path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    std::fs::write(&typed_path, typed)
-        .with_context(|| format!("write {}", typed_path.display()))?;
-    Ok(())
+    std::fs::write(&typed_path, typed).with_context(|| format!("write {}", typed_path.display()))
+}
+
+/// What compactc printed to stdout before its `--trace-passes`
+/// transcript: its own messages.
+#[must_use]
+pub fn compiler_messages(stdout: &str) -> &str {
+    let end = stdout
+        .match_indices('\n')
+        .map(|(i, _)| i + 1)
+        .chain(std::iter::once(0))
+        .filter(|&i| is_pass_header(stdout[i..].lines().next().unwrap_or_default()))
+        .min()
+        .unwrap_or(stdout.len());
+    &stdout[..end]
+}
+
+/// A transcript's pass header: a pass name alone on its line, `name:`.
+fn is_pass_header(line: &str) -> bool {
+    line.strip_suffix(':').is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
 }
 
 /// The text compactc printed under `<pass>:` in a `--trace-passes`
 /// transcript, up to the next pass header.
 fn pass_section<'a>(transcript: &'a str, pass: &str) -> Option<&'a str> {
-    let header = format!("\n{pass}:\n");
-    let start = transcript
-        .find(&header)
-        .map(|i| i + header.len())
-        .or_else(|| {
-            transcript
-                .strip_prefix(&header[1..])
-                .map(|_| header.len() - 1)
-        })?;
-    let rest = &transcript[start..];
-    let end = rest
-        .match_indices('\n')
-        .map(|(i, _)| i + 1)
-        .find(|&i| {
-            let line = rest[i..].lines().next().unwrap_or_default();
-            line.strip_suffix(':').is_some_and(|name| {
-                !name.is_empty()
-                    && name
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            })
-        })
-        .unwrap_or(rest.len());
-    Some(&rest[..end])
+    let header = format!("{pass}:");
+    let mut offset = 0;
+    let mut start = None;
+    for line in transcript.split_inclusive('\n') {
+        let text = line.trim_end_matches('\n');
+        match start {
+            None if text == header => start = Some(offset + line.len()),
+            Some(s) if is_pass_header(text) => return Some(&transcript[s..offset]),
+            _ => {}
+        }
+        offset += line.len();
+    }
+    start.map(|s| &transcript[s..])
 }
 
 /// Ensure `<out_dir>/contract.mpir` exists and is current: compile
@@ -384,6 +404,24 @@ fn compactc_in_version(version: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
+mod transcript_tests {
+    use super::*;
+
+    const TRACE: &str = "warning: something\ninfer-types:\n(program (a))\nprepare-for-typescript:\n(program\n  (b 1))\nprint-typescript:\n(program (c))\n";
+
+    #[test]
+    fn finds_one_pass_and_the_messages_before_the_trace() {
+        assert_eq!(
+            pass_section(TRACE, TYPED_IR_PASS),
+            Some("(program\n  (b 1))\n")
+        );
+        assert_eq!(pass_section(TRACE, "missing-pass"), None);
+        assert_eq!(compiler_messages(TRACE), "warning: something\n");
+        assert_eq!(compiler_messages("only messages\n"), "only messages\n");
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -402,11 +440,9 @@ mod tests {
         std::fs::create_dir_all(tmp.join("contract")).unwrap();
         std::fs::create_dir_all(tmp.join("compiler")).unwrap();
         std::fs::copy(dir.join("contract/index.js"), tmp.join("contract/index.js")).unwrap();
-        std::fs::copy(
-            dir.join("compiler/contract-info.json"),
-            tmp.join("compiler/contract-info.json"),
-        )
-        .unwrap();
+        for rel in ["compiler/contract-info.json", TYPED_IR_FILE] {
+            std::fs::copy(dir.join(rel), tmp.join(rel)).unwrap();
+        }
 
         let outcome = ensure_mpir(&tmp, &tmp.join("missing.compact")).unwrap();
         assert_eq!(outcome, CompileOutcome::Compiled);

@@ -191,6 +191,7 @@ pub async fn analyze_document_async(
     let mut cmd = tokio::process::Command::new(&compactc);
     cmd.arg("--skip-zk")
         .arg("--vscode")
+        .arg("--trace-passes")
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
@@ -207,7 +208,11 @@ pub async fn analyze_document_async(
     let mut diagnostics =
         compiler_output_to_diagnostics(&output, &source_path, &text, &index, tree.as_ref());
 
-    if output.status.success() {
+    let typed = output.status.success()
+        && moonproof_compactc_runner::keep_typed_ir(&out_dir, &output.stdout)
+            .inspect_err(|e| tracing::warn!("privacy audit skipped: {e:#}"))
+            .is_ok();
+    if typed {
         append_privacy_diagnostics(
             &uri,
             &source_path,
@@ -252,7 +257,7 @@ fn compiler_output_to_diagnostics(
     let raw_stderr = String::from_utf8_lossy(&output.stderr);
     let raw_stdout = String::from_utf8_lossy(&output.stdout);
     let combined = if raw_stderr.trim().is_empty() {
-        raw_stdout.as_ref()
+        moonproof_compactc_runner::compiler_messages(&raw_stdout)
     } else {
         raw_stderr.as_ref()
     };
