@@ -730,4 +730,134 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn rust_codegen_generic_contract_and_calls_supports_mock_and_custom_witnesses() {
+        let typed = load_typed_contract_ir("vault", &fixture_dir("vault")).unwrap();
+        let out = emit(&typed, Lang::Rust).unwrap();
+        assert!(
+            out.source
+                .contains("impl<W> ::moonproof::__codegen::test::Contract for Vault<W>"),
+            "expected generic Contract impl for Vault<W>, got:\n{}",
+            out.source
+        );
+        assert!(
+            out.source.contains(
+                "impl<W> VaultCalls for ::moonproof::__codegen::test::Deployed<Vault<W>>"
+            ),
+            "expected generic VaultCalls impl for Deployed<Vault<W>>, got:\n{}",
+            out.source
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::default_trait_access,
+        reason = "indexmap is a transitive dependency not imported directly in moonproof-codegen"
+    )]
+    fn ts_csharp_kotlin_codegen_collection_ledgers_and_typed_args_deploy() {
+        use moonproof_codegen_core::ContentAddressedManifest;
+        use moonproof_runtime_ir::ir::{
+            Argument, IntLit, LedgerField, MoonIr, Storage, TypeDescriptor,
+        };
+
+        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        ir.constructor.arguments = vec![
+            Argument {
+                name: "owner".into(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            },
+            Argument {
+                name: "limit".into(),
+                arg_type: TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(u128::from(u64::MAX)),
+                    alignment_bytes: None,
+                },
+            },
+        ];
+        ir.ledger = vec![
+            LedgerField {
+                name: "deposits".into(),
+                index: vec![0],
+                exported: true,
+                storage: Storage::Map {
+                    key: TypeDescriptor::Bytes { length: 32 },
+                    value: TypeDescriptor::Uint {
+                        maxval: IntLit::from_u128(u128::from(u64::MAX)),
+                        alignment_bytes: None,
+                    },
+                },
+            },
+            LedgerField {
+                name: "members".into(),
+                index: vec![1],
+                exported: true,
+                storage: Storage::Set {
+                    of: TypeDescriptor::Bytes { length: 32 },
+                },
+            },
+            LedgerField {
+                name: "history".into(),
+                index: vec![2],
+                exported: true,
+                storage: Storage::List {
+                    of: TypeDescriptor::Uint {
+                        maxval: IntLit::from_u128(u128::from(u64::MAX)),
+                        alignment_bytes: None,
+                    },
+                },
+            },
+        ];
+        let typed = TypedContractIR {
+            contract_name: "vault_demo".into(),
+            project_name: "demo".into(),
+            runtime_ir: std::sync::Arc::new(ir),
+            descriptor_bindings: Default::default(),
+            manifest: ContentAddressedManifest::default(),
+        };
+
+        // TypeScript: typed Map/Set/List getter casts + `initialPrivateState ?? null`
+        let ts = emit(&typed, Lang::Ts).unwrap();
+        assert!(ts.source.contains(
+            "get deposits() { return handle.readMapField(0) as unknown as Array<{ key: Uint8Array; value: bigint }>; },"
+        ));
+        assert!(ts.source.contains(
+            "get members() { return handle.readSetField(1) as unknown as Array<Uint8Array>; },"
+        ));
+        assert!(ts.source.contains(
+            "get history() { return handle.readListField(2) as unknown as Array<bigint>; },"
+        ));
+        assert!(ts.source.contains(
+            "initialPrivateState: (constructorContext.initialPrivateState ?? null) as unknown as RuntimeValue,"
+        ));
+
+        // C#: List<T> wrapping for Map/Set/List + ToRuntimeValue() on Args + typed DeployAsync
+        let cs = emit(&typed, Lang::Csharp).unwrap();
+        assert!(cs
+            .source
+            .contains("Deposits = new List<MapEntry>(handle.ReadMapField(0u)),"));
+        assert!(cs
+            .source
+            .contains("Members = new List<RuntimeValue>(handle.ReadSetField(1u)),"));
+        assert!(cs
+            .source
+            .contains("History = new List<RuntimeValue>(handle.ReadListField(2u)),"));
+        assert!(cs
+            .source
+            .contains("public RuntimeValue ToRuntimeValue() =>"));
+        assert!(cs.source.contains("VaultDemoArgs args,"));
+        assert!(cs
+            .source
+            .contains("new DeployOptions(account, args.ToRuntimeValue(), privateState)"));
+
+        // Kotlin: toRuntimeValue() on Args + typed deploy overload
+        let kt = emit(&typed, Lang::Kotlin).unwrap();
+        assert!(kt
+            .source
+            .contains("fun toRuntimeValue(): RuntimeValue = RuntimeValue.Array("));
+        assert!(kt.source.contains("args: VaultDemoArgs,"));
+        assert!(kt.source.contains(
+            "chain.deploy(CONTRACT_NAME, account, args.toRuntimeValue(), privateState, witnesses)"
+        ));
+    }
 }

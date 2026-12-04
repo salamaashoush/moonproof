@@ -102,9 +102,9 @@ public sealed class ContractStateHandle {
     // crates/ffi/src/contract_state.rs.
     public string ReadCounterField(uint index) => "0";
     public RuntimeValue ReadCellField(uint index) => new RuntimeValue.Null();
-    public IReadOnlyList<MapEntry> ReadMapField(uint index) => System.Array.Empty<MapEntry>();
-    public IReadOnlyList<RuntimeValue> ReadSetField(uint index) => System.Array.Empty<RuntimeValue>();
-    public IReadOnlyList<RuntimeValue> ReadListField(uint index) => System.Array.Empty<RuntimeValue>();
+    public MapEntry[] ReadMapField(uint index) => System.Array.Empty<MapEntry>();
+    public RuntimeValue[] ReadSetField(uint index) => System.Array.Empty<RuntimeValue>();
+    public RuntimeValue[] ReadListField(uint index) => System.Array.Empty<RuntimeValue>();
     public MerkleTreeSnapshot ReadMerkleTreeField(uint index) => new MerkleTreeSnapshot(System.Array.Empty<byte>(), 0);
     public HistoricMerkleTreeSnapshot ReadHistoricMerkleTreeField(uint index)
         => new HistoricMerkleTreeSnapshot(new MerkleTreeSnapshot(System.Array.Empty<byte>(), 0), System.Array.Empty<MerkleTreeSnapshot>());

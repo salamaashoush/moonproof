@@ -314,8 +314,17 @@ fn write_args_record(
     model: &BindingModel<'_>,
     cap: &str,
 ) -> Result<(), RenderError> {
+    let rv_expr = payload_cs(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "this",
+    )?;
     if model.constructor.arguments.is_empty() {
-        writeln!(s, "public sealed record {cap}Args();\n").map_err(render_err)?;
+        writeln!(
+            s,
+            "public sealed record {cap}Args() {{\n    public RuntimeValue ToRuntimeValue() => {rv_expr};\n}}\n"
+        )
+        .map_err(render_err)?;
     } else {
         writeln!(s, "public sealed record {cap}Args(").map_err(render_err)?;
         let parts: Vec<String> = model
@@ -324,7 +333,12 @@ fn write_args_record(
             .iter()
             .map(|a| format!("    {} {}", descriptor_cs(&a.arg_type), to_pascal(&a.name)))
             .collect();
-        writeln!(s, "{}\n);\n", parts.join(",\n")).map_err(render_err)?;
+        writeln!(
+            s,
+            "{}\n) {{\n    public RuntimeValue ToRuntimeValue() => {rv_expr};\n}}\n",
+            parts.join(",\n")
+        )
+        .map_err(render_err)?;
     }
     Ok(())
 }
@@ -419,6 +433,17 @@ fn write_contract_class(
                      : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);\n        \
                  return new {cap}Handle(contract);\n    \
              }}\n\n    \
+             public static Task<{cap}Handle> DeployAsync(\n        \
+                 Chain chain,\n        \
+                 {cap}Args args,\n        \
+                 string? account = null,\n        \
+                 RuntimeValue? privateState = null,\n        \
+                 Witnesses? witnesses = null\n    \
+             ) => DeployAsync(\n        \
+                 chain,\n        \
+                 new DeployOptions(account, args.ToRuntimeValue(), privateState),\n        \
+                 witnesses\n    \
+             );\n\n    \
              public static async Task<{cap}Handle> JoinAsync(\n        \
                  Chain chain,\n        \
                  string address,\n        \
@@ -478,9 +503,15 @@ fn build_cs_ledger_body(
                 format!("            {n_pas} = ulong.Parse(handle.ReadCounterField({idx}u)),")
             }
             Storage::Cell { .. } => format!("            {n_pas} = handle.ReadCellField({idx}u),"),
-            Storage::Map { .. } => format!("            {n_pas} = handle.ReadMapField({idx}u),"),
-            Storage::Set { .. } => format!("            {n_pas} = handle.ReadSetField({idx}u),"),
-            Storage::List { .. } => format!("            {n_pas} = handle.ReadListField({idx}u),"),
+            Storage::Map { .. } => {
+                format!("            {n_pas} = new List<MapEntry>(handle.ReadMapField({idx}u)),")
+            }
+            Storage::Set { .. } => format!(
+                "            {n_pas} = new List<RuntimeValue>(handle.ReadSetField({idx}u)),"
+            ),
+            Storage::List { .. } => format!(
+                "            {n_pas} = new List<RuntimeValue>(handle.ReadListField({idx}u)),"
+            ),
             Storage::MerkleTree { .. } => {
                 format!("            {n_pas} = handle.ReadMerkleTreeField({idx}u),")
             }

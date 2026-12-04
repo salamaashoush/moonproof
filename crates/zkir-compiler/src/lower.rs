@@ -1926,24 +1926,21 @@ impl<'a> Lowerer<'a> {
             Expression::DowncastUnsigned { to_bits, value, .. } => {
                 let v = self.lower_expr(value, None)?;
                 let op = v.expect_single_native("downcast-unsigned")?.clone();
-                let bits = to_bits.as_u32().ok_or_else(|| {
-                    CompileError::InvalidIr(format!("downcast to-bits out of u32: {to_bits}"))
-                })?;
-                if bits >= FR_BITS {
+                // Note: despite the historical IR field name `to-bits`, both
+                // `compactc` and `compact-lift` emit the inclusive `maxval`
+                // (e.g. `255` for `Uint<8>`, `65535` for `Uint<16>`,
+                // `4294967295` for `Uint<32>`, `18446744073709551615` for
+                // `Uint<64>`, or arbitrary `M` for `Uint<0..M>`).
+                let max_u256 = int_lit_to_u256(to_bits)?;
+                if max_u256 > U256::ZERO && u256_bit_width(max_u256) >= FR_BITS {
                     return Err(CompileError::InvalidIr(format!(
-                        "downcast-unsigned to_bits ({bits}) must be < {FR_BITS}"
+                        "downcast-unsigned bound ({to_bits}) requires >= {FR_BITS} bits"
                     )));
                 }
-                let max_u256 = if bits == 0 {
-                    U256::ZERO
-                } else {
-                    (U256::ONE << bits) - U256::ONE
-                };
-                let maxval = u256_to_int_lit(max_u256)?;
-                self.emit_uint_range_check(&op, &maxval, true)?;
+                self.emit_uint_range_check(&op, to_bits, true)?;
                 Ok(LoweredValue::single_native(
                     TypeDescriptor::Uint {
-                        maxval,
+                        maxval: *to_bits,
                         alignment_bytes: None,
                     },
                     op,

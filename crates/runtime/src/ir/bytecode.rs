@@ -379,7 +379,7 @@ enum EqKind {
 #[derive(Debug)]
 enum CastKind {
     DowncastUnsigned {
-        to_bits: u32,
+        max: U256,
     },
     FieldToBytes {
         length: u32,
@@ -1211,8 +1211,8 @@ impl Compiler<'_> {
             }
             Expression::DowncastUnsigned { value, to_bits, .. } => {
                 let src = self.compile_expr_val(value)?;
-                let bits = to_bits.as_u32()?;
-                let cast_idx = self.push_cast(CastKind::DowncastUnsigned { to_bits: bits })?;
+                let max = to_bits.as_u256()?;
+                let cast_idx = self.push_cast(CastKind::DowncastUnsigned { max })?;
                 self.code.push(Inst::Cast { dst, src, cast_idx });
                 Some(())
             }
@@ -3447,11 +3447,11 @@ fn eval_vm_eq(kind: &EqKind, left: &VmVal, right: &VmVal) -> Result<bool> {
 #[allow(clippy::too_many_lines)]
 fn eval_vm_cast(kind: &CastKind, value: &VmVal) -> Result<VmVal> {
     match kind {
-        CastKind::DowncastUnsigned { to_bits } => {
-            let n = value.as_u128_parsed()?;
-            if *to_bits < 128 && n >= (1u128 << *to_bits) {
+        CastKind::DowncastUnsigned { max } => {
+            let n = value.as_u256("downcast-unsigned operand")?;
+            if n > *max {
                 return Err(IrDriverError::TypeMismatch(format!(
-                    "downcast to {to_bits} bits overflows: {n}"
+                    "downcast to max {max} overflows: {n}"
                 )));
             }
             Ok(value.clone())

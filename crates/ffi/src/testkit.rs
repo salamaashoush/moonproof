@@ -34,7 +34,7 @@ use moonproof_testkit::{
     CircuitProfile as TkCircuitProfile, ClaimedCall as TkClaimedCall, ContractAuditReport,
     ContractChain, ContractId, ContractStateDiff, Coverage, Error as TkError, Event as TkEvent,
     FieldChange as TkFieldChange, Holder as TkHolder, HostInvariantStep,
-    InvariantConfig as TkInvariantConfig, Project, Severity, Snapshot as TkSnapshot,
+    InvariantConfig as TkInvariantConfig, PrivacyAudit, Project, Severity, Snapshot as TkSnapshot,
     StaticFinding as TkStaticFinding, Submitted, Token as TkToken, WitnessCall as TkWitnessCall,
     WitnessSnapshot, ZkirCheckReport as TkZkirCheckReport,
 };
@@ -62,6 +62,28 @@ fn coverage_dir_from_env() -> Option<PathBuf> {
 fn maybe_flush_env_coverage() {
     if let Some(dir) = coverage_dir_from_env() {
         let _ = process_coverage().write_to(&dir);
+    }
+}
+
+// =====================================================================
+// Process-wide privacy audit (flushed on Drop / explicit flush)
+// =====================================================================
+
+fn process_audit() -> &'static Arc<PrivacyAudit> {
+    static AUDIT: OnceLock<Arc<PrivacyAudit>> = OnceLock::new();
+    AUDIT.get_or_init(|| Arc::new(PrivacyAudit::from_env_allowlist()))
+}
+
+fn audit_dir_from_env() -> Option<PathBuf> {
+    std::env::var("MOONPROOF_AUDIT_OUT")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn maybe_flush_env_audit() {
+    if let Some(dir) = audit_dir_from_env() {
+        let _ = process_audit().write_to(&dir);
     }
 }
 
@@ -1153,6 +1175,7 @@ fn new_chain(project: Arc<Project>, inner: Arc<dyn ContractChain>) -> Arc<Chain>
 impl Drop for Chain {
     fn drop(&mut self) {
         maybe_flush_env_coverage();
+        maybe_flush_env_audit();
     }
 }
 
@@ -2224,6 +2247,11 @@ fn build_project(dir: Option<&Path>) -> Result<Arc<Project>, TestkitError> {
     } else {
         project
     };
+    let project = if audit_dir_from_env().is_some() {
+        project.with_audit(Arc::clone(process_audit()))
+    } else {
+        project
+    };
     Ok(Arc::new(project))
 }
 
@@ -2448,6 +2476,21 @@ pub fn flush_coverage(dir: Option<String>) -> Result<(), TestkitError> {
             .write_to(&dir)
             .map_err(|e| TestkitError::Config {
                 details: format!("writing circuit coverage to {}: {e}", dir.display()),
+            })?;
+    }
+    Ok(())
+}
+
+/// Flush accumulated privacy audit results to `dir` (or `MOONPROOF_AUDIT_OUT`
+/// when `None`). No-op if neither is set.
+#[uniffi::export]
+pub fn flush_audit(dir: Option<String>) -> Result<(), TestkitError> {
+    let target = dir.map(PathBuf::from).or_else(audit_dir_from_env);
+    if let Some(dir) = target {
+        process_audit()
+            .write_to(&dir)
+            .map_err(|e| TestkitError::Config {
+                details: format!("writing privacy audit to {}: {e}", dir.display()),
             })?;
     }
     Ok(())
@@ -2901,5 +2944,64 @@ mod tests {
             counter.read_sync("round".into()).expect("restored"),
             RuntimeValue::Int { value: "0".into() }
         );
+    }
+
+    #[test]
+    fn chain_drop_flushes_privacy_audit_when_env_set() {
+        let base =
+            std::env::temp_dir().join(format!("moonproof-ffi-audit-test-{}", std::process::id()));
+        let out_dir = base.join("drop");
+        let explicit_dir = base.join("explicit");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&out_dir).expect("create drop out_dir");
+        std::fs::create_dir_all(&explicit_dir).expect("create explicit_dir");
+
+        let prev = std::env::var_os("MOONPROOF_AUDIT_OUT");
+        std::env::set_var("MOONPROOF_AUDIT_OUT", &out_dir);
+
+        let result = std::panic::catch_unwind(|| {
+            let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+            let artifact =
+                artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
+            {
+                let chain = simulator().expect("simulator");
+                let counter = chain.deploy_artifact_sync(artifact).expect("deploy");
+                counter.call_sync("increment".into(), vec![]).expect("call");
+                // Dropping `chain` here must flush `privacy-audit-<pid>.json`
+                // even while `counter` (which holds an Arc to the inner chain)
+                // is still alive!
+                drop(chain);
+                let expected = out_dir.join(format!("privacy-audit-{}.json", std::process::id()));
+                assert!(
+                    expected.is_file(),
+                    "expected Chain::drop to flush {}",
+                    expected.display()
+                );
+                let raw = std::fs::read_to_string(&expected).expect("read flushed audit");
+                assert!(
+                    raw.contains("calls_audited"),
+                    "unexpected audit JSON contents: {raw}"
+                );
+                drop(counter);
+            }
+            // Explicit `flush_audit` also succeeds.
+            flush_audit(Some(explicit_dir.to_string_lossy().into_owned())).expect("flush_audit");
+            let explicit_file =
+                explicit_dir.join(format!("privacy-audit-{}.json", std::process::id()));
+            assert!(
+                explicit_file.is_file(),
+                "expected flush_audit to write {}",
+                explicit_file.display()
+            );
+        });
+
+        match prev {
+            Some(v) => std::env::set_var("MOONPROOF_AUDIT_OUT", v),
+            None => std::env::remove_var("MOONPROOF_AUDIT_OUT"),
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
     }
 }

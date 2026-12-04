@@ -29,6 +29,10 @@ fn fixture_dir(name: &str) -> PathBuf {
 }
 
 fn check_one(name: &str) {
+    check_one_with_extra(name, "");
+}
+
+fn check_one_with_extra(name: &str, extra_lib_rs: &str) {
     let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
     let out = emit(&typed, Lang::Rust).unwrap();
 
@@ -71,7 +75,9 @@ moonproof = {{ path = "{mp}" }}
         )
         .unwrap();
     }
-    let lib_rs = "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n";
+    let lib_rs = format!(
+        "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n{extra_lib_rs}\n"
+    );
     std::fs::write(crate_dir.join("src/lib.rs"), lib_rs).unwrap();
     std::fs::write(crate_dir.join("src/contract.rs"), &out.source).unwrap();
 
@@ -112,7 +118,19 @@ fn mint_compiles() {
 #[test]
 #[ignore = "spawns cargo check; opt in with --ignored"]
 fn vault_compiles() {
-    check_one("vault");
+    check_one_with_extra(
+        "vault",
+        r"
+fn _assert_mock_witnesses_contract_and_calls() {
+    fn assert_contract<C: ::moonproof::test::Contract>() {}
+    fn assert_calls<T: contract::VaultCalls>() {}
+    assert_contract::<contract::Vault<contract::DefaultVaultWitnesses>>();
+    assert_contract::<contract::Vault<contract::MockVaultWitnesses>>();
+    assert_calls::<::moonproof::test::Deployed<contract::Vault<contract::DefaultVaultWitnesses>>>();
+    assert_calls::<::moonproof::test::Deployed<contract::Vault<contract::MockVaultWitnesses>>>();
+}
+",
+    );
 }
 
 #[test]

@@ -375,8 +375,17 @@ fn write_args_class(
     model: &BindingModel<'_>,
     cap: &str,
 ) -> Result<(), RenderError> {
+    let rv_expr = payload_kt(
+        &model.constructor.payload,
+        model.constructor.arguments,
+        "this",
+    )?;
     if model.constructor.arguments.is_empty() {
-        writeln!(s, "class {cap}Args\n").map_err(render_err)?;
+        writeln!(
+            s,
+            "class {cap}Args {{\n    fun toRuntimeValue(): RuntimeValue = {rv_expr}\n}}\n"
+        )
+        .map_err(render_err)?;
     } else {
         writeln!(s, "data class {cap}Args(").map_err(render_err)?;
         for a in model.constructor.arguments {
@@ -388,7 +397,11 @@ fn write_args_class(
             )
             .map_err(render_err)?;
         }
-        writeln!(s, ")\n").map_err(render_err)?;
+        writeln!(
+            s,
+            ") {{\n    fun toRuntimeValue(): RuntimeValue = {rv_expr}\n}}\n"
+        )
+        .map_err(render_err)?;
     }
     Ok(())
 }
@@ -472,6 +485,14 @@ fn write_contract_class(
                      privateState: Any? = null,\n            \
                      witnesses: Witnesses? = null,\n        \
                  ): {cap}Handle = {cap}Handle(chain.deploy(CONTRACT_NAME, account, args, privateState, witnesses))\n\n        \
+                 /** Deploy this contract on [chain] with typed constructor [args] and return a typed handle. */\n        \
+                 suspend fun deploy(\n            \
+                     chain: Chain,\n            \
+                     args: {cap}Args,\n            \
+                     account: String? = null,\n            \
+                     privateState: Any? = null,\n            \
+                     witnesses: Witnesses? = null,\n        \
+                 ): {cap}Handle = {cap}Handle(chain.deploy(CONTRACT_NAME, account, args.toRuntimeValue(), privateState, witnesses))\n\n        \
                  /** Attach to an already-deployed instance on [chain]. */\n        \
                  suspend fun join(\n            \
                      chain: Chain,\n            \

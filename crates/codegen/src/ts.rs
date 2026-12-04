@@ -85,7 +85,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         "  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {{\n    \
            const res = await this.executable.executeCircuit(name, {{\n      \
              contractAddressBytes: context.contractAddressBytes,\n      \
-             privateState: context.privateState as unknown as RuntimeValue,\n      \
+             privateState: (context.privateState ?? null) as unknown as RuntimeValue,\n      \
              coinPublicKeyBytes: context.coinPublicKeyBytes,\n      \
              currentTimeSecs: Number(context.currentTimeSecs),\n      \
              ledgerParametersBytes: context.ledgerParametersBytes,\n    \
@@ -442,7 +442,7 @@ fn write_initial_state(s: &mut String, model: &BindingModel<'_>, cap: &str) -> R
     writeln!(
         s,
         "    const result = await this.executable.initialize({{\n      \
-           initialPrivateState: constructorContext.initialPrivateState as unknown as RuntimeValue,\n      \
+           initialPrivateState: (constructorContext.initialPrivateState ?? null) as unknown as RuntimeValue,\n      \
            coinPublicKeyBytes: constructorContext.coinPublicKeyBytes,\n      \
            signingKeyBytes: constructorContext.signingKeyBytes,\n    \
          }}, {ctor_args_payload} as unknown as RuntimeValue);"
@@ -951,8 +951,9 @@ fn write_module_trailer(s: &mut String) -> Result<()> {
     writeln!(
         s,
         "function base64ToBytes(b64: string): Uint8Array {{\n  \
-           if (typeof Buffer !== \"undefined\") {{\n    \
-             return new Uint8Array(Buffer.from(b64, \"base64\"));\n  \
+           const buf = (globalThis as {{ Buffer?: {{ from(s: string, enc: string): Uint8Array }} }}).Buffer;\n  \
+           if (buf) {{\n    \
+             return new Uint8Array(buf.from(b64, \"base64\"));\n  \
            }}\n  \
            const binary = atob(b64);\n  \
            const out = new Uint8Array(binary.length);\n  \
@@ -1030,11 +1031,19 @@ fn emit_ledger_field_getter(
             "      get {n}() {{ return handle.readCellField({idx}) as unknown as {}; }},",
             descriptor_ts(of)
         ),
-        Storage::Map { .. } => format!("      get {n}() {{ return handle.readMapField({idx}); }},"),
-        Storage::Set { .. } => format!("      get {n}() {{ return handle.readSetField({idx}); }},"),
-        Storage::List { .. } => {
-            format!("      get {n}() {{ return handle.readListField({idx}); }},")
-        }
+        Storage::Map { key, value } => format!(
+            "      get {n}() {{ return handle.readMapField({idx}) as unknown as Array<{{ key: {}; value: {} }}>; }},",
+            descriptor_ts(key),
+            descriptor_ts(value)
+        ),
+        Storage::Set { of } => format!(
+            "      get {n}() {{ return handle.readSetField({idx}) as unknown as Array<{}>; }},",
+            descriptor_ts(of)
+        ),
+        Storage::List { of } => format!(
+            "      get {n}() {{ return handle.readListField({idx}) as unknown as Array<{}>; }},",
+            descriptor_ts(of)
+        ),
         Storage::MerkleTree { .. } => {
             format!("      get {n}() {{ return handle.readMerkleTreeField({idx}); }},")
         }

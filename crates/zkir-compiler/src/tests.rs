@@ -1365,8 +1365,12 @@ fn cast_to_field_bytes32_rejects_non_canonical_value() {
 }
 
 #[test]
-fn downcast_unsigned_rejects_bits_ge_255() {
-    for bits in [255u128, 256u128] {
+fn downcast_unsigned_rejects_bound_requiring_ge_255_bits() {
+    let too_wide = IntLit(ethnum::I256::from_le_bytes(
+        ((U256::ONE << 255u32) - U256::ONE).to_le_bytes(),
+    ));
+    let negative = IntLit::from_i128(-1);
+    for bound in [too_wide, negative] {
         let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
         ir.add_circuit(CircuitBody {
             name: "dc".to_owned(),
@@ -1383,7 +1387,7 @@ fn downcast_unsigned_rejects_bits_ge_255() {
             body: Statement::Expr {
                 value: Expression::DowncastUnsigned {
                     from_bits: None,
-                    to_bits: IntLit::from_u128(bits),
+                    to_bits: bound,
                     value: Box::new(Expression::Var {
                         name: "x".to_owned(),
                     }),
@@ -1393,7 +1397,69 @@ fn downcast_unsigned_rejects_bits_ge_255() {
         let err = compile_circuit_to_zkir_json(&ir, "dc").unwrap_err();
         assert!(
             matches!(err, CompileError::InvalidIr(_)),
-            "expected InvalidIr for DowncastUnsigned to_bits={bits}, got {err:?}"
+            "expected InvalidIr for DowncastUnsigned to_bits={bound}, got {err:?}"
+        );
+    }
+}
+
+#[test]
+fn downcast_unsigned_maxval_uint16_uint32_uint64_and_bounded() {
+    let cases: &[(&str, u128, u128)] = &[
+        ("u8", u128::from(u8::MAX), u128::from(u64::MAX)),
+        ("u16", u128::from(u16::MAX), u128::from(u64::MAX)),
+        ("u32", u128::from(u32::MAX), u128::from(u64::MAX)),
+        ("u64", u128::from(u64::MAX), u128::MAX),
+        ("bounded_100", 100, u128::from(u64::MAX)),
+    ];
+
+    for &(label, maxval, from_max) in cases {
+        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let ret_ty = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(maxval),
+            alignment_bytes: None,
+        };
+        ir.add_circuit(CircuitBody {
+            name: label.to_owned(),
+            internal_name: format!("_{label}"),
+            internal_uniq: None,
+            exported: true,
+            pure: true,
+            proof: true,
+            arguments: vec![Argument {
+                name: "x".to_owned(),
+                arg_type: TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(from_max),
+                    alignment_bytes: None,
+                },
+            }],
+            result_type: ret_ty,
+            body: Statement::Expr {
+                value: Expression::DowncastUnsigned {
+                    from_bits: Some(IntLit::from_u128(from_max)),
+                    to_bits: IntLit::from_u128(maxval),
+                    value: Box::new(Expression::Var {
+                        name: "x".to_owned(),
+                    }),
+                },
+            },
+        });
+
+        let ir_source = compile_circuit_to_ir_source(&ir, label)
+            .unwrap_or_else(|e| panic!("compile {label} (maxval={maxval}) failed: {e}"));
+
+        // Exact upper bound passes.
+        let at_max = Fr::from(maxval);
+        let ok = build_preimage(vec![at_max], &[at_max], vec![], vec![], vec![]);
+        ok.check(&ir_source)
+            .unwrap_or_else(|e| panic!("{label}: maxval={maxval} should pass ZKIR check: {e:?}"));
+
+        // maxval + 1 fails ZKIR range check.
+        let over = Fr::from(maxval + 1);
+        let bad = build_preimage(vec![over], &[over], vec![], vec![], vec![]);
+        assert!(
+            bad.check(&ir_source).is_err(),
+            "{label}: maxval+1 ({}) must fail ZKIR range check",
+            maxval + 1
         );
     }
 }

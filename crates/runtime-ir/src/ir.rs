@@ -43,6 +43,15 @@ impl IntLit {
         Self(I256::from(v))
     }
 
+    /// Try to render as a `U256`. Returns `None` if negative.
+    #[must_use]
+    pub fn as_u256(&self) -> Option<ethnum::U256> {
+        if self.0 < I256::ZERO {
+            return None;
+        }
+        Some(ethnum::U256::from_le_bytes(self.0.to_le_bytes()))
+    }
+
     /// Try to render as a `u128`. Returns `None` if negative or > 2^128 − 1.
     #[must_use]
     pub fn as_u128(&self) -> Option<u128> {
@@ -1363,6 +1372,13 @@ pub enum Expression {
         from: TypeDescriptor,
         value: Box<Expression>,
     },
+    /// Narrow an unsigned integer to `Uint<0..to_bits>` (inclusive upper bound).
+    ///
+    /// Despite the historical wire names `from-bits` / `to-bits`, both `compactc`
+    /// (schema 1/2) and `compact-lift` (schema 3) emit inclusive upper bounds
+    /// (`maxval`, e.g., `65535` for `Uint<16>`, `4294967295` for `Uint<32>`,
+    /// `18446744073709551615` for `Uint<64>`, or arbitrary `M` for `Uint<0..M>`),
+    /// matching `TypeDescriptor::Uint { maxval }`.
     DowncastUnsigned {
         #[serde(rename = "from-bits")]
         from_bits: Option<IntLit>,

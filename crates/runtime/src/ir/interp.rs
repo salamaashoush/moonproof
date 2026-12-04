@@ -937,15 +937,19 @@ fn eval_downcast_unsigned(
     value: &Expression,
     to_bits: &IntLit,
 ) -> Result<Value> {
-    // Verify the runtime value fits in the target width.
+    // Verify the runtime value fits within the target inclusive upper bound.
+    // Note: despite the historical IR field name `to-bits`, both `compactc`
+    // and `compact-lift` emit the inclusive `maxval` (e.g. `65535` for
+    // `Uint<16>`, `4294967295` for `Uint<32>`, `18446744073709551615` for
+    // `Uint<64>`, or arbitrary `M` for `Uint<0..M>`).
     let v = eval_expression(state, value)?;
-    let n = super::descriptor::json_as_u128(&v)?;
-    let bits = to_bits
-        .as_u32()
-        .ok_or_else(|| IrDriverError::InvalidIr(format!("downcast to-bits not u32: {to_bits}")))?;
-    if bits < 128 && n >= (1u128 << bits) {
+    let n = super::curve::value_as_u256(&v, "downcast-unsigned operand")?;
+    let max = to_bits.as_u256().ok_or_else(|| {
+        IrDriverError::InvalidIr(format!("downcast-unsigned bound is negative: {to_bits}"))
+    })?;
+    if n > max {
         return Err(IrDriverError::TypeMismatch(format!(
-            "downcast to {bits} bits overflows: {n}"
+            "downcast to max {max} overflows: {n}"
         )));
     }
     Ok(v)
@@ -5502,6 +5506,103 @@ mod tests {
                 compressed_res.result,
                 Value::Bool(true),
                 "{intrinsic} CastFromBytes compressed pk"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn downcast_unsigned_enforces_maxval_for_uint16_uint32_uint64_and_bounded() {
+        let cases: &[(&str, u128, u128)] = &[
+            ("u8", u128::from(u8::MAX), u128::from(u64::MAX)),
+            ("u16", u128::from(u16::MAX), u128::from(u64::MAX)),
+            ("u32", u128::from(u32::MAX), u128::from(u64::MAX)),
+            ("u64", u128::from(u64::MAX), u128::MAX),
+            ("bounded_100", 100, u128::from(u64::MAX)),
+        ];
+
+        let mut ir = moonproof_runtime_ir::MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        for &(name, maxval, from_max) in cases {
+            ir.add_circuit(moonproof_runtime_ir::ir::CircuitBody {
+                name: name.to_owned(),
+                internal_name: format!("_{name}"),
+                internal_uniq: None,
+                exported: true,
+                pure: true,
+                proof: true,
+                arguments: vec![moonproof_runtime_ir::ir::Argument {
+                    name: "x".to_owned(),
+                    arg_type: TypeDescriptor::Uint {
+                        maxval: IntLit::from_u128(from_max),
+                        alignment_bytes: None,
+                    },
+                }],
+                result_type: TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(maxval),
+                    alignment_bytes: None,
+                },
+                body: Statement::Expr {
+                    value: Expression::DowncastUnsigned {
+                        from_bits: Some(IntLit::from_u128(from_max)),
+                        to_bits: IntLit::from_u128(maxval),
+                        value: Box::new(Expression::Var {
+                            name: "x".to_owned(),
+                        }),
+                    },
+                },
+            });
+        }
+
+        let coin_pk = crate::types::CoinPublicKey([0x11; 32]);
+        let (exec, state) = init_empty(ir, coin_pk).await;
+
+        for &(name, maxval, _) in cases {
+            // Both bytecode VM (no coverage) and tree-walk interpreter (coverage enabled)
+            // must accept `maxval` and reject `maxval + 1`.
+            let at_max = uint_value(maxval);
+            let over_max = uint_value(maxval + 1);
+
+            let res_vm = exec
+                .execute_circuit(name, make_ctx(state.clone(), coin_pk), at_max.clone())
+                .await
+                .unwrap_or_else(|e| panic!("VM {name} at maxval={maxval} failed: {e}"));
+            assert_eq!(res_vm.result, at_max, "VM {name} at maxval");
+
+            let err_vm = exec
+                .execute_circuit(name, make_ctx(state.clone(), coin_pk), over_max.clone())
+                .await;
+            assert!(
+                err_vm.is_err(),
+                "VM {name} at maxval+1 ({}) must overflow",
+                maxval + 1
+            );
+
+            // Exercise tree-walk interpreter via `execute_circuit_traced`.
+            let mut trace = crate::trace::ExecutionTrace::default();
+            let res_interp = exec
+                .execute_circuit_traced(
+                    name,
+                    make_ctx(state.clone(), coin_pk),
+                    at_max.clone(),
+                    crate::trace::TraceLevel::Full,
+                    Some(&mut trace),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("interp {name} at maxval={maxval} failed: {e}"));
+            assert_eq!(res_interp.result, at_max, "interp {name} at maxval");
+
+            let err_interp = exec
+                .execute_circuit_traced(
+                    name,
+                    make_ctx(state.clone(), coin_pk),
+                    over_max,
+                    crate::trace::TraceLevel::Full,
+                    Some(&mut trace),
+                )
+                .await;
+            assert!(
+                err_interp.is_err(),
+                "interp {name} at maxval+1 ({}) must overflow",
+                maxval + 1
             );
         }
     }
