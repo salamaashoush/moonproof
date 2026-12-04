@@ -15,6 +15,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload release assets to GitHub Release and update Homebrew tap (default false verifies packaging only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -69,10 +75,9 @@ jobs:
             archive: tar.xz
             ext: ""
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-24.04
+            os: ubuntu-24.04-arm
             archive: tar.xz
             ext: ""
-            use-cross: true
           - target: aarch64-apple-darwin
             os: macos-15
             archive: tar.xz
@@ -113,7 +118,10 @@ jobs:
         run: bun install -g @napi-rs/cli@3
 
       - name: Build moonproof CLI, proof-server & wallet-server (production profile)
-        run: cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli -p moonproof-server -p moonproof-wallet-server
+        run: |
+          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli
+          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-server
+          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-wallet-server
         env:
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
           CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
@@ -271,7 +279,7 @@ jobs:
           EOF
 
       - name: Generate GitHub Build Provenance Attestation
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.publish == true
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
@@ -279,8 +287,8 @@ jobs:
             release-assets/moonproof-*.zip
             release-assets/moonproof-compact-*.vsix
 
-      - name: Upload assets to GitHub Release (tag push only)
-        if: github.event_name == 'push'
+      - name: Upload assets to GitHub Release (tag push or publish=true)
+        if: github.event_name == 'push' || inputs.publish == true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.verify-version.outputs.tag }}
@@ -293,8 +301,8 @@ jobs:
               --generate-notes
           fi
 
-      - name: Update Homebrew tap (tag push only)
-        if: github.event_name == 'push'
+      - name: Update Homebrew tap (tag push or publish=true)
+        if: github.event_name == 'push' || inputs.publish == true
         env:
           HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
