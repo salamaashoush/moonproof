@@ -1369,7 +1369,7 @@ flowchart LR
   end
 
   ED <-->|"JSON-RPC 2.0"| LW
-  ED -->|"Compile / Call"| SW
+  ED -->|"Deploy / Call"| SW
   PRV <-->|"Local Sim RPC"| SW
   PRV <-->|"Live Network RPC"| WW
   PAN <-->|"Audit / Trace / REPL"| SW
@@ -1416,7 +1416,7 @@ Nine pre-compiled example workspaces are bundled in `playground/src/examples/ind
 | **Search** | `⇧⌘F` | Full-text search across all virtual workspace files with click-to-jump into Monaco. |
 
 :::tip
-To test your own locally compiled contract in the browser, drop either compiled `MoonIr` CBOR artifacts (with optional `.zkir`/`.bzkir` files) or stock `compactc` `index.js` + `contract-info.json` + `.zkir`/`.bzkir` files onto the **Import / Lift Artifact (WASM)** dropzone in **Deploy & Network**.
+The Playground does not compile Compact: compactc is a native binary and cannot run in the browser, so the bundled examples are compiled ahead of time and editing a `.compact` file does not rebuild its contract. To run your own contract, compile it locally with `moonproof build` and drop either its `contract.mpir` (with optional `.zkir`/`.bzkir` files) or its `contract/index.js` + `compiler/contract-info.json` + `compiler/typed-ir.sexp` (+ `.zkir`/`.bzkir`) onto the **Import / Lift Artifact (WASM)** dropzone in **Deploy & Network**.
 :::
 
 ### Five-Tab Contract Inspector
@@ -1539,7 +1539,7 @@ await init();
 const pg = new Playground();
 pg.registerCborBase64("counter", cborBase64, JSON.stringify({ increment: incrementZkir }));
 // Or lift stock compactc output directly in WASM:
-// pg.registerLifted("counter", indexJsText, contractInfoJson, JSON.stringify({ increment: incrementZkir }));
+// pg.registerLifted("counter", indexJsText, contractInfoJson, typedIrText, JSON.stringify({ increment: incrementZkir }));
 
 // 2. Deploy, simulate/call, audit, profile, and generate SDK bindings
 const deployed = JSON.parse(pg.deploy("counter", "alice", "[]", "null", "{}"));

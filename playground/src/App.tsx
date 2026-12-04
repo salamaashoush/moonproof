@@ -1718,10 +1718,10 @@ function PlaygroundWorkbench() {
               setBusy(false);
             }
           }}
-          onLiftStock={async (name, indexJs, infoJson, zkirMap) => {
+          onLiftStock={async (name, indexJs, infoJson, typedIr, zkirMap) => {
             setBusy(true);
             try {
-              await session.call("registerLifted", [name, indexJs, infoJson, zkirMap]);
+              await session.call("registerLifted", [name, indexJs, infoJson, typedIr, zkirMap]);
               await syncSimulatorState();
               toast.success(`Lifted stock compactc index.js in WASM: ${name}`);
               openContractInspector(name);

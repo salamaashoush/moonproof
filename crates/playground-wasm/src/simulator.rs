@@ -410,16 +410,18 @@ impl PlaygroundEngine {
         Ok(surface)
     }
 
-    /// Lift stock `compactc` outputs (`contract/index.js` + `contract-info.json`)
-    /// directly in browser WASM via `moonproof-compact-lift` and register the contract.
+    /// Lift compactc outputs (`contract/index.js`, `contract-info.json` and
+    /// `typed-ir.sexp`, which `moonproof build` keeps) in browser WASM and
+    /// register the contract.
     pub fn register_lifted(
         &mut self,
         name: &str,
         index_js: &str,
         contract_info_json: &str,
+        typed_ir: &str,
         zkir_files: BTreeMap<String, Vec<u8>>,
     ) -> Result<ContractSurface, String> {
-        let ir = moonproof_compact_lift::lift_index_js_from_sources(index_js, contract_info_json)
+        let ir = moonproof_compact_lift::lift_from_sources(index_js, contract_info_json, typed_ir)
             .map_err(|e| format!("lift stock compactc artifact for `{name}`: {e}"))?;
         let cbor = moonproof_ir::to_cbor_vec(&ir);
         let surface = introspect_ir(name, &ir);

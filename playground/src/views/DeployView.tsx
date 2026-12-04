@@ -79,6 +79,7 @@ export interface DeployViewProps {
     name: string,
     indexJs: string,
     infoJson: string,
+    typedIr: string,
     zkirMap: Record<string, string>,
   ) => Promise<void>;
   readonly onWarp: (secs: number) => Promise<void>;
@@ -261,14 +262,21 @@ export function DeployView(props: DeployViewProps) {
 
     const indexJsFile = files.find((f) => f.name.endsWith("index.js") || f.name.endsWith(".js"));
     const infoJsonFile = files.find((f) => f.name.endsWith("contract-info.json") || f.name.endsWith(".json"));
-    if (indexJsFile && infoJsonFile) {
+    const typedIrFile = files.find((f) => f.name.endsWith("typed-ir.sexp"));
+    if (indexJsFile && infoJsonFile && typedIrFile) {
       const name = indexJsFile.name.replace(/\.js$/, "").replace(/^index$/, "lifted_contract");
-      await props.onLiftStock(name, await indexJsFile.text(), await infoJsonFile.text(), zkirMap);
+      await props.onLiftStock(
+        name,
+        await indexJsFile.text(),
+        await infoJsonFile.text(),
+        await typedIrFile.text(),
+        zkirMap,
+      );
       return;
     }
 
     toast.error(
-      "Drop either contract.mpir (+ optional .zkir/.bzkir) OR stock compactc index.js + contract-info.json",
+      "Drop either contract.mpir (+ optional .zkir/.bzkir) OR index.js + contract-info.json + typed-ir.sexp from `moonproof build`",
     );
   };
 
@@ -782,7 +790,7 @@ export function DeployView(props: DeployViewProps) {
               Load contract.mpir or stock compactc index.js
             </strong>
             <span style="font-size:11px;color:var(--muted-foreground);">
-              Drop index.js + contract-info.json (+ .zkir) to lift directly in browser WASM
+              Drop index.js + contract-info.json + typed-ir.sexp (+ .zkir) to lift in browser WASM
             </span>
           </button>
         </div>
