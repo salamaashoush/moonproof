@@ -39,6 +39,7 @@ export function MoonproofConsole(props: MoonproofConsoleProps) {
   return (
     <Repl
       flush
+      toolbar={false}
       prompt="moonproof>"
       placeholder="Run :deploy, :call increment, :audit, :profile, :codegen rust, :warp 3600, :test, or :help"
       onSubmit={props.onSubmit}

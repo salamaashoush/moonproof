@@ -1,5 +1,4 @@
-import { fileExplorerStyles } from "@barqjs/arc-workbench";
-import { bg, edge, gap, layout, place } from "@barqjs/arc/style";
+import { edge, gap, layout, place } from "@barqjs/arc/style";
 import { layer } from "@barqjs/css";
 
 const app = layer("app");
@@ -8,90 +7,10 @@ const app = layer("app");
  * Moonproof Playground IDE shell styles built on @barqjs/arc tokens & layers.
  */
 export const shell = {
-  frame: app(layout.row, layout.minZero, gap[0], place.fill, {
-    alignItems: "stretch",
-  }),
-  activity: app(layout.noShrink, bg.sunken, {
-    alignSelf: "stretch",
-    justifyContent: "flex-start",
-    padding: "calc(var(--spacing) * 1.5) calc(var(--spacing) * 1)",
-    gap: "calc(var(--spacing) * 1)",
-    '& [aria-pressed="true"]': {
-      position: "relative",
-      color: "var(--foreground)",
-      backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)",
-      "&::before": {
-        content: '""',
-        position: "absolute",
-        insetInlineStart: "-4px",
-        insetBlock: "4px",
-        inlineSize: "2px",
-        borderRadius: "9999px",
-        backgroundColor: "var(--primary)",
-      },
-    },
-  }),
-  panels: app(layout.grow, layout.minZero, edge.start),
-  view: app({
-    "&:not([hidden])": {
-      display: "flex",
-      flexDirection: "column",
-      height: "100%",
-      minHeight: "0px",
-    },
-  }),
   scroll: app(layout.grow, layout.minZeroBlock, layout.scrollBlock),
   section: app(layout.column, gap[1.5], edge.bottom, place.padded),
 
-  // Top bar IDE chrome
-  topBar: app(layout.row, layout.minZero, {
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "calc(var(--spacing) * 2)",
-    minBlockSize: "2.375rem",
-    paddingInline: "calc(var(--spacing) * 2.5)",
-    backgroundColor: "var(--background)",
-  }),
-  topGroup: app(layout.row, layout.minZero, {
-    alignItems: "center",
-    gap: "calc(var(--spacing) * 1.5)",
-  }),
-  brand: app(layout.row, layout.noShrink, {
-    alignItems: "center",
-    gap: "calc(var(--spacing) * 1.5)",
-    paddingInlineEnd: "calc(var(--spacing) * 0.5)",
-  }),
-  brandMark: app(layout.noShrink, {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    inlineSize: "1.375rem",
-    blockSize: "1.375rem",
-    borderRadius: "calc(var(--radius) - 1px)",
-    backgroundColor: "var(--primary)",
-    color: "var(--primary-foreground)",
-  }),
-  brandTitle: app({
-    fontSize: "0.8125rem",
-    fontWeight: 600,
-    letterSpacing: "-0.01em",
-    color: "var(--foreground)",
-    whiteSpace: "nowrap",
-  }),
-  slash: app({
-    color: "var(--border)",
-    fontSize: "0.875rem",
-    fontWeight: 300,
-    userSelect: "none",
-  }),
-  divider: app(layout.noShrink, {
-    inlineSize: "1px",
-    blockSize: "1.125rem",
-    backgroundColor: "var(--border)",
-    marginInline: "calc(var(--spacing) * 0.5)",
-  }),
-
-  // Pill switcher controls (Network / Wallet / Command palette)
+  // Pill switcher controls (Network / Wallet)
   pillButton: app({
     display: "inline-flex",
     alignItems: "center",
@@ -135,35 +54,6 @@ export const shell = {
     blockSize: "0.75rem",
     color: "var(--muted-foreground)",
     flexShrink: 0,
-  }),
-  cmdTrigger: app({
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "calc(var(--spacing) * 1.5)",
-    blockSize: "1.75rem",
-    paddingInline: "calc(var(--spacing) * 2)",
-    borderRadius: "var(--radius)",
-    border: "1px solid var(--border)",
-    backgroundColor: "var(--sunken)",
-    color: "var(--muted-foreground)",
-    fontSize: "0.75rem",
-    cursor: "pointer",
-    whiteSpace: "nowrap",
-    transition: "background-color 120ms ease, color 120ms ease",
-    "&:hover": {
-      color: "var(--foreground)",
-      backgroundColor: "var(--accent)",
-    },
-  }),
-  kbdHint: app({
-    fontFamily: "var(--font-mono)",
-    fontSize: "0.625rem",
-    padding: "0.0625rem 0.3125rem",
-    borderRadius: "3px",
-    border: "1px solid var(--border)",
-    backgroundColor: "var(--background)",
-    color: "var(--muted-foreground)",
-    lineHeight: 1.2,
   }),
   dot: app(layout.noShrink, {
     inlineSize: "0.4375rem",
@@ -521,5 +411,3 @@ export const shell = {
     },
   }),
 } as const;
-
-export const viewHeader = fileExplorerStyles();

@@ -1,4 +1,5 @@
 import { Badge, Button, InlineAlert, Input, Text, toast } from "@barqjs/arc";
+import { PaneHeader } from "@barqjs/arc-workbench";
 import { For, Show, createEffect, createSignal } from "@barqjs/core";
 import { Camera } from "@barqjs/lucide/icons/camera";
 import { Clock } from "@barqjs/lucide/icons/clock";
@@ -27,7 +28,7 @@ import {
   type RemoteContractAction,
   type RemoteNetworkStatus,
 } from "../compact/remote.ts";
-import { shell, viewHeader } from "../shell.ts";
+import { shell } from "../shell.ts";
 
 export interface DeployViewProps {
   readonly target: NetworkTarget;
@@ -271,12 +272,10 @@ export function DeployView(props: DeployViewProps) {
   };
 
   return (
-    <div class={shell.view}>
-      <div class={viewHeader.header}>
-        <span class={viewHeader.title}>
-          {props.target.kind === "remote" ? `Deploy (${props.target.label})` : "Deploy & Network"}
-        </span>
-      </div>
+    <>
+      <PaneHeader
+        title={props.target.kind === "remote" ? `Deploy (${props.target.label})` : "Deploy & Network"}
+      />
       <div class={shell.scroll}>
         {/* Remote Network Live Status + Proof Server + Wallet Gate */}
         <Show when={props.target.kind === "remote"}>
@@ -788,6 +787,6 @@ export function DeployView(props: DeployViewProps) {
           </button>
         </div>
       </div>
-    </div>
+    </>
   );
 }

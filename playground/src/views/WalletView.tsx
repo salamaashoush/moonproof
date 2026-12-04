@@ -1,4 +1,5 @@
 import { Badge, Button, InlineAlert, Input, Text, toast } from "@barqjs/arc";
+import { PaneHeader } from "@barqjs/arc-workbench";
 import { For, Show, createSignal } from "@barqjs/core";
 import { ArrowRightLeft } from "@barqjs/lucide/icons/arrow-right-left";
 import { Copy } from "@barqjs/lucide/icons/copy";
@@ -24,7 +25,7 @@ import type {
   DiscoveredMidnightWallet,
   NetworkTarget,
 } from "../compact/remote.ts";
-import { shell, viewHeader } from "../shell.ts";
+import { shell } from "../shell.ts";
 
 export interface WalletViewProps {
   readonly target: NetworkTarget;
@@ -89,10 +90,8 @@ export function WalletView(props: WalletViewProps) {
   };
 
   return (
-    <div class={shell.view}>
-      <div class={viewHeader.header}>
-        <span class={viewHeader.title}>Moonproof Wallet</span>
-      </div>
+    <>
+      <PaneHeader title="Midnight Wallet" />
       <div class={shell.scroll}>
         <Show
           when={props.target.kind === "local"}
@@ -789,6 +788,6 @@ export function WalletView(props: WalletViewProps) {
           </div>
         </Show>
       </div>
-    </div>
+    </>
   );
 }

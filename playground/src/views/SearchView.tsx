@@ -1,8 +1,9 @@
 import { EmptyState, Input } from "@barqjs/arc";
+import { PaneHeader } from "@barqjs/arc-workbench";
 import { For, Show, createMemo, createSignal } from "@barqjs/core";
 import { Search } from "@barqjs/lucide/icons/search";
 
-import { shell, viewHeader } from "../shell.ts";
+import { shell } from "../shell.ts";
 
 export interface SearchViewProps {
   readonly files: () => readonly string[];
@@ -38,10 +39,8 @@ export function SearchView(props: SearchViewProps) {
   });
 
   return (
-    <div class={shell.view}>
-      <div class={viewHeader.header}>
-        <span class={viewHeader.title}>Search</span>
-      </div>
+    <>
+      <PaneHeader title="Search" />
       <div class={shell.section}>
         <Input
           size="sm"
@@ -95,6 +94,6 @@ export function SearchView(props: SearchViewProps) {
           </Show>
         </Show>
       </div>
-    </div>
+    </>
   );
 }

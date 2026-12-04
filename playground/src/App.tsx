@@ -1,20 +1,17 @@
 import {
   ArcProvider,
   Button,
-  CommandMenu,
   type CommandMenuGroup,
   EmptyState,
   IconButton,
-  ResponsiveTabs,
   ShareDialog,
   type SourceLocation,
-  type TabItem,
   ThemeToggle,
-  Toolbar,
+  ToolbarSeparator,
   toast,
   useCommands,
 } from "@barqjs/arc";
-import { EditorTabs, portTransport } from "@barqjs/arc-code";
+import { portTransport } from "@barqjs/arc-code";
 import {
   MonacoEditor,
   type MonacoInlineAnnotation,
@@ -23,8 +20,11 @@ import {
 import { place } from "@barqjs/arc/style";
 import {
   ConsoleLogView,
+  DocumentArea,
+  type DocumentEditor,
   FileExplorer,
   type LogEntry,
+  PaneHeader,
   type Problem,
   ProblemsPanel,
   type ReplHandle,
@@ -36,13 +36,16 @@ import {
   TestResults,
   type VirtualFsEntry,
   Workbench,
+  type WorkbenchHandle,
+  type WorkbenchPanel,
+  type WorkbenchView,
   nameOf,
+  openDocuments,
   problemCounts,
   virtualFs,
 } from "@barqjs/arc-workbench";
 import {
   type Child,
-  For,
   Show,
   createEffect,
   createMemo,
@@ -52,7 +55,6 @@ import {
   untrack,
 } from "@barqjs/core";
 import { Box } from "@barqjs/lucide/icons/box";
-import { ChevronDown } from "@barqjs/lucide/icons/chevron-down";
 import { Copy } from "@barqjs/lucide/icons/copy";
 import { Download } from "@barqjs/lucide/icons/download";
 import { Eraser } from "@barqjs/lucide/icons/eraser";
@@ -65,8 +67,6 @@ import { FlaskConical } from "@barqjs/lucide/icons/flask-conical";
 import { Folder } from "@barqjs/lucide/icons/folder";
 import { FolderOpen } from "@barqjs/lucide/icons/folder-open";
 import { Globe } from "@barqjs/lucide/icons/globe";
-import { Maximize2 } from "@barqjs/lucide/icons/maximize-2";
-import { Minimize2 } from "@barqjs/lucide/icons/minimize-2";
 import { Play } from "@barqjs/lucide/icons/play";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { RotateCw } from "@barqjs/lucide/icons/rotate-cw";
@@ -74,14 +74,7 @@ import { Search } from "@barqjs/lucide/icons/search";
 import { Share2 } from "@barqjs/lucide/icons/share-2";
 import { Wallet as WalletIcon } from "@barqjs/lucide/icons/wallet";
 import { WandSparkles } from "@barqjs/lucide/icons/wand-sparkles";
-import { X } from "@barqjs/lucide/icons/x";
 import { readUrlState } from "@barqjs/primitives/url-state";
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-  type ResizablePanelHandle,
-} from "@barqjs/ui/resizable";
 import * as monaco from "monaco-editor";
 import { ConnectDialog } from "@moonproof/wallet-ui";
 
@@ -152,7 +145,7 @@ import {
 } from "./compact/workspace.ts";
 import { BUNDLED_CONTRACTS } from "./examples/bundled-artifacts.ts";
 import { DEFAULT_EXAMPLE, EXAMPLES, type ExampleWorkspace } from "./examples/index.ts";
-import { shell, viewHeader } from "./shell.ts";
+import { shell } from "./shell.ts";
 import { THEME } from "./theme.ts";
 import { AccountSwitcher } from "./views/AccountSwitcher.tsx";
 import { AuditProfileView } from "./views/AuditProfileView.tsx";
@@ -168,30 +161,12 @@ import { TracePanel } from "./views/TracePanel.tsx";
 import { TransactionsPanel } from "./views/TransactionsPanel.tsx";
 import { WalletView } from "./views/WalletView.tsx";
 
-type ViewId = "explorer" | "contracts" | "deploy" | "tests" | "wallet" | "search";
-type BottomId = "console" | "audit" | "trace" | "transactions" | "problems" | "output";
-
 interface SharedWorkspacePayload {
   readonly name?: string;
   readonly entry?: string;
   readonly contracts?: readonly string[];
   readonly files: Record<string, string>;
 }
-
-const VIEWS: readonly {
-  id: ViewId;
-  label: string;
-  keys?: string;
-  shortcut?: string;
-  icon: Child;
-}[] = [
-  { id: "explorer", label: "Explorer", keys: "mod+shift+e", shortcut: "⇧⌘E", icon: <Files /> },
-  { id: "contracts", label: "Contracts", keys: "mod+shift+m", shortcut: "⇧⌘M", icon: <Box /> },
-  { id: "deploy", label: "Deploy & Network", keys: "mod+shift+d", shortcut: "⇧⌘D", icon: <Rocket /> },
-  { id: "tests", label: "Tests", icon: <FlaskConical /> },
-  { id: "wallet", label: "Midnight Wallet", keys: "mod+shift+k", shortcut: "⇧⌘K", icon: <WalletIcon /> },
-  { id: "search", label: "Search", keys: "mod+shift+f", shortcut: "⇧⌘F", icon: <Search /> },
-];
 
 /** Exact VirtualFsEntry icon mapper matching @barqjs/arc-workbench (`kind: "folder" | "file"`). */
 function fileIcon(entry: VirtualFsEntry, expanded: boolean): Child {
@@ -200,14 +175,6 @@ function fileIcon(entry: VirtualFsEntry, expanded: boolean): Child {
   if (entry.path.endsWith(".test.ts") || entry.path.endsWith(".test.tsx")) return <FlaskConical />;
   if (entry.path.endsWith(".toml") || entry.path.endsWith(".json")) return <FileCog />;
   if (entry.path.endsWith(".ts") || entry.path.endsWith(".tsx")) return <FileCode />;
-  return <FileText />;
-}
-
-function tabIcon(path: string): Child {
-  if (path.endsWith(".compact")) return <FileCode />;
-  if (path.endsWith(".test.ts") || path.endsWith(".test.tsx")) return <FlaskConical />;
-  if (path.endsWith(".toml") || path.endsWith(".json")) return <FileCog />;
-  if (path.endsWith(".ts") || path.endsWith(".tsx")) return <FileCode />;
   return <FileText />;
 }
 
@@ -256,28 +223,16 @@ function PlaygroundWorkbench() {
   const fs = virtualFs(filesToTree(initialFiles));
   const session = new PlaygroundSession();
 
-  // Layout & navigation state
-  const [view, setView] = createSignal<ViewId>("explorer");
-  const [sideOpen, setSideOpen] = createSignal(true);
-  const [bottom, setBottom] = createSignal<BottomId>("audit");
-  const [panelOpen, setPanelOpen] = createSignal(true);
-  const [maximised, setMaximised] = createSignal(false);
-  const [previewOpen, setPreviewOpen] = createSignal(Boolean(appEntryOf(initialFiles)));
-
   const [projectId, setProjectId] = createSignal<string>(initialExample.id);
   const [projectName, setProjectName] = createSignal<string>(initialName);
   const [activeContracts, setActiveContracts] = createSignal<readonly string[]>(initialContracts);
-  const [openTabs, setOpenTabs] = createSignal<readonly string[]>(
-    initialEntry ? [initialEntry] : [],
-  );
-  const [activeTab, setActiveTab] = createSignal<string | undefined>(initialEntry || undefined);
+  const docs = openDocuments({ fs, initial: initialEntry ? [initialEntry] : [] });
   const [revision, setRevision] = createSignal(0);
   const [cursor, setCursor] = createSignal<StatusCursor | undefined>();
 
   // Dialogs
   const [projectsOpen, setProjectsOpen] = createSignal(false);
   const [shareOpen, setShareOpen] = createSignal(false);
-  const [commandsOpen, setCommandsOpen] = createSignal(false);
   const [walletPickerOpen, setWalletPickerOpen] = createSignal(false);
   const [savedProjects, setSavedProjects] = createSignal<SavedProject[]>([]);
 
@@ -324,12 +279,10 @@ function PlaygroundWorkbench() {
   const [testsRunning, setTestsRunning] = createSignal(false);
   const [outputLog, setOutputLog] = createSignal<LogEntry[]>([]);
 
-  let sideHandle: ResizablePanelHandle | null = null;
-  let editorHandle: ResizablePanelHandle | null = null;
-  let bottomHandle: ResizablePanelHandle | null = null;
+  let layout: WorkbenchHandle | undefined;
   let replHandle: ReplHandle | undefined;
   let remoteProbeAbort: AbortController | undefined;
-  const editors = new Map<string, monaco.editor.IStandaloneCodeEditor>();
+  const editorsByPath = new Map<string, monaco.editor.IStandaloneCodeEditor>();
 
   const log = (level: LogEntry["level"], text: string) => {
     setOutputLog((prev) => [
@@ -372,7 +325,7 @@ function PlaygroundWorkbench() {
       if (inv.command === "moonproof.openProfile" || inv.command === "moonproof.runAudit") {
         const name = untrack(focusedContract) ?? untrack(compiled)[0]?.name;
         if (name) void runAnalysisFor(name);
-        showBottomPanel("audit");
+        layout?.showPanel("audit");
         return true;
       }
       return false;
@@ -999,12 +952,11 @@ function PlaygroundWorkbench() {
           shared.entry && shared.files[shared.entry]
             ? shared.entry
             : Object.keys(shared.files).find(isCompact) ?? Object.keys(shared.files)[0];
-        setOpenTabs(entry ? [entry] : []);
-        setActiveTab(entry);
-        setPreviewOpen(Boolean(appEntryOf(shared.files)));
+        showWorkspace(entry, appEntryOf(shared.files) !== undefined);
         setRevision((n) => n + 1);
         void loadWorkspaceContracts(contracts);
       } else {
+        showWorkspace(initialEntry, appEntryOf(initialFiles) !== undefined);
         void loadWorkspaceContracts(initialContracts, initialExample.autoDeploy);
       }
     });
@@ -1019,9 +971,7 @@ function PlaygroundWorkbench() {
     setProjectId(ex.id);
     setProjectName(ex.name);
     setActiveContracts(ex.contracts);
-    setOpenTabs([ex.entry]);
-    setActiveTab(ex.entry);
-    setPreviewOpen(Boolean(ex.appEntry));
+    showWorkspace(ex.entry, Boolean(ex.appEntry));
     setTransactions([]);
     setDynamicLeaks([]);
     setTraceText("");
@@ -1039,9 +989,7 @@ function PlaygroundWorkbench() {
     setProjectName(proj.name);
     setActiveContracts(proj.contracts);
     const entry = proj.entry && proj.files[proj.entry] ? proj.entry : Object.keys(proj.files)[0];
-    setOpenTabs(entry ? [entry] : []);
-    setActiveTab(entry);
-    setPreviewOpen(Boolean(appEntryOf(proj.files)));
+    showWorkspace(entry, appEntryOf(proj.files) !== undefined);
     replHandle?.clear();
     setRevision((n) => n + 1);
     await loadWorkspaceContracts(proj.contracts);
@@ -1053,7 +1001,7 @@ function PlaygroundWorkbench() {
       id: untrack(projectId),
       name: untrack(projectName),
       updatedAt: Date.now(),
-      entry: untrack(activeTab) ?? fs.files()[0] ?? "",
+      entry: untrack(docs.active) ?? fs.files()[0] ?? "",
       contracts: untrack(activeContracts),
       files: filesOf(fs),
     };
@@ -1061,74 +1009,41 @@ function PlaygroundWorkbench() {
     setSavedProjects(await listSavedProjects());
   };
 
-  // Tab & navigation helpers
+  const showWorkspace = (entry: string | undefined, hasApp: boolean) => {
+    docs.close(docs.list());
+    if (entry) docs.open(entry);
+    layout?.toggleAside(hasApp);
+  };
+
   const openFile = (path: string) => {
-    setOpenTabs((prev) => (prev.includes(path) ? prev : [...prev, path]));
-    setActiveTab(path);
+    docs.open(path);
     const cname = contractNameFromPath(path);
     if (cname && compiled().some((c) => c.name === cname)) {
       void runAnalysisFor(cname);
     }
   };
 
-  const retargetMoved = (from: string, to: string) => {
-    setOpenTabs((prev) =>
-      prev.map((tab) => {
-        if (tab === from) return to;
-        if (tab.startsWith(`${from}/`)) return `${to}${tab.slice(from.length)}`;
-        return tab;
-      }),
-    );
-    const cur = activeTab();
-    if (cur === from) setActiveTab(to);
-    else if (cur?.startsWith(`${from}/`)) setActiveTab(`${to}${cur.slice(from.length)}`);
-    setRevision((n) => n + 1);
-  };
-
   const openContractInspector = (contractName: string, address?: string) => {
     const resolvedAddr =
       address ?? deployed().find((d) => d.contractName === contractName)?.address;
     const id = contractTabUri(contractName, resolvedAddr);
-    setOpenTabs((prev) => {
-      const filtered = prev.filter((t) => {
-        const parsed = parseContractTab(t);
-        return !(parsed && parsed.contractName === contractName);
-      });
-      return [...filtered, id];
-    });
-    setActiveTab(id);
+    docs.close(
+      docs.list().filter((open) => open !== id && parseContractTab(open)?.contractName === contractName),
+    );
+    docs.open(id);
     void runAnalysisFor(contractName);
-  };
-
-  const closeTabs = (ids: readonly string[]) => {
-    const set = new Set(ids);
-    setOpenTabs((prev) => {
-      const next = prev.filter((t) => !set.has(t));
-      if (activeTab() && set.has(activeTab()!)) {
-        setActiveTab(next[next.length - 1]);
-      }
-      return next;
-    });
   };
 
   const jumpToLocation = (path: string, line: number) => {
     openFile(path);
     setTimeout(() => {
-      const ed = editors.get(path);
+      const ed = editorsByPath.get(path);
       if (ed) {
         ed.revealLineInCenter(line);
         ed.setPosition({ lineNumber: line, column: 1 });
         ed.focus();
       }
     }, 60);
-  };
-
-  const showBottomPanel = (id: BottomId) => {
-    setBottom(id);
-    if (!panelOpen()) {
-      bottomHandle?.expand();
-      setPanelOpen(true);
-    }
   };
 
   // Core simulator actions
@@ -1311,7 +1226,7 @@ function PlaygroundWorkbench() {
   };
 
   const formatActiveCompact = async () => {
-    const p = activeTab();
+    const p = docs.active();
     if (!p || !isCompact(p)) return;
     const src = fs.read(p);
     if (src === undefined) return;
@@ -1568,26 +1483,6 @@ function PlaygroundWorkbench() {
     return list;
   });
 
-  // Editor tab descriptors
-  const editorTabs = createMemo<TabItem[]>(() =>
-    openTabs().map((id) => {
-      const parsed = parseContractTab(id);
-      if (parsed) {
-        return {
-          id,
-          label: `${parsed.contractName} (Inspector)`,
-          icon: <Box />,
-        };
-      }
-      return {
-        id,
-        label: nameOf(id),
-        title: id,
-        icon: tabIcon(id),
-      };
-    }),
-  );
-
   // Command Menu (⌘K) + global keyboard shortcuts
   const commandGroups = createMemo<CommandMenuGroup[]>(() => [
     {
@@ -1617,17 +1512,13 @@ function PlaygroundWorkbench() {
           onSelect: () => {
             const name = focusedContract() ?? compiled()[0]?.name;
             if (name) void runAnalysisFor(name);
-            showBottomPanel("audit");
+            layout?.showPanel("audit");
           },
         },
         {
           label: "Run all workspace tests",
           onSelect: () => {
-            setView("tests");
-            if (!sideOpen()) {
-              sideHandle?.expand();
-              setSideOpen(true);
-            }
+            layout?.showView("tests");
             void runAllTests();
           },
         },
@@ -1639,24 +1530,6 @@ function PlaygroundWorkbench() {
             void persistCurrentWorkspace();
           },
         },
-        {
-          label: "Toggle Bottom Panel",
-          keys: "mod+j",
-          onSelect: () => {
-            if (panelOpen()) {
-              bottomHandle?.collapse();
-              setPanelOpen(false);
-            } else {
-              bottomHandle?.expand();
-              setPanelOpen(true);
-            }
-          },
-        },
-        ...VIEWS.filter((v) => v.keys).map((v) => ({
-          label: `View: ${v.label}`,
-          keys: v.keys,
-          onSelect: () => pressView(v.id),
-        })),
       ],
     },
     {
@@ -1677,29 +1550,6 @@ function PlaygroundWorkbench() {
 
   useCommands(commandGroups);
 
-  const pressView = (id: ViewId) => {
-    if (sideOpen() && view() === id) {
-      sideHandle?.collapse();
-      setSideOpen(false);
-    } else {
-      setView(id);
-      if (!sideOpen()) {
-        sideHandle?.expand();
-        setSideOpen(true);
-      }
-    }
-  };
-
-  const toggleMaximised = () => {
-    if (maximised()) {
-      editorHandle?.expand();
-      setMaximised(false);
-    } else {
-      editorHandle?.collapse();
-      setMaximised(true);
-    }
-  };
-
   const statusBarNetworkLabel = () => {
     const t = target();
     if (t.kind === "local") {
@@ -1714,909 +1564,562 @@ function PlaygroundWorkbench() {
     return `${t.label} · unreachable`;
   };
 
+  const deployFocused = () => {
+    const name = focusedContract() ?? compiled()[0]?.name;
+    if (target().kind === "remote") {
+      if (!liveSession()) {
+        setWalletPickerOpen(true);
+        return;
+      }
+      if (name) {
+        void deployRemoteContract(name).then((d) => {
+          toast.success(`Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`);
+          openContractInspector(d.contractName, d.address);
+        });
+      }
+      return;
+    }
+    if (name) {
+      void deployContract(name).then((d) => {
+        toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
+        openContractInspector(d.contractName, d.address);
+      });
+    }
+  };
+
+  const views: readonly WorkbenchView[] = [
+    {
+      id: "explorer",
+      label: "Explorer",
+      icon: <Files />,
+      keys: "mod+shift+e",
+      content: () => (
+        <FileExplorer
+          fs={fs}
+          title="Explorer"
+          icon={fileIcon}
+          activePath={docs.active()}
+          onOpen={openFile}
+        />
+      ),
+    },
+    {
+      id: "contracts",
+      label: "Contracts",
+      icon: <Box />,
+      keys: "mod+shift+m",
+      content: () => (
+        <ContractsView
+          compiled={compiled()}
+          deployed={deployed()}
+          remoteDeployed={remoteDeployedForActiveTarget()}
+          isRemote={target().kind === "remote"}
+          networkLabel={target().label}
+          hasLiveWallet={Boolean(liveWallet())}
+          onInspectContract={openContractInspector}
+          onQuickDeploy={(name) => {
+            if (target().kind === "remote") {
+              void deployRemoteContract(name).then((d) => {
+                toast.success(
+                  `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
+                );
+                openContractInspector(d.contractName, d.address);
+              });
+              return;
+            }
+            void deployContract(name).then((d) => {
+              toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
+              openContractInspector(d.contractName, d.address);
+            });
+          }}
+          onAuditContract={(name) => {
+            void runAnalysisFor(name);
+            layout?.showPanel("audit");
+          }}
+          onOpenRemoteDeploy={() => layout?.showView("deploy")}
+        />
+      ),
+    },
+    {
+      id: "search",
+      label: "Search",
+      icon: <Search />,
+      keys: "mod+shift+f",
+      content: () => (
+        <SearchView files={() => fs.files()} read={(p) => fs.read(p)} onOpen={jumpToLocation} />
+      ),
+    },
+    {
+      id: "tests",
+      label: "Tests",
+      icon: <FlaskConical />,
+      content: () => (
+        <>
+          <PaneHeader title="Tests" />
+          <TestResults
+            flush
+            class={shell.scroll}
+            tests={tests()}
+            running={testsRunning()}
+            onRun={(id) => {
+              const file = id.split("::")[0]!;
+              void runAllTests([file]);
+            }}
+            onRunAll={() => void runAllTests()}
+            onRerunFailed={(ids) => {
+              const files = [...new Set(ids.map((id) => id.split("::")[0]!))];
+              void runAllTests(files);
+            }}
+            onSelect={(loc: SourceLocation) => jumpToLocation(loc.uri, loc.line ?? 1)}
+            empty={
+              <EmptyState
+                placement="section"
+                icon={<FlaskConical />}
+                heading="No test files found"
+                description="Create a tests/*.test.ts file using @moonproof/node/test to test contracts in the browser."
+              />
+            }
+          />
+        </>
+      ),
+    },
+    {
+      id: "deploy",
+      label: "Deploy & Network",
+      icon: <Rocket />,
+      keys: "mod+shift+d",
+      content: () => (
+        <DeployView
+          target={target()}
+          remoteStatus={remoteStatus()}
+          liveWallet={liveWallet()}
+          walletBusy={walletBusy()}
+          proofServerMode={proofServerMode()}
+          proofServerUrl={proofServerUrl()}
+          proofServerStatus={proofServerStatus()}
+          compiled={compiled()}
+          deployed={deployed()}
+          remoteDeployed={remoteDeployedForActiveTarget()}
+          network={networkInfo()}
+          activeAccount={activeAccount()}
+          busy={busy()}
+          onChangeProofServerMode={handleChangeProofServerMode}
+          onChangeProofServerUrl={setProofServerUrl}
+          onProbeProofServer={() => void probeActiveProofServer()}
+          onRefreshRemote={() => void probeActiveRemote(target())}
+          onOpenWallet={() => setWalletPickerOpen(true)}
+          onQuickConnectGenesis={async () => {
+            const genesis = vault().find((p) => p.isGenesis) ?? vault()[0];
+            if (genesis) {
+              await handleConnectInAppWallet(genesis);
+            }
+          }}
+          onDeploy={async (name, args, priv, wit) => {
+            const dep = await deployContract(name, args, priv, wit);
+            toast.success(`Deployed ${dep.contractName} at 0x${dep.address.slice(0, 8)}…`);
+            openContractInspector(dep.contractName, dep.address);
+          }}
+          onDeployRemote={async (name, args, priv, wit) => {
+            const dep = await deployRemoteContract(name, args, priv, wit);
+            toast.success(
+              `Deployed ${dep.contractName} to ${target().label} at 0x${dep.address.slice(0, 8)}…`,
+            );
+            openContractInspector(dep.contractName, dep.address);
+          }}
+          onJoinRemote={async (name, addr, priv, wit) => {
+            const dep = await joinRemoteContract(name, addr, priv, wit);
+            toast.success(`Joined ${dep.contractName} at 0x${dep.address.slice(0, 8)}…`);
+            openContractInspector(dep.contractName, dep.address);
+          }}
+          onInspect={openContractInspector}
+          onUploadCbor={async (name, b64, zkirMap) => {
+            setBusy(true);
+            try {
+              await session.registerCborBase64(name, b64, zkirMap);
+              await syncSimulatorState();
+              toast.success(`Registered compiled contract.mpir: ${name}`);
+              openContractInspector(name);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onLiftStock={async (name, indexJs, infoJson, zkirMap) => {
+            setBusy(true);
+            try {
+              await session.registerLifted(name, indexJs, infoJson, zkirMap);
+              await syncSimulatorState();
+              toast.success(`Lifted stock compactc index.js in WASM: ${name}`);
+              openContractInspector(name);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onWarp={async (secs) => {
+            await session.warp(secs);
+            await syncSimulatorState();
+            toast.success(`Warped clock +${secs}s`);
+          }}
+          onMine={async (n) => {
+            await session.mineBlocks(n);
+            await syncSimulatorState();
+          }}
+          onSnapshot={async (label: string | undefined) => {
+            const s = await session.snapshot(label);
+            await syncSimulatorState();
+            toast.success(`Created snapshot #${s.id} (${s.label})`);
+          }}
+          onRevertSnapshot={async (id) => {
+            await session.revertSnapshot(id);
+            await syncSimulatorState();
+            toast.info(`Reverted to snapshot #${id}`);
+          }}
+        />
+      ),
+    },
+    {
+      id: "wallet",
+      label: "Midnight Wallet",
+      icon: <WalletIcon />,
+      keys: "mod+shift+k",
+      content: () => (
+        <WalletView
+          target={target()}
+          accounts={accounts()}
+          activeAccount={activeAccount()}
+          vault={vault()}
+          liveWallet={liveWallet()}
+          walletBusy={walletBusy()}
+          proofServerMode={proofServerMode()}
+          proofServerUrl={proofServerUrl()}
+          proofServerStatus={proofServerStatus()}
+          discoveredWallets={discoveredWallets()}
+          onChangeProofServerMode={handleChangeProofServerMode}
+          onChangeProofServerUrl={setProofServerUrl}
+          onProbeProofServer={() => void probeActiveProofServer()}
+          onCancelWalletSync={() => {
+            cancelPendingWalletConnect();
+            setWalletBusy(false);
+            toast.info("Cancelled wallet sync");
+          }}
+          onSelectAccount={setActiveAccount}
+          onFaucet={async (name) => {
+            await session.fundAccount(name, 100_000, 5_000);
+            await syncSimulatorState();
+            toast.success(`Funded ${name} with +100,000 NIGHT / +5,000 DUST`);
+          }}
+          onTransfer={async (from, to, amt) => {
+            await session.transferNight(from, to, amt);
+            await syncSimulatorState();
+            toast.success(`Transferred ${amt.toLocaleString()} NIGHT from ${from} to ${to}`);
+          }}
+          onCreateAccount={async (name, phrase) => {
+            const acct = await session.createWalletAccount(name, phrase);
+            await syncSimulatorState();
+            setActiveAccount(acct.name);
+            toast.success(`Created Midnight account "${acct.name}"`);
+          }}
+          onGenerateMnemonic={() => session.generateMnemonic(24)}
+          onConnectInAppWallet={(p) => handleConnectInAppWallet(p).then(() => {}, () => {})}
+          onCreateInAppWallet={(n, k, s, a) => handleCreateInAppWallet(n, k, s, a).then(() => {})}
+          onDeleteInAppWallet={handleDeleteInAppWallet}
+          onSyncLiveWallet={handleSyncLiveWallet}
+          onSendLiveTransfer={handleSendLiveTransfer}
+          onConnectExtensionWallet={(k) => handleConnectExtensionWallet(k).then(() => {}, () => {})}
+          onDisconnectLiveWallet={() => {
+            disconnectLiveWallet();
+            toast.info("Disconnected wallet");
+          }}
+        />
+      ),
+    },
+  ];
+
+  function panels(): WorkbenchPanel[] {
+    return [
+      {
+        id: "console",
+        label: "Console",
+        keys: "g c",
+        actions: () => (
+          <>
+            <IconButton
+              label="Reset simulator"
+              size="sm"
+              tooltipSide="bottom"
+              onPress={() => replHandle?.run(":reset")}
+            >
+              <RotateCw />
+            </IconButton>
+            <IconButton
+              label="Copy console transcript"
+              size="sm"
+              tooltipSide="bottom"
+              onPress={() => {
+                const txt = replHandle?.plainText() ?? "";
+                if (!txt) return;
+                void navigator.clipboard?.writeText(txt);
+                toast.success("Copied console transcript");
+              }}
+            >
+              <Copy />
+            </IconButton>
+            <IconButton
+              label="Clear console"
+              size="sm"
+              tooltipSide="bottom"
+              onPress={() => replHandle?.clear()}
+            >
+              <Eraser />
+            </IconButton>
+          </>
+        ),
+        content: () => (
+          <MoonproofConsole
+            defaultContract={focusedContract()}
+            onSubmit={handleConsoleSubmit}
+            handle={(h) => {
+              replHandle = h;
+            }}
+          />
+        ),
+      },
+      {
+        id: "problems",
+        label: "Problems",
+        count: problems().length,
+        keys: "g p",
+        content: () => (
+          <ProblemsPanel
+            flush
+            problems={problems()}
+            onSelect={(loc: SourceLocation) => {
+              jumpToLocation(loc.uri, loc.line ?? 1);
+            }}
+          />
+        ),
+      },
+      {
+        id: "output",
+        label: "Output",
+        keys: "g o",
+        actions: () => (
+          <IconButton
+            label="Clear output"
+            size="sm"
+            tooltipSide="bottom"
+            isDisabled={outputLog().length === 0}
+            onPress={() => setOutputLog([])}
+          >
+            <Eraser />
+          </IconButton>
+        ),
+        content: () => (
+          <ConsoleLogView entries={outputLog()} height="100%" timestamps="auto" defaultFollow />
+        ),
+      },
+      {
+        id: "transactions",
+        label: "Transactions",
+        count: transactions().length,
+        keys: "g t",
+        content: () => (
+          <TransactionsPanel
+            transactions={transactions()}
+            onSelectTrace={(tx) => {
+              setTraceTitle(`${tx.contractName}.${tx.circuit}()`);
+              setTraceText(tx.traceText ?? "");
+              setTraceEvents(tx.traceEvents ?? []);
+              layout?.showPanel("trace");
+            }}
+            onRerun={(tx) => {
+              void callContractCircuit(tx.address, tx.circuit, tx.args, {
+                witnesses: tx.witnesses ? { ...tx.witnesses } : undefined,
+                simulate: tx.kind === "simulate",
+              });
+            }}
+            onClear={() => setTransactions([])}
+          />
+        ),
+      },
+      {
+        id: "trace",
+        label: "Trace (-vvv)",
+        content: () => (
+          <TracePanel title={traceTitle()} traceText={traceText()} traceEvents={traceEvents()} />
+        ),
+      },
+      {
+        id: "audit",
+        label: "Audit & Profile",
+        content: () => (
+          <AuditProfileView
+            contractName={focusedContract()}
+            audit={auditBundle()}
+            profile={profileReport()}
+            coverage={coverageSummary()}
+            dynamicLeaks={dynamicLeaks()}
+            busy={busy()}
+            onRefresh={() => {
+              const name = focusedContract() ?? compiled()[0]?.name;
+              if (name) void runAnalysisFor(name);
+            }}
+          />
+        ),
+      },
+    ];
+  }
+
+  const editors: readonly DocumentEditor[] = [
+    {
+      id: "contract",
+      matches: isContractTab,
+      label: (id) => {
+        const parsed = parseContractTab(id);
+        const name = parsed?.contractName ?? id;
+        return {
+          label: name,
+          title: parsed?.address ? `${name} at 0x${parsed.address}` : `${name}, not deployed`,
+          icon: <Box />,
+        };
+      },
+      render: (doc) => {
+        const targetName = parseContractTab(doc.id)?.contractName ?? "";
+        const targetAddr = parseContractTab(doc.id)?.address;
+        const matching = (d: DeployedSummary) =>
+          (targetAddr !== undefined && d.address === targetAddr) || d.contractName === targetName;
+        return (
+          <ContractPage
+            contractName={targetName}
+            surface={compiled().find((c) => c.name === targetName)}
+            deployed={
+              target().kind === "remote"
+                ? remoteDeployedForActiveTarget().find(matching)
+                : deployed().find(matching)
+            }
+            activeAccount={
+              target().kind === "remote" ? liveWallet()?.name ?? "wallet" : activeAccount()
+            }
+            isRemote={target().kind === "remote"}
+            hasLiveWallet={Boolean(liveWallet())}
+            networkLabel={target().label}
+            revision={simRevision()}
+            onDeploy={async (name) => {
+              if (target().kind === "remote") {
+                const d = await deployRemoteContract(name);
+                toast.success(
+                  `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
+                );
+                return;
+              }
+              const d = await deployContract(name);
+              toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
+            }}
+            onCallCircuit={(addr, circuit, args, opts) =>
+              target().kind === "remote"
+                ? callRemoteContractCircuit(addr, circuit, args)
+                : callContractCircuit(addr, circuit, args, opts)
+            }
+            onReadPrivateState={(addr, acct) => session.readPrivateState(addr, acct)}
+            onSavePrivateState={async (addr, acct, val) => {
+              await session.setPrivateState(addr, acct, val);
+            }}
+            onCodegen={(name, lang) => session.codegen(name, lang)}
+            onAudit={(name) => session.audit(name)}
+            onProfile={(name) => session.profile(name)}
+            onCoverage={(addr) => session.coverage(addr)}
+            onOpenTrace={(out) => {
+              setTraceTitle(`${out.contractName}.${out.circuit}()`);
+              setTraceText(out.traceText);
+              setTraceEvents(out.traceEvents);
+              layout?.showPanel("trace");
+            }}
+          />
+        );
+      },
+    },
+    {
+      id: "code",
+      matches: (id) => docs.isFile(id),
+      label: (id) => {
+        const entry = fs.entry(id);
+        return {
+          label: nameOf(id),
+          title: id,
+          icon: entry === undefined ? undefined : fileIcon(entry, false),
+        };
+      },
+      actions: () => (
+        <>
+          <IconButton
+            label="Inspect Contract (Circuits & 9-Lang SDK)"
+            size="sm"
+            tooltipSide="bottom"
+            isDisabled={compiled().length === 0}
+            onPress={() => {
+              const name = focusedContract() ?? compiled()[0]?.name;
+              if (name) openContractInspector(name);
+            }}
+          >
+            <Play />
+          </IconButton>
+          <IconButton
+            label="Audit & ZKIR Profile"
+            size="sm"
+            tooltipSide="bottom"
+            isDisabled={compiled().length === 0}
+            onPress={() => {
+              const name = focusedContract() ?? compiled()[0]?.name;
+              if (name) void runAnalysisFor(name);
+              layout?.showPanel("audit");
+            }}
+          >
+            <Flame />
+          </IconButton>
+          <IconButton
+            label="Format Compact document"
+            shortcut="⌘S"
+            size="sm"
+            tooltipSide="bottom"
+            isDisabled={!isCompact(docs.active() ?? "")}
+            onPress={() => void formatActiveCompact()}
+          >
+            <WandSparkles />
+          </IconButton>
+        </>
+      ),
+      render: (doc) => (
+        <MonacoEditor
+          label={doc.id}
+          language={languageOf(doc.id)}
+          uri={uriOf(doc.id)}
+          lsp={isCompact(doc.id) ? lsp : undefined}
+          value={fs.read(doc.id) ?? ""}
+          inlineAnnotations={inlineAnnotations().get(doc.id)}
+          onChange={(text) => fs.write(doc.id, text)}
+          onCursorChange={setCursor}
+          onEditor={(ed) => {
+            editorsByPath.set(doc.id, ed);
+            return () => editorsByPath.delete(doc.id);
+          }}
+          class={place.fill}
+          flush
+          lineNumbers
+          folding
+          minHeight="100%"
+          maxHeight="100%"
+        />
+      ),
+    },
+  ];
+
   return (
     <>
-      <CommandMenu
-        bindKeys
-        open={commandsOpen()}
-        onOpenChange={setCommandsOpen}
-        placeholder="Search Midnight commands, networks, or examples…"
-      />
       <ConnectDialog
         registry={playgroundWallet.registry}
         networkId={target().kind === "local" ? "simulator" : target().networkId}
         open={walletPickerOpen()}
         onOpenChange={setWalletPickerOpen}
       />
-      <Workbench
-        fill="viewport"
-        aria-label="Moonproof Midnight Playground"
-        classes={{ bar: shell.topBar }}
-        bar={
-          <>
-            <div class={shell.topGroup}>
-              <div class={shell.brand}>
-                <span class={shell.brandMark} aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8A8.5 8.5 0 0 1 15.5 4.5z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                </span>
-                <span class={shell.brandTitle}>Moonproof</span>
-              </div>
-
-              <span class={shell.slash}>/</span>
-
-              <button
-                type="button"
-                class={shell.pillButton}
-                style="max-width:13.5rem;"
-                onClick={() => setProjectsOpen(true)}
-                data-testid="workspace-picker"
-              >
-                <span style="overflow:hidden;text-overflow:ellipsis;">{projectName()}</span>
-                <ChevronDown class={shell.pillChevron} />
-              </button>
-
-              <span class={shell.divider} />
-
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy()}
-                onPress={() => {
-                  const name = focusedContract() ?? compiled()[0]?.name;
-                  if (target().kind === "remote") {
-                    if (!liveSession()) {
-                      setWalletPickerOpen(true);
-                      return;
-                    }
-                    if (name) {
-                      void deployRemoteContract(name).then((d) => {
-                        toast.success(
-                          `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
-                        );
-                        openContractInspector(d.contractName, d.address);
-                      });
-                    }
-                    return;
-                  }
-                  if (name) {
-                    void deployContract(name).then((d) => {
-                      toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
-                      openContractInspector(d.contractName, d.address);
-                    });
-                  }
-                }}
-                data-testid="topbar-deploy"
-              >
-                <Rocket size={13} /> Deploy
-              </Button>
-
-              <Show when={appEntry() !== undefined}>
-                <Button
-                  size="sm"
-                  variant={previewOpen() ? "default" : "ghost"}
-                  onPress={() => setPreviewOpen((v) => !v)}
-                  data-testid="topbar-preview"
-                >
-                  <Globe size={13} /> Preview
-                </Button>
-              </Show>
-            </div>
-
-            <div class={shell.topGroup}>
-              <button
-                type="button"
-                class={shell.cmdTrigger}
-                onClick={() => setCommandsOpen(true)}
-                aria-label="Open command palette"
-                data-testid="command-palette-trigger"
-              >
-                <Search size={12} />
-                <span class={shell.kbdHint}>⌘K</span>
-              </button>
-
-              <NetworkSwitcher
-                target={target()}
-                localInfo={networkInfo()}
-                remoteStatus={remoteStatus()}
-                onSelect={selectNetworkTarget}
-                onRefreshRemote={() => void probeActiveRemote(target())}
-                onWarp={(secs) => {
-                  void session.warp(secs).then(async () => {
-                    await syncSimulatorState();
-                    toast.success(`Warped clock +${secs}s`);
-                  });
-                }}
-                onReset={() => {
-                  void session.resetNetwork().then(async () => {
-                    await syncSimulatorState();
-                    toast.info("Reset local Midnight simulator");
-                  });
-                }}
-              />
-
-              <AccountSwitcher
-                target={target()}
-                accounts={accounts()}
-                activeAccount={activeAccount()}
-                vault={vault()}
-                discoveredWallets={discoveredWallets()}
-                liveWallet={liveWallet()}
-                walletBusy={walletBusy()}
-                onSelect={(acct) => setActiveAccount(acct)}
-                onFaucet={(acct) => {
-                  void session.fundAccount(acct, 100_000, 5_000).then(async () => {
-                    await syncSimulatorState();
-                    toast.success(`Credited ${acct} +100,000 NIGHT / +5,000 DUST`);
-                  });
-                }}
-                onConnectInAppWallet={(profile) => void handleConnectInAppWallet(profile).catch(() => {})}
-                onConnectExtensionWallet={(key) => void handleConnectExtensionWallet(key).catch(() => {})}
-                onSyncLiveWallet={() => void handleSyncLiveWallet()}
-                onDisconnectLiveWallet={() => {
-                  disconnectLiveWallet();
-                  toast.info("Disconnected wallet");
-                }}
-                onOpenWallet={() => {
-                  setView("wallet");
-                  if (!sideOpen()) {
-                    sideHandle?.expand();
-                    setSideOpen(true);
-                  }
-                }}
-              />
-
-              <span class={shell.divider} aria-hidden="true" />
-
-              <IconButton
-                label="Export project as ZIP"
-                size="sm"
-                tooltipSide="bottom"
-                onPress={() => {
-                  exportProjectZip(projectName(), filesOf(fs));
-                  toast.success(`Exported ${projectName()}.zip`);
-                }}
-              >
-                <Download />
-              </IconButton>
-
-              <ShareDialog
-                open={shareOpen()}
-                onOpenChange={setShareOpen}
-                stateKey={SHARE_KEY}
-                state={{
-                  name: projectName(),
-                  entry: activeTab(),
-                  contracts: activeContracts(),
-                  files: filesOf(fs),
-                }}
-                trigger={
-                  <IconButton label="Share workspace" size="sm" tooltipSide="bottom">
-                    <Share2 />
-                  </IconButton>
-                }
-              />
-
-              <ThemeToggle size="icon-sm" />
-            </div>
-          </>
-        }
-        status={
-          <StatusBar
-            start={
-              <>
-                <StatusBarItem onPress={() => pressView("deploy")}>
-                  {statusBarNetworkLabel()}
-                </StatusBarItem>
-                <Show when={profileReport()}>
-                  {(p) => (
-                    <StatusBarItem onPress={() => showBottomPanel("audit")}>
-                      ZKIR max k={p().maxK} · {p().totalRows.toLocaleString()} rows
-                    </StatusBarItem>
-                  )}
-                </Show>
-                <Show when={auditBundle()}>
-                  {(a) => (
-                    <StatusBarItem onPress={() => showBottomPanel("audit")}>
-                      Privacy:{" "}
-                      {a().report.findings.length === 0
-                        ? "MP001–MP005 PASS"
-                        : `${a().report.findings.length} finding(s)`}
-                    </StatusBarItem>
-                  )}
-                </Show>
-                <Show when={lsp.status() !== "ready"}>
-                  <StatusBarItem>
-                    {lsp.status() === "failed" ? "LSP offline" : "LSP starting…"}
-                  </StatusBarItem>
-                </Show>
-              </>
-            }
-            language={languageDisplayName(activeTab())}
-            cursor={cursor()}
-            problems={problemCounts(problems())}
-            onProblemsClick={() => showBottomPanel("problems")}
-            tasks={[
-              ...(busy() ? [{ id: "wasm", label: "Running WASM engine" }] : []),
-              ...(testsRunning() ? [{ id: "tests", label: "Running tests" }] : []),
-              ...(remoteStatus()?.state === "connecting"
-                ? [{ id: "net", label: `Connecting to ${target().label}` }]
-                : []),
-            ]}
-          />
-        }
-      >
-        <div class={shell.frame}>
-          <Toolbar aria-label="Views" orientation="vertical" class={shell.activity}>
-            <For each={VIEWS}>
-              {(v) => (
-                <IconButton
-                  label={v.label}
-                  shortcut={v.shortcut}
-                  tooltipSide="right"
-                  isPressed={sideOpen() && view() === v.id}
-                  onPress={() => pressView(v.id)}
-                >
-                  {v.icon}
-                </IconButton>
-              )}
-            </For>
-          </Toolbar>
-
-          <ResizablePanelGroup
-            orientation="horizontal"
-            autoSaveId="moonproof-playground-shell"
-            class={shell.panels}
-          >
-            <ResizablePanel
-              id="side-bar"
-              defaultSize={21}
-              minSize="13rem"
-              collapsible
-              panelRef={(h) => {
-                sideHandle = h;
-              }}
-              onCollapse={() => setSideOpen(false)}
-              onExpand={() => setSideOpen(true)}
-            >
-              <div
-                class={shell.view}
-                hidden={view() !== "explorer"}
-                role="region"
-                aria-label="Explorer"
-              >
-                <FileExplorer
-                  fs={fs}
-                  title="Explorer"
-                  icon={fileIcon}
-                  activePath={activeTab()}
-                  onOpen={openFile}
-                  onMove={retargetMoved}
-                  onDelete={(p) => closeTabs([p])}
-                />
-              </div>
-
-              <div
-                class={shell.view}
-                hidden={view() !== "contracts"}
-                role="region"
-                aria-label="Contracts"
-              >
-                <ContractsView
-                  compiled={compiled()}
-                  deployed={deployed()}
-                  remoteDeployed={remoteDeployedForActiveTarget()}
-                  isRemote={target().kind === "remote"}
-                  networkLabel={target().label}
-                  hasLiveWallet={Boolean(liveWallet())}
-                  onInspectContract={openContractInspector}
-                  onQuickDeploy={(name) => {
-                    if (target().kind === "remote") {
-                      void deployRemoteContract(name).then((d) => {
-                        toast.success(
-                          `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
-                        );
-                        openContractInspector(d.contractName, d.address);
-                      });
-                      return;
-                    }
-                    void deployContract(name).then((d) => {
-                      toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
-                      openContractInspector(d.contractName, d.address);
-                    });
-                  }}
-                  onAuditContract={(name) => {
-                    void runAnalysisFor(name);
-                    showBottomPanel("audit");
-                  }}
-                  onOpenRemoteDeploy={() => {
-                    setView("deploy");
-                    if (!sideOpen()) {
-                      sideHandle?.expand();
-                      setSideOpen(true);
-                    }
-                  }}
-                />
-              </div>
-
-              <div
-                class={shell.view}
-                hidden={view() !== "deploy"}
-                role="region"
-                aria-label="Deploy and Network"
-              >
-                <DeployView
-                  target={target()}
-                  remoteStatus={remoteStatus()}
-                  liveWallet={liveWallet()}
-                  walletBusy={walletBusy()}
-                  proofServerMode={proofServerMode()}
-                  proofServerUrl={proofServerUrl()}
-                  proofServerStatus={proofServerStatus()}
-                  compiled={compiled()}
-                  deployed={deployed()}
-                  remoteDeployed={remoteDeployedForActiveTarget()}
-                  network={networkInfo()}
-                  activeAccount={activeAccount()}
-                  busy={busy()}
-                  onChangeProofServerMode={handleChangeProofServerMode}
-                  onChangeProofServerUrl={setProofServerUrl}
-                  onProbeProofServer={() => void probeActiveProofServer()}
-                  onRefreshRemote={() => void probeActiveRemote(target())}
-                  onOpenWallet={() => setWalletPickerOpen(true)}
-                  onQuickConnectGenesis={async () => {
-                    const genesis = vault().find((p) => p.isGenesis) ?? vault()[0];
-                    if (genesis) {
-                      await handleConnectInAppWallet(genesis);
-                    }
-                  }}
-                  onDeploy={async (name, args, priv, wit) => {
-                    const dep = await deployContract(name, args, priv, wit);
-                    toast.success(`Deployed ${dep.contractName} at 0x${dep.address.slice(0, 8)}…`);
-                    openContractInspector(dep.contractName, dep.address);
-                  }}
-                  onDeployRemote={async (name, args, priv, wit) => {
-                    const dep = await deployRemoteContract(name, args, priv, wit);
-                    toast.success(
-                      `Deployed ${dep.contractName} to ${target().label} at 0x${dep.address.slice(0, 8)}…`,
-                    );
-                    openContractInspector(dep.contractName, dep.address);
-                  }}
-                  onJoinRemote={async (name, addr, priv, wit) => {
-                    const dep = await joinRemoteContract(name, addr, priv, wit);
-                    toast.success(`Joined ${dep.contractName} at 0x${dep.address.slice(0, 8)}…`);
-                    openContractInspector(dep.contractName, dep.address);
-                  }}
-                  onInspect={openContractInspector}
-                  onUploadCbor={async (name, b64, zkirMap) => {
-                    setBusy(true);
-                    try {
-                      await session.registerCborBase64(name, b64, zkirMap);
-                      await syncSimulatorState();
-                      toast.success(`Registered compiled contract.mpir: ${name}`);
-                      openContractInspector(name);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  onLiftStock={async (name, indexJs, infoJson, zkirMap) => {
-                    setBusy(true);
-                    try {
-                      await session.registerLifted(name, indexJs, infoJson, zkirMap);
-                      await syncSimulatorState();
-                      toast.success(`Lifted stock compactc index.js in WASM: ${name}`);
-                      openContractInspector(name);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  onWarp={async (secs) => {
-                    await session.warp(secs);
-                    await syncSimulatorState();
-                    toast.success(`Warped clock +${secs}s`);
-                  }}
-                  onMine={async (n) => {
-                    await session.mineBlocks(n);
-                    await syncSimulatorState();
-                  }}
-                  onSnapshot={async (label: string | undefined) => {
-                    const s = await session.snapshot(label);
-                    await syncSimulatorState();
-                    toast.success(`Created snapshot #${s.id} (${s.label})`);
-                  }}
-                  onRevertSnapshot={async (id) => {
-                    await session.revertSnapshot(id);
-                    await syncSimulatorState();
-                    toast.info(`Reverted to snapshot #${id}`);
-                  }}
-                />
-              </div>
-
-              <div
-                class={shell.view}
-                hidden={view() !== "tests"}
-                role="region"
-                aria-label="Tests"
-              >
-                <div class={viewHeader.header}>
-                  <span class={viewHeader.title}>Tests</span>
-                </div>
-                <TestResults
-                  flush
-                  class={shell.scroll}
-                  tests={tests()}
-                  running={testsRunning()}
-                  onRun={(id) => {
-                    const file = id.split("::")[0]!;
-                    void runAllTests([file]);
-                  }}
-                  onRunAll={() => void runAllTests()}
-                  onRerunFailed={(ids) => {
-                    const files = [...new Set(ids.map((id) => id.split("::")[0]!))];
-                    void runAllTests(files);
-                  }}
-                  onSelect={(loc: SourceLocation) => jumpToLocation(loc.uri, loc.line ?? 1)}
-                  empty={
-                    <EmptyState
-                      placement="section"
-                      icon={<FlaskConical />}
-                      heading="No test files found"
-                      description="Create a tests/*.test.ts file using @moonproof/node/test to test contracts in the browser."
-                    />
-                  }
-                />
-              </div>
-
-              <div
-                class={shell.view}
-                hidden={view() !== "wallet"}
-                role="region"
-                aria-label="Midnight Wallet"
-              >
-                <WalletView
-                  target={target()}
-                  accounts={accounts()}
-                  activeAccount={activeAccount()}
-                  vault={vault()}
-                  liveWallet={liveWallet()}
-                  walletBusy={walletBusy()}
-                  proofServerMode={proofServerMode()}
-                  proofServerUrl={proofServerUrl()}
-                  proofServerStatus={proofServerStatus()}
-                  discoveredWallets={discoveredWallets()}
-                  onChangeProofServerMode={handleChangeProofServerMode}
-                  onChangeProofServerUrl={setProofServerUrl}
-                  onProbeProofServer={() => void probeActiveProofServer()}
-                  onCancelWalletSync={() => {
-                    cancelPendingWalletConnect();
-                    setWalletBusy(false);
-                    toast.info("Cancelled wallet sync");
-                  }}
-                  onSelectAccount={setActiveAccount}
-                  onFaucet={async (name) => {
-                    await session.fundAccount(name, 100_000, 5_000);
-                    await syncSimulatorState();
-                    toast.success(`Funded ${name} with +100,000 NIGHT / +5,000 DUST`);
-                  }}
-                  onTransfer={async (from, to, amt) => {
-                    await session.transferNight(from, to, amt);
-                    await syncSimulatorState();
-                    toast.success(`Transferred ${amt.toLocaleString()} NIGHT from ${from} to ${to}`);
-                  }}
-                  onCreateAccount={async (name, phrase) => {
-                    const acct = await session.createWalletAccount(name, phrase);
-                    await syncSimulatorState();
-                    setActiveAccount(acct.name);
-                    toast.success(`Created Midnight account "${acct.name}"`);
-                  }}
-                  onGenerateMnemonic={() => session.generateMnemonic(24)}
-                  onConnectInAppWallet={(p) => handleConnectInAppWallet(p).then(() => {}, () => {})}
-                  onCreateInAppWallet={(n, k, s, a) => handleCreateInAppWallet(n, k, s, a).then(() => {})}
-                  onDeleteInAppWallet={handleDeleteInAppWallet}
-                  onSyncLiveWallet={handleSyncLiveWallet}
-                  onSendLiveTransfer={handleSendLiveTransfer}
-                  onConnectExtensionWallet={(k) => handleConnectExtensionWallet(k).then(() => {}, () => {})}
-                  onDisconnectLiveWallet={() => {
-                    disconnectLiveWallet();
-                    toast.info("Disconnected wallet");
-                  }}
-                />
-              </div>
-
-              <div
-                class={shell.view}
-                hidden={view() !== "search"}
-                role="region"
-                aria-label="Search"
-              >
-                <SearchView
-                  files={() => fs.files()}
-                  read={(p) => fs.read(p)}
-                  onOpen={jumpToLocation}
-                />
-              </div>
-            </ResizablePanel>
-
-            <ResizableHandle />
-
-            <ResizablePanel id="main-area" defaultSize={79}>
-              <ResizablePanelGroup
-                orientation="vertical"
-                autoSaveId="moonproof-playground-main"
-              >
-                <ResizablePanel
-                  id="editor-area"
-                  defaultSize={62}
-                  minSize={20}
-                  collapsible
-                  panelRef={(h) => {
-                    editorHandle = h;
-                  }}
-                  onCollapse={() => setMaximised(true)}
-                  onExpand={() => setMaximised(false)}
-                >
-                  <ResizablePanelGroup orientation="horizontal">
-                    <ResizablePanel
-                      id="code-pane"
-                      defaultSize={previewOpen() && appEntry() ? 55 : 100}
-                      minSize={25}
-                    >
-                      <EditorTabs
-                        fill
-                        aria-label="Open files"
-                        items={editorTabs()}
-                        selectedKey={activeTab()}
-                        onSelectionChange={(k) => setActiveTab(String(k))}
-                        onClose={closeTabs}
-                        onReorder={setOpenTabs}
-                        actions={
-                          <>
-                            <IconButton
-                              label="Inspect Contract (Circuits & 9-Lang SDK)"
-                              size="sm"
-                              tooltipSide="bottom"
-                              isDisabled={compiled().length === 0}
-                              onPress={() => {
-                                const name = focusedContract() ?? compiled()[0]?.name;
-                                if (name) openContractInspector(name);
-                              }}
-                            >
-                              <Play />
-                            </IconButton>
-                            <IconButton
-                              label="Audit & ZKIR Profile"
-                              size="sm"
-                              tooltipSide="bottom"
-                              isDisabled={compiled().length === 0}
-                              onPress={() => {
-                                const name = focusedContract() ?? compiled()[0]?.name;
-                                if (name) void runAnalysisFor(name);
-                                showBottomPanel("audit");
-                              }}
-                            >
-                              <Flame />
-                            </IconButton>
-                            <IconButton
-                              label="Format Compact document"
-                              shortcut="⌘S"
-                              size="sm"
-                              tooltipSide="bottom"
-                              isDisabled={!isCompact(activeTab() ?? "")}
-                              onPress={() => void formatActiveCompact()}
-                            >
-                              <WandSparkles />
-                            </IconButton>
-                          </>
-                        }
-                        empty={
-                          <EmptyState
-                            placement="section"
-                            icon={<FileCode />}
-                            heading="No file open"
-                            description="Open a .compact contract from Explorer or press ⌘K for all Midnight commands."
-                          />
-                        }
-                      >
-                        {(tab) => {
-                          const parsed = parseContractTab(tab.id);
-                          if (parsed) {
-                            const targetName = parsed.contractName;
-                            const targetAddr = parsed.address;
-                            return (
-                              <ContractPage
-                                contractName={targetName}
-                                surface={compiled().find((c) => c.name === targetName)}
-                                deployed={
-                                  target().kind === "remote"
-                                    ? remoteDeployedForActiveTarget().find(
-                                        (d) =>
-                                          (targetAddr && d.address === targetAddr) ||
-                                          d.contractName === targetName,
-                                      )
-                                    : deployed().find(
-                                        (d) =>
-                                          (targetAddr && d.address === targetAddr) ||
-                                          d.contractName === targetName,
-                                      )
-                                }
-                                activeAccount={
-                                  target().kind === "remote"
-                                    ? liveWallet()?.name ?? "wallet"
-                                    : activeAccount()
-                                }
-                                isRemote={target().kind === "remote"}
-                                hasLiveWallet={Boolean(liveWallet())}
-                                networkLabel={target().label}
-                                revision={simRevision()}
-                                onDeploy={async (name) => {
-                                  if (target().kind === "remote") {
-                                    const d = await deployRemoteContract(name);
-                                    toast.success(
-                                      `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
-                                    );
-                                    return;
-                                  }
-                                  const d = await deployContract(name);
-                                  toast.success(
-                                    `Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`,
-                                  );
-                                }}
-                                onCallCircuit={(addr, circuit, args, opts) =>
-                                  target().kind === "remote"
-                                    ? callRemoteContractCircuit(addr, circuit, args)
-                                    : callContractCircuit(addr, circuit, args, opts)
-                                }
-                                onReadPrivateState={(addr, acct) =>
-                                  session.readPrivateState(addr, acct)
-                                }
-                                onSavePrivateState={async (addr, acct, val) => {
-                                  await session.setPrivateState(addr, acct, val);
-                                }}
-                                onCodegen={(name, lang) => session.codegen(name, lang)}
-                                onAudit={(name) => session.audit(name)}
-                                onProfile={(name) => session.profile(name)}
-                                onCoverage={(addr) => session.coverage(addr)}
-                                onOpenTrace={(out) => {
-                                  setTraceTitle(`${out.contractName}.${out.circuit}()`);
-                                  setTraceText(out.traceText);
-                                  setTraceEvents(out.traceEvents);
-                                  showBottomPanel("trace");
-                                }}
-                              />
-                            );
-                          }
-
-                          return (
-                            <MonacoEditor
-                              label={tab.title ?? tab.label}
-                              language={languageOf(tab.id)}
-                              uri={uriOf(tab.id)}
-                              lsp={isCompact(tab.id) ? lsp : undefined}
-                              value={fs.read(tab.id) ?? ""}
-                              inlineAnnotations={inlineAnnotations().get(tab.id)}
-                              onChange={(text) => {
-                                fs.write(tab.id, text);
-                                setRevision((n) => n + 1);
-                              }}
-                              onCursorChange={setCursor}
-                              onEditor={(ed) => {
-                                editors.set(tab.id, ed);
-                                return () => editors.delete(tab.id);
-                              }}
-                              class={place.fill}
-                              flush
-                              lineNumbers
-                              folding
-                              minHeight="100%"
-                              maxHeight="100%"
-                            />
-                          );
-                        }}
-                      </EditorTabs>
-                    </ResizablePanel>
-
-                    <Show when={previewOpen() && appEntry() !== undefined}>
-                      <ResizableHandle />
-                      <ResizablePanel id="preview-pane" defaultSize={45} minSize={24}>
-                        <PreviewPane
-                          entry={appEntry()!}
-                          files={() => filesOf(fs)}
-                          revision={revision()}
-                          account={activeAccount()}
-                          simRevision={simRevision()}
-                          isRemote={target().kind === "remote"}
-                          networkId={target().kind === "local" ? "simulator" : target().networkId}
-                          networkLabel={target().label}
-                          remoteStatus={remoteStatus()}
-                          liveSession={liveSession()}
-                          registry={playgroundWallet.registry}
-                          host={moonproofHost}
-                        />
-                      </ResizablePanel>
-                    </Show>
-                  </ResizablePanelGroup>
-                </ResizablePanel>
-
-                <ResizableHandle />
-
-                <ResizablePanel
-                  id="bottom-panel"
-                  defaultSize={38}
-                  minSize={15}
-                  collapsible
-                  panelRef={(h) => {
-                    bottomHandle = h;
-                  }}
-                  onCollapse={() => setPanelOpen(false)}
-                  onExpand={() => setPanelOpen(true)}
-                >
-                  <ResponsiveTabs
-                    aria-label="Bottom panel"
-                    keepMounted
-                    fill
-                    selectedKey={bottom()}
-                    onSelectionChange={(k) => setBottom(k as BottomId)}
-                    items={[
-                      { id: "audit", label: "Audit & Profile" },
-                      { id: "console", label: "Console" },
-                      { id: "trace", label: "Trace (-vvv)" },
-                      {
-                        id: "transactions",
-                        label: "Transactions",
-                        count: transactions().length,
-                      },
-                      {
-                        id: "problems",
-                        label: "Problems",
-                        count: problems().length,
-                      },
-                      { id: "output", label: "Output" },
-                    ]}
-                    actions={
-                      <>
-                        <Show when={bottom() === "console"}>
-                          <IconButton
-                            label="Copy console transcript"
-                            size="sm"
-                            tooltipSide="bottom"
-                            onPress={() => {
-                              const txt = replHandle?.plainText() ?? "";
-                              if (!txt) return;
-                              void navigator.clipboard?.writeText(txt);
-                              toast.success("Copied console transcript");
-                            }}
-                          >
-                            <Copy />
-                          </IconButton>
-                          <IconButton
-                            label="Clear console"
-                            size="sm"
-                            tooltipSide="bottom"
-                            onPress={() => replHandle?.clear()}
-                          >
-                            <Eraser />
-                          </IconButton>
-                          <IconButton
-                            label="Reset simulator"
-                            size="sm"
-                            tooltipSide="bottom"
-                            onPress={() => replHandle?.run(":reset")}
-                          >
-                            <RotateCw />
-                          </IconButton>
-                        </Show>
-                        <IconButton
-                          label={maximised() ? "Restore panel" : "Maximise panel"}
-                          size="sm"
-                          tooltipSide="bottom"
-                          onPress={toggleMaximised}
-                        >
-                          {maximised() ? <Minimize2 /> : <Maximize2 />}
-                        </IconButton>
-                        <IconButton
-                          label="Close panel"
-                          shortcut="⌘J"
-                          size="sm"
-                          tooltipSide="bottom"
-                          onPress={() => {
-                            bottomHandle?.collapse();
-                            setPanelOpen(false);
-                          }}
-                        >
-                          <X />
-                        </IconButton>
-                      </>
-                    }
-                  >
-                    {(tab) => {
-                      if (tab.id === "audit") {
-                        return (
-                          <AuditProfileView
-                            contractName={focusedContract()}
-                            audit={auditBundle()}
-                            profile={profileReport()}
-                            coverage={coverageSummary()}
-                            dynamicLeaks={dynamicLeaks()}
-                            busy={busy()}
-                            onRefresh={() => {
-                              const name = focusedContract() ?? compiled()[0]?.name;
-                              if (name) void runAnalysisFor(name);
-                            }}
-                          />
-                        );
-                      }
-                      if (tab.id === "console") {
-                        return (
-                          <MoonproofConsole
-                            defaultContract={focusedContract()}
-                            onSubmit={handleConsoleSubmit}
-                            handle={(h) => {
-                              replHandle = h;
-                            }}
-                          />
-                        );
-                      }
-                      if (tab.id === "trace") {
-                        return (
-                          <TracePanel
-                            title={traceTitle()}
-                            traceText={traceText()}
-                            traceEvents={traceEvents()}
-                          />
-                        );
-                      }
-                      if (tab.id === "transactions") {
-                        return (
-                          <TransactionsPanel
-                            transactions={transactions()}
-                            onSelectTrace={(tx) => {
-                              setTraceTitle(`${tx.contractName}.${tx.circuit}()`);
-                              setTraceText(tx.traceText ?? "");
-                              setTraceEvents(tx.traceEvents ?? []);
-                              showBottomPanel("trace");
-                            }}
-                            onRerun={(tx) => {
-                              void callContractCircuit(tx.address, tx.circuit, tx.args, {
-                                witnesses: tx.witnesses ? { ...tx.witnesses } : undefined,
-                                simulate: tx.kind === "simulate",
-                              });
-                            }}
-                            onClear={() => setTransactions([])}
-                          />
-                        );
-                      }
-                      if (tab.id === "problems") {
-                        return (
-                          <ProblemsPanel
-                            flush
-                            problems={problems()}
-                            onSelect={(loc: SourceLocation) => {
-                              jumpToLocation(loc.uri, loc.line ?? 1);
-                            }}
-                          />
-                        );
-                      }
-                      return (
-                        <ConsoleLogView
-                          entries={outputLog()}
-                          height="100%"
-                          timestamps="auto"
-                          defaultFollow
-                        />
-                      );
-                    }}
-                  </ResponsiveTabs>
-                </ResizablePanel>
-              </ResizablePanelGroup>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </div>
-      </Workbench>
-
       <ProjectDialog
         open={projectsOpen()}
         onOpenChange={setProjectsOpen}
@@ -2633,7 +2136,200 @@ function PlaygroundWorkbench() {
         }}
         onExportZip={() => exportProjectZip(projectName(), filesOf(fs))}
       />
+      <Workbench
+        fill="viewport"
+        aria-label="Moonproof Midnight Playground"
+        storageKey="moonproof-playground"
+        handle={(given) => {
+          layout = given;
+        }}
+        brand={{ mark: <MoonproofMark />, title: "Moonproof" }}
+        project={{ label: projectName(), onPress: () => setProjectsOpen(true) }}
+        palette
+        barEnd={
+          <>
+            <Show when={appEntry() !== undefined}>
+              <Button
+                size="sm"
+                variant={layout?.asideOpen() === true ? "secondary" : "outline"}
+                onPress={() => layout?.toggleAside()}
+              >
+                <Globe aria-hidden="true" />
+                Preview
+              </Button>
+            </Show>
+            <Button size="sm" variant="default" isDisabled={busy()} onPress={deployFocused}>
+              <Rocket aria-hidden="true" />
+              Deploy
+            </Button>
+            <ToolbarSeparator />
+            <NetworkSwitcher
+              target={target()}
+              localInfo={networkInfo()}
+              remoteStatus={remoteStatus()}
+              onSelect={selectNetworkTarget}
+              onRefreshRemote={() => void probeActiveRemote(target())}
+              onWarp={(secs) => {
+                void session.warp(secs).then(async () => {
+                  await syncSimulatorState();
+                  toast.success(`Warped clock +${secs}s`);
+                });
+              }}
+              onReset={() => {
+                void session.resetNetwork().then(async () => {
+                  await syncSimulatorState();
+                  toast.info("Reset local Midnight simulator");
+                });
+              }}
+            />
+            <AccountSwitcher
+              target={target()}
+              accounts={accounts()}
+              activeAccount={activeAccount()}
+              vault={vault()}
+              discoveredWallets={discoveredWallets()}
+              liveWallet={liveWallet()}
+              walletBusy={walletBusy()}
+              onSelect={(acct) => setActiveAccount(acct)}
+              onFaucet={(acct) => {
+                void session.fundAccount(acct, 100_000, 5_000).then(async () => {
+                  await syncSimulatorState();
+                  toast.success(`Credited ${acct} +100,000 NIGHT / +5,000 DUST`);
+                });
+              }}
+              onConnectInAppWallet={(profile) => void handleConnectInAppWallet(profile).catch(() => {})}
+              onConnectExtensionWallet={(key) => void handleConnectExtensionWallet(key).catch(() => {})}
+              onSyncLiveWallet={() => void handleSyncLiveWallet()}
+              onDisconnectLiveWallet={() => {
+                disconnectLiveWallet();
+                toast.info("Disconnected wallet");
+              }}
+              onOpenWallet={() => layout?.showView("wallet")}
+            />
+            <ToolbarSeparator />
+            <IconButton
+              label="Export project as ZIP"
+              size="sm"
+              tooltipSide="bottom"
+              onPress={() => {
+                exportProjectZip(projectName(), filesOf(fs));
+                toast.success(`Exported ${projectName()}.zip`);
+              }}
+            >
+              <Download />
+            </IconButton>
+            <ShareDialog
+              open={shareOpen()}
+              onOpenChange={setShareOpen}
+              stateKey={SHARE_KEY}
+              state={{
+                name: projectName(),
+                entry: docs.active(),
+                contracts: activeContracts(),
+                files: filesOf(fs),
+              }}
+              trigger={
+                <IconButton label="Share workspace" size="sm" tooltipSide="bottom">
+                  <Share2 />
+                </IconButton>
+              }
+            />
+            <ThemeToggle size="icon-sm" />
+          </>
+        }
+        status={
+          <StatusBar
+            start={
+              <>
+                <StatusBarItem onPress={() => layout?.showView("deploy")}>
+                  {statusBarNetworkLabel()}
+                </StatusBarItem>
+                <Show when={profileReport()}>
+                  {(p) => (
+                    <StatusBarItem onPress={() => layout?.showPanel("audit")}>
+                      ZKIR max k={p().maxK} · {p().totalRows.toLocaleString()} rows
+                    </StatusBarItem>
+                  )}
+                </Show>
+                <Show when={auditBundle()}>
+                  {(a) => (
+                    <StatusBarItem onPress={() => layout?.showPanel("audit")}>
+                      Privacy:{" "}
+                      {a().report.findings.length === 0
+                        ? "MP001–MP005 PASS"
+                        : `${a().report.findings.length} finding(s)`}
+                    </StatusBarItem>
+                  )}
+                </Show>
+                <Show when={lsp.status() !== "ready"}>
+                  <StatusBarItem>
+                    {lsp.status() === "failed" ? "LSP offline" : "LSP starting…"}
+                  </StatusBarItem>
+                </Show>
+              </>
+            }
+            language={languageDisplayName(docs.active())}
+            cursor={cursor()}
+            problems={problemCounts(problems())}
+            onProblemsClick={() => layout?.showPanel("problems")}
+            tasks={[
+              ...(busy() ? [{ id: "wasm", label: "Running WASM engine" }] : []),
+              ...(testsRunning() ? [{ id: "tests", label: "Running tests" }] : []),
+              ...(remoteStatus()?.state === "connecting"
+                ? [{ id: "net", label: `Connecting to ${target().label}` }]
+                : []),
+            ]}
+          />
+        }
+        views={views}
+        panels={panels()}
+        aside={
+          appEntry() === undefined
+            ? undefined
+            : {
+                label: "Preview",
+                content: () => (
+                  <PreviewPane
+                    entry={appEntry()!}
+                    files={() => filesOf(fs)}
+                    revision={revision()}
+                    account={activeAccount()}
+                    simRevision={simRevision()}
+                    isRemote={target().kind === "remote"}
+                    networkId={target().kind === "local" ? "simulator" : target().networkId}
+                    networkLabel={target().label}
+                    remoteStatus={remoteStatus()}
+                    liveSession={liveSession()}
+                    registry={playgroundWallet.registry}
+                    host={moonproofHost}
+                  />
+                ),
+              }
+        }
+      >
+        <DocumentArea
+          aria-label="Open files"
+          documents={docs}
+          editors={editors}
+          empty={
+            <EmptyState
+              placement="section"
+              icon={<FileCode />}
+              heading="No file open"
+              description="Open a .compact contract from Explorer or press ⌘K for all Midnight commands."
+            />
+          }
+        />
+      </Workbench>
     </>
+  );
+}
+
+function MoonproofMark() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8A8.5 8.5 0 0 1 15.5 4.5z" fill="currentColor" />
+    </svg>
   );
 }
 

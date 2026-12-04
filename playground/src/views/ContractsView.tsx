@@ -1,11 +1,12 @@
 import { Badge, Button, EmptyState, InlineAlert } from "@barqjs/arc";
+import { PaneHeader } from "@barqjs/arc-workbench";
 import { For, Show } from "@barqjs/core";
 import { Box } from "@barqjs/lucide/icons/box";
 import { Play } from "@barqjs/lucide/icons/play";
 import { Shield } from "@barqjs/lucide/icons/shield";
 
 import type { ContractSurface, DeployedSummary } from "../compact/protocol.ts";
-import { shell, viewHeader } from "../shell.ts";
+import { shell } from "../shell.ts";
 
 export interface ContractsViewProps {
   readonly compiled: readonly ContractSurface[];
@@ -24,10 +25,8 @@ export function ContractsView(props: ContractsViewProps) {
   const activeDeployed = () => (props.isRemote ? props.remoteDeployed : props.deployed);
 
   return (
-    <div class={shell.view}>
-      <div class={viewHeader.header}>
-        <span class={viewHeader.title}>Contracts</span>
-      </div>
+    <>
+      <PaneHeader title="Contracts" />
       <div class={shell.scroll}>
         <Show when={props.isRemote && !props.hasLiveWallet}>
           <div class={shell.section}>
@@ -161,6 +160,6 @@ export function ContractsView(props: ContractsViewProps) {
           </For>
         </div>
       </div>
-    </div>
+    </>
   );
 }
