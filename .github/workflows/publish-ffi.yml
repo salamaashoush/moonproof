@@ -20,6 +20,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_targets:
+        description: "Comma-separated publish targets to run on manual dispatch (e.g. rubygems,maven-central; empty = dry-run only)"
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -481,7 +487,7 @@ jobs:
 
   rubygems:
     name: Publish to RubyGems
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || contains(inputs.publish_targets, 'rubygems')
     needs: [python, ruby, csharp, kotlin, xcframework]
     runs-on: ubuntu-24.04
     environment: rubygems
@@ -498,6 +504,8 @@ jobs:
           path: dist
 
       - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER }}
 
       - name: Push every platform gem
         shell: bash
@@ -536,7 +544,7 @@ jobs:
 
   maven-central:
     name: Publish to Maven Central
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || contains(inputs.publish_targets, 'maven-central')
     needs: [python, ruby, csharp, kotlin, xcframework]
     runs-on: ubuntu-24.04
     environment: maven-central
