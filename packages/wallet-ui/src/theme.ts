@@ -1,9 +1,4 @@
-export type WalletThemePresetName =
-  | "midnight"
-  | "default"
-  | "violet"
-  | "emerald"
-  | "minimal";
+export type WalletThemePresetName = "midnight" | "default" | "violet" | "emerald" | "minimal";
 
 export type WalletThemeMode = "auto" | "light" | "dark";
 export type WalletRadiusPreset = "none" | "sm" | "md" | "lg" | "full" | (string & {});
@@ -27,6 +22,8 @@ export interface WalletUiTheme {
   readonly density?: "compact" | "comfortable";
   readonly fontFamily?: string;
   readonly monoFontFamily?: string;
+  /** For amounts, where a brand sets its figures in a face of their own. */
+  readonly numericFontFamily?: string;
   /** Design tokens by name, without the leading `--`. */
   readonly tokens?: {
     readonly light?: Readonly<Record<string, string>>;
@@ -50,14 +47,6 @@ export interface WalletUiBranding {
   readonly walletIcons?: Readonly<Record<string, string>>;
 }
 
-const RADIUS: Readonly<Record<string, string>> = {
-  none: "0rem",
-  sm: "0.25rem",
-  md: "0.5rem",
-  lg: "0.75rem",
-  full: "1rem",
-};
-
 export const WALLET_THEME_PRESETS: Readonly<Record<WalletThemePresetName, WalletUiTheme>> = {
   midnight: {
     preset: "midnight",
@@ -66,8 +55,8 @@ export const WALLET_THEME_PRESETS: Readonly<Record<WalletThemePresetName, Wallet
     accent: "indigo",
     accentColor: "#6366f1",
     accentForeground: "#ffffff",
-    radius: "0.625rem",
-    density: "compact",
+    radius: "lg",
+    density: "comfortable",
     tokens: {
       dark: {
         background: "#0a0c14",
@@ -80,7 +69,7 @@ export const WALLET_THEME_PRESETS: Readonly<Record<WalletThemePresetName, Wallet
       },
     },
   },
-  default: { preset: "default", mode: "auto", base: "neutral", accent: "indigo", radius: "0.5rem", density: "compact" },
+  default: { preset: "default", mode: "auto", base: "neutral", accent: "indigo", radius: "lg", density: "comfortable" },
   violet: {
     preset: "violet",
     mode: "auto",
@@ -88,11 +77,11 @@ export const WALLET_THEME_PRESETS: Readonly<Record<WalletThemePresetName, Wallet
     accent: "violet",
     accentColor: "#7c3aed",
     accentForeground: "#ffffff",
-    radius: "0.625rem",
-    density: "compact",
+    radius: "lg",
+    density: "comfortable",
   },
-  emerald: { preset: "emerald", mode: "auto", base: "neutral", accent: "emerald", radius: "0.5rem", density: "compact" },
-  minimal: { preset: "minimal", mode: "auto", base: "neutral", accent: "neutral", radius: "0.375rem", density: "compact" },
+  emerald: { preset: "emerald", mode: "auto", base: "neutral", accent: "emerald", radius: "lg", density: "comfortable" },
+  minimal: { preset: "minimal", mode: "auto", base: "neutral", accent: "neutral", radius: "md", density: "comfortable" },
 };
 
 export type ResolvedWalletTheme = WalletUiTheme &
@@ -102,7 +91,6 @@ export type ResolvedWalletTheme = WalletUiTheme &
 export function createWalletTheme(input?: WalletUiTheme | WalletThemePresetName): ResolvedWalletTheme {
   const partial = typeof input === "string" ? WALLET_THEME_PRESETS[input] : (input ?? {});
   const preset = WALLET_THEME_PRESETS[partial.preset ?? "midnight"];
-  const radius = partial.radius ?? preset.radius ?? "0.625rem";
   return {
     ...preset,
     ...partial,
@@ -110,8 +98,8 @@ export function createWalletTheme(input?: WalletUiTheme | WalletThemePresetName)
     mode: partial.mode ?? preset.mode ?? "auto",
     base: partial.base ?? preset.base ?? "neutral",
     accent: partial.accent ?? preset.accent ?? "indigo",
-    radius: RADIUS[radius] ?? radius,
-    density: partial.density ?? preset.density ?? "compact",
+    radius: partial.radius ?? preset.radius ?? "lg",
+    density: partial.density ?? preset.density ?? "comfortable",
     tokens: {
       light: { ...preset.tokens?.light, ...partial.tokens?.light },
       dark: { ...preset.tokens?.dark, ...partial.tokens?.dark },

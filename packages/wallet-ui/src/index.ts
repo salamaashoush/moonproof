@@ -1,9 +1,10 @@
-export { AccountPicker, type AccountPickerProps } from "./account-picker.tsx";
+export { ConnectButton, type ConnectButtonProps } from "./connect-button.tsx";
 export { ConnectDialog, type ConnectDialogProps } from "./connect-dialog.tsx";
 export {
   type MountHandle,
-  mountAccountPicker,
+  mountConnectButton,
   mountConnectDialog,
+  registerWalletElements,
 } from "./mount.tsx";
 export {
   WALLET_THEME_PRESETS,

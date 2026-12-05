@@ -40,7 +40,9 @@ describe("@moonproof/wallet-ui bundle", () => {
   it("exports the shadow root mounters and theme presets", async () => {
     const mod = await import(join(dist, "elements.js"));
     assert.equal(typeof mod.mountConnectDialog, "function");
-    assert.equal(typeof mod.mountAccountPicker, "function");
+    assert.equal(typeof mod.mountConnectButton, "function");
+    assert.equal(typeof mod.registerWalletElements, "function");
+    assert.equal(mod.mountAccountPicker, undefined);
     assert.equal(typeof mod.createWalletTheme, "function");
     assert.equal(mod.buildWalletThemeCss, undefined);
   });
@@ -54,7 +56,8 @@ describe("@moonproof/wallet-ui bundle", () => {
     const resolved = mod.createWalletTheme({ preset: "midnight", accentColor: "#ec4899", radius: "lg" });
     assert.equal(resolved.mode, "dark");
     assert.equal(resolved.accent, "indigo");
-    assert.equal(resolved.radius, "0.75rem");
+    assert.equal(resolved.radius, "lg");
+    assert.equal(resolved.density, "comfortable");
     assert.equal(resolved.accentColor, "#ec4899");
     assert.equal(resolved.tokens.dark.background, "#0a0c14");
   });

@@ -104,6 +104,7 @@ export interface WalletUiTheme {
   readonly density?: "compact" | "comfortable";
   readonly fontFamily?: string;
   readonly monoFontFamily?: string;
+  readonly numericFontFamily?: string;
   readonly tokens?: {
     readonly light?: Readonly<Record<string, string>>;
     readonly dark?: Readonly<Record<string, string>>;
@@ -137,7 +138,7 @@ export interface ConnectDialogProps {
   readonly theme?: WalletUiTheme | WalletThemePresetName;
 }
 
-export interface AccountPickerProps {
+export interface ConnectButtonProps {
   readonly registry: MidnightWalletRegistry;
   readonly networkId: string;
   readonly connectOpen?: boolean;
@@ -152,12 +153,14 @@ export declare function mountConnectDialog(
   container: HTMLElement | undefined,
   props: ConnectDialogProps,
 ): MountHandle<ConnectDialogProps>;
-export declare function mountAccountPicker(
+export declare function mountConnectButton(
   container: HTMLElement | undefined,
-  props: AccountPickerProps,
-): MountHandle<AccountPickerProps>;
+  props: ConnectButtonProps,
+): MountHandle<ConnectButtonProps>;
+/** Registers \`<moonproof-connect-button>\` and \`<moonproof-connect-dialog>\`, which take their props through \`props\`. */
+export declare function registerWalletElements(): void;
 export declare function ConnectDialog(props: ConnectDialogProps): any;
-export declare function AccountPicker(props: AccountPickerProps): any;
+export declare function ConnectButton(props: ConnectButtonProps): any;
 `;
 
 writeFileSync(join(dist, "elements.d.ts"), dts);

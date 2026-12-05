@@ -14,13 +14,13 @@ import type {
   MidnightWalletBalances,
 } from "@moonproof/wallet";
 import {
-  type AccountPickerProps,
+  type ConnectButtonProps as WalletButtonProps,
   type ConnectDialogProps,
   type MountHandle,
   type WalletThemePresetName,
   type WalletUiBranding,
   type WalletUiTheme,
-  mountAccountPicker,
+  mountConnectButton,
   mountConnectDialog,
 } from "@moonproof/wallet-ui";
 
@@ -174,7 +174,7 @@ export interface ConnectButtonProps {
  * Drop-in Midnight wallet connect & connected-account button.
  *
  * - Without `children`: renders `@moonproof/wallet-ui`'s themed Shadow DOM
- *   `AccountPicker` + `ConnectDialog` with live NIGHT/DUST balances and
+ *   `ConnectButton` + `ConnectDialog` with live NIGHT/DUST balances and
  *   Midnight Bech32m addresses.
  * - With a `children` render prop: lets you render any custom React button
  *   while calling `openConnectModal()` to open the wallet picker.
@@ -249,7 +249,7 @@ export function ConnectButton(props: ConnectButtonProps): ReactElement {
     );
   }
 
-  return createElement(ShadowAccountPicker, {
+  return createElement(ShadowConnectButton, {
     registry,
     networkId,
     connectOpen: modalOpen,
@@ -261,7 +261,7 @@ export function ConnectButton(props: ConnectButtonProps): ReactElement {
   });
 }
 
-function ShadowAccountPicker(props: {
+function ShadowConnectButton(props: {
   readonly registry: ReturnType<typeof useMoonproof>["registry"];
   readonly networkId: string;
   readonly connectOpen: boolean;
@@ -272,12 +272,12 @@ function ShadowAccountPicker(props: {
   readonly style?: CSSProperties | undefined;
 }): ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const handleRef = useRef<MountHandle<AccountPickerProps> | null>(null);
+  const handleRef = useRef<MountHandle<WalletButtonProps> | null>(null);
 
   useEffect(() => {
     const el = hostRef.current;
     if (el === null) return;
-    const handle = mountAccountPicker(el, {
+    const handle = mountConnectButton(el, {
       registry: props.registry,
       networkId: props.networkId,
       connectOpen: props.connectOpen,

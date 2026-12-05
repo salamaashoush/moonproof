@@ -12,7 +12,7 @@ Moonproof splits browser and web wallet integration into four modular packages. 
 | Package | Role | Key Exports |
 | --- | --- | --- |
 | **`@moonproof/wallet`** | Zero-`node:*` headless protocol, CAIP-372 discovery, wallet registry, and transports | `connectWallet`, `MidnightWalletRegistry`, `builtinMidnightWallets`, `discoverMidnightProviders`, `announceMidnightProvider`, `createUniversalPairingSession` |
-| **`@moonproof/wallet-ui`** | Framework-agnostic open Shadow DOM UI mounters and Barq JSX components | `mountConnectDialog`, `mountAccountPicker`, `WALLET_THEME_PRESETS`, `createWalletTheme`, `ConnectDialog`, `AccountPicker` |
+| **`@moonproof/wallet-ui`** | Framework-agnostic open Shadow DOM UI mounters and Barq JSX components | `mountConnectDialog`, `mountConnectButton`, `WALLET_THEME_PRESETS`, `createWalletTheme`, `ConnectDialog`, `ConnectButton` |
 | **`@moonproof/react`** | React 18+ context provider, reactive hooks, and drop-in components | `MoonproofProvider`, `useWallet`, `useWallets`, `useBalances`, `useMoonproof`, `ConnectButton`, `ConnectModal` |
 | **`@moonproof/midnight-js-provider`** | CAIP-372 v4.1.0 connector shim for existing Midnight.js apps | `moonproofMidnightProvider`, `connectedAPI`, `installWindowMidnight`, `API_VERSION` |
 
@@ -168,22 +168,22 @@ await installWindowMidnight({ networkId: "preprod" });
 
 ## `@moonproof/wallet-ui`: Shadow DOM UI & theming
 
-`@moonproof/wallet-ui` renders its modal and account picker inside an **open Shadow DOM** (`host.attachShadow({ mode: "open" })`). Host Tailwind resets, CSS frameworks, and global typography rules never leak into wallet controls, and wallet styles never affect the host page.
+`@moonproof/wallet-ui` renders its connect dialog and account menu inside an **open Shadow DOM** (`host.attachShadow({ mode: "open" })`). Host Tailwind resets, CSS frameworks, and global typography rules never leak into wallet controls, and wallet styles never affect the host page.
 
 ![Moonproof Wallet UI Shadow DOM Connect modal showing In-App WASM wallet, Lace Midnight, and Moonproof Desktop](/images/wallet-connect-modal.png)
 
 ### Framework-agnostic mounters
 
-Import `mountConnectDialog` and `mountAccountPicker` from `@moonproof/wallet-ui` in React, Vue, Svelte, or vanilla JS without needing the Barq compiler. Both functions return a `MountHandle<P>`, which is a callable unmount function with an `.update(next)` method for reactive prop updates.
+Import `mountConnectDialog` and `mountConnectButton` from `@moonproof/wallet-ui` in React, Vue, Svelte, or vanilla JS without needing the Barq compiler. Both functions return a `MountHandle<P>`, which is a callable unmount function with an `.update(next)` method for reactive prop updates.
 
 ```ts title="src/vanilla-wallet-ui.ts"
 import { MidnightWalletRegistry } from "@moonproof/wallet";
-import { mountAccountPicker, mountConnectDialog } from "@moonproof/wallet-ui";
+import { mountConnectButton, mountConnectDialog } from "@moonproof/wallet-ui";
 
 const registry = new MidnightWalletRegistry();
 const mountNode = document.getElementById("wallet-slot")!;
 
-const unmountPicker = mountAccountPicker(mountNode, {
+const unmountButton = mountConnectButton(mountNode, {
   registry,
   networkId: "preprod",
   theme: {
@@ -201,10 +201,10 @@ const unmountPicker = mountAccountPicker(mountNode, {
 });
 
 // Update props later without remounting the shadow root:
-unmountPicker.update({ networkId: "mainnet" });
+unmountButton.update({ networkId: "mainnet" });
 
 // Clean up when leaving the page:
-// unmountPicker();
+// unmountButton();
 ```
 
 If you omit the `container` argument (`mountConnectDialog(undefined, props)`), the mounter creates a host `<div>` on `document.body` and removes it on unmount.
@@ -215,13 +215,13 @@ Five presets ship in `WALLET_THEME_PRESETS`:
 
 | Preset | Default Mode | Base / Accent | Radius |
 | --- | --- | --- | --- |
-| `midnight` | `dark` | `neutral` / `indigo` (`#6366f1`) | `0.625rem` |
-| `default` | `auto` | `neutral` / `indigo` | `0.5rem` |
-| `violet` | `auto` | `zinc` / `violet` (`#7c3aed`) | `0.625rem` |
-| `emerald` | `auto` | `neutral` / `emerald` | `0.5rem` |
-| `minimal` | `auto` | `neutral` / `neutral` | `0.375rem` |
+| `midnight` | `dark` | `neutral` / `indigo` (`#6366f1`) | `lg` |
+| `default` | `auto` | `neutral` / `indigo` | `lg` |
+| `violet` | `auto` | `zinc` / `violet` (`#7c3aed`) | `lg` |
+| `emerald` | `auto` | `neutral` / `emerald` | `lg` |
+| `minimal` | `auto` | `neutral` / `neutral` | `md` |
 
-Pass a preset name or a `WalletUiTheme` object (`preset`, `mode`, `base`, `accent`, `accentColor`, `accentForeground`, `radius`, `density`, `fontFamily`, `monoFontFamily`, and `tokens.light` / `tokens.dark`).
+Pass a preset name or a `WalletUiTheme` object (`preset`, `mode`, `base`, `accent`, `accentColor`, `accentForeground`, `radius`, `density`, `fontFamily`, `monoFontFamily`, `numericFontFamily`, and `tokens.light` / `tokens.dark`).
 
 When `mode` is `"auto"`, `@moonproof/wallet-ui` watches `<html class="dark">` / `<html class="light">`, `data-theme="dark"` / `data-theme="light"` via `MutationObserver`, and `prefers-color-scheme: dark` via `matchMedia`.
 
@@ -233,8 +233,8 @@ For fine-grained styling from host stylesheets, components expose four CSS Shado
 
 - `part="dialog"`: The `ConnectDialog` modal card.
 - `part="footer"`: The `ConnectDialog` footer row.
-- `part="trigger"`: The `AccountPicker` connect or connected-account button.
-- `part="popover"`: The connected-account dropdown panel.
+- `part="trigger"`: The `ConnectButton` connect or connected-account button.
+- `part="popover"`: The connected-account menu.
 
 ```css title="src/wallet-overrides.css"
 #wallet-slot::part(trigger) {

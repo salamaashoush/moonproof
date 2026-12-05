@@ -18,7 +18,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 | **`@moonproof/sdk`** | Node / Bun / Browser | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (`httpClientProofProvider`, `httpClientProvingProvider`, `localProofProvider`, `localProvingProvider`, `cliProofProvider`, `appProofProvider`, `FallbackProofProvider`, `LocalProofProvider`) plus `connectWallet`. |
 | **`@moonproof/midnight-js-provider`** | Browser / Node | CAIP-372 / `@midnight-ntwrk/dapp-connector-api` **v4.1.0** wallet shim (`API_VERSION`, `moonproofMidnightProvider()`, `connectedAPI()`, `installWindowMidnight()`) adapting Moonproof Wallet transports for existing Midnight.js apps. |
 | **`@moonproof/wallet`** | Universal (zero `node:*`) | Headless CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (9 built-in adapters by default), and `InjectedTransport` / `LoopbackTransport` / `DeepLinkTransport`. |
-| **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `AccountPicker`, `mountConnectDialog`, `mountAccountPicker`, and theme presets. |
+| **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `ConnectButton`, `mountConnectDialog`, `mountConnectButton`, and theme presets. |
 | **`@moonproof/react`** | React 18/19 | `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`. |
 
 ## Simulator Testing with `@moonproof/test`
@@ -347,7 +347,7 @@ Generated TypeScript contract bindings import `@moonproof/vm`, which provides du
 ### Wallet Discovery, Shadow DOM UI & React Hooks (`@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react`)
 
 - **`@moonproof/wallet`** has zero `node:*` imports and implements CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (all **9** built-in wallet adapters are registered by default via `new MidnightWalletRegistry()`), and automatic transport selection (`InjectedTransport` -> `LoopbackTransport` -> `DeepLinkTransport`).
-- **`@moonproof/wallet-ui`** ships Shadow DOM–isolated `ConnectDialog` and `AccountPicker` components alongside imperative mounts (`mountConnectDialog`, `mountAccountPicker`) and theme presets (`createWalletTheme`, `WALLET_THEME_PRESETS`).
+- **`@moonproof/wallet-ui`** ships Shadow DOM–isolated `ConnectDialog` and `ConnectButton` components alongside imperative mounts (`mountConnectDialog`, `mountConnectButton`) and theme presets (`createWalletTheme`, `WALLET_THEME_PRESETS`).
 - **`@moonproof/react`** wraps both packages with `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`.
 
 ```tsx title="src/App.tsx"
@@ -402,4 +402,4 @@ export function App() {
 `<ConnectButton />` already mounts and controls the connect dialog (both in default Shadow DOM mode and render-prop mode), so you should **not** render `<ConnectModal />` alongside it. Only mount `<ConnectModal />` yourself when you omit `<ConnectButton />` and trigger `openConnectModal()` from your own custom UI.
 :::
 
-For full wallet discovery, Shadow DOM mounting (`mountConnectDialog` / `mountAccountPicker`), theme customization, and React hook documentation, see the [Web & React Wallet Guide](/wallet/web-and-react). See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands and network configuration.
+For full wallet discovery, Shadow DOM mounting (`mountConnectDialog` / `mountConnectButton`), theme customization, and React hook documentation, see the [Web & React Wallet Guide](/wallet/web-and-react). See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands and network configuration.

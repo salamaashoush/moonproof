@@ -1,54 +1,23 @@
-import {
-  type IslandOptions,
-  type IslandScheme,
-  emeraldTheme,
-  indigoTheme,
-  neutralTheme,
-  violetTheme,
-  zincTheme,
-} from "@barqjs/arc";
-import type { ArcThemeSelection } from "@barqjs/arc/theme";
+import { type IslandOptions, emeraldTheme, indigoTheme, neutralTheme, violetTheme, zincTheme } from "@barqjs/arc";
+import { type WalletTheme, walletIsland as kitIsland } from "@barqjs/arc-wallet";
 
-import {
-  type ResolvedWalletTheme,
-  type WalletThemeMode,
-  type WalletThemePresetName,
-  type WalletUiTheme,
-  createWalletTheme,
-} from "./theme.ts";
+import { type WalletThemePresetName, type WalletUiTheme, createWalletTheme } from "./theme.ts";
 
 declare const __MOONPROOF_WALLET_UI_CSS__: string | undefined;
 
 const BASES = { neutral: neutralTheme, zinc: zincTheme } as const;
 const ACCENTS = { indigo: indigoTheme, emerald: emeraldTheme, violet: violetTheme, neutral: undefined } as const;
-const SCHEMES: Readonly<Record<WalletThemeMode, IslandScheme>> = {
-  auto: "host",
-  light: "light",
-  dark: "dark",
-};
 
-function arcTheme(theme: ResolvedWalletTheme): ArcThemeSelection {
-  const light: Record<string, string> = { ...theme.tokens?.light };
-  const dark: Record<string, string> = { ...theme.tokens?.dark };
-  for (const tokens of [light, dark]) {
-    if (theme.accentColor !== undefined) {
-      tokens.primary = theme.accentColor;
-      tokens.ring = theme.accentColor;
-    }
-    if (theme.accentForeground !== undefined) tokens["primary-foreground"] = theme.accentForeground;
-  }
-  const accent = ACCENTS[theme.accent];
-  return {
-    base: BASES[theme.base],
-    ...(accent === undefined ? {} : { accent }),
-    radius: theme.radius,
-    density: theme.density,
-    fonts: {
-      ...(theme.fontFamily === undefined ? {} : { sans: theme.fontFamily }),
-      ...(theme.monoFontFamily === undefined ? {} : { mono: theme.monoFontFamily }),
-    },
-    tokens: { light, dark },
-  };
+/** A preset's names as the palettes they stand for. */
+export function walletTheme(input: WalletUiTheme | WalletThemePresetName | undefined): WalletTheme {
+  const { base, accent, preset: _, ...rest } = createWalletTheme(input);
+  const palette = ACCENTS[accent];
+  return { ...rest, base: BASES[base], ...(palette === undefined ? {} : { accent: palette }) };
+}
+
+/** What a mounted part's props carry for its island. */
+export interface Themed {
+  readonly theme?: WalletUiTheme | WalletThemePresetName;
 }
 
 /**
@@ -56,13 +25,9 @@ function arcTheme(theme: ResolvedWalletTheme): ArcThemeSelection {
  * compiled stylesheet, for pages without barq's styles; under a barq page it
  * is undeclared and the island mirrors the page's styles.
  */
-export function walletIsland<P extends { readonly theme?: WalletUiTheme | WalletThemePresetName }>(
-  parts?: Readonly<Record<string, string>>,
-): IslandOptions<P> {
-  return {
+export function walletIsland<P extends Themed>(): IslandOptions<P> {
+  return kitIsland<P>({
     ...(typeof __MOONPROOF_WALLET_UI_CSS__ === "string" ? { styles: __MOONPROOF_WALLET_UI_CSS__ } : {}),
-    theme: (props) => arcTheme(createWalletTheme(props.theme)),
-    scheme: (props) => SCHEMES[createWalletTheme(props.theme).mode],
-    ...(parts === undefined ? {} : { parts }),
-  };
+    theme: (props) => walletTheme(props.theme),
+  });
 }

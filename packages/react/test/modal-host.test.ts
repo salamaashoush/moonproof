@@ -198,7 +198,7 @@ const walletUiMock = {
     };
     return unmount;
   },
-  mountAccountPicker(
+  mountConnectButton(
     _el: unknown,
     initialProps: { connectOpen?: boolean; onConnectOpenChange?: (open: boolean) => void },
   ) {
@@ -448,7 +448,7 @@ describe("@moonproof/react single modal host ownership", () => {
     expect(activeRecords()).toHaveLength(1);
     expect(openModals()).toHaveLength(0);
 
-    // Simulate clicking the ShadowAccountPicker connect trigger.
+    // Simulate clicking the ShadowConnectButton connect trigger.
     act(() => {
       activeRecords()[0]!.onOpenChange(true);
     });

@@ -1,15 +1,16 @@
 /**
  * Framework-agnostic entry point for `@moonproof/wallet-ui`: bundles the Shadow
- * DOM mounters (`mountConnectDialog`, `mountAccountPicker`) and theme helpers
- * so React, Next.js, Vue, Svelte, or plain HTML apps can use them without a
- * Barq compiler.
+ * DOM mounters (`mountConnectButton`, `mountConnectDialog`), the custom
+ * elements and the theme helpers, so React, Next.js, Vue, Svelte, or plain
+ * HTML apps can use them without a Barq compiler.
  */
-export type { AccountPickerProps } from "./account-picker.tsx";
+export type { ConnectButtonProps } from "./connect-button.tsx";
 export type { ConnectDialogProps } from "./connect-dialog.tsx";
 export {
   type MountHandle,
-  mountAccountPicker,
+  mountConnectButton,
   mountConnectDialog,
+  registerWalletElements,
 } from "./mount.tsx";
 export {
   WALLET_THEME_PRESETS,

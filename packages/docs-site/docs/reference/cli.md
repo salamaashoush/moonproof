@@ -113,16 +113,22 @@ Options:
           [default: auto]
 
       --offline
-          Skip the GitHub fetch and use the templates compiled into this CLI binary. Useful offline or in air-gapped CI
-
-      --local-templates <LOCAL_TEMPLATES>
-          Use templates from a local directory instead of GitHub or the bundled set. Path must follow `<dir>/<language>/<template>/`
+          Skip the GitHub fetch and use the templates compiled into this CLI binary. Useful offline or in air-gapped CI. Also skips installing the project's packages
 
       --log-format <LOG_FORMAT>
           Diagnostic log format on stderr
           
           [default: human]
           [possible values: human, json]
+
+      --no-install
+          Leave the project's packages (a TypeScript project's `node_modules`) uninstalled
+
+      --local-templates <LOCAL_TEMPLATES>
+          Use templates from a local directory instead of GitHub or the bundled set. Path must follow `<dir>/<language>/<template>/`
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
 
       --deps <DEPS>
           How to wire up the moonproof Cargo deps in the scaffolded project. `crates-io` emits crates.io version requirements matching this CLI version (override with `--deps-version`). `https` and `ssh` emit git dependencies pinned to `--ref` (or the commit this binary was built from) along with a `.cargo/config.toml` enabling `net.git-fetch-with-cli = true`. `local-paths` emits `path = ...` deps against a local moonproof checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a debug build whose source checkout still exists uses `local-paths`; release builds use `crates-io`
@@ -133,14 +139,11 @@ Options:
           - https:       Emit `{ git = "https://..." }` deps along with `.cargo/config.toml` (`net.git-fetch-with-cli = true`)
           - local-paths: Emit `{ path = "<workspace>/crates/<dir>" }` deps against a local moonproof checkout. For developing inside the repo
 
-      --no-keychain
-          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
 
       --workspace-root <WORKSPACE_ROOT>
           Local moonproof checkout used by `--deps local-paths`. Falls back to the `MOONPROOF_DEV_REPO` env var when omitted
-
-  -y, --yes
-          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
 
       --deps-version <DEPS_VERSION>
           crates.io version requirement used by `--deps crates-io`. Defaults to the CLI's own `CARGO_PKG_VERSION`
@@ -187,6 +190,9 @@ Options:
 
       --json
           Shorthand for `--output json` (applies to every subcommand)
+
+      --skip-zk
+          Compile without generating proving keys: much faster, and enough for `moonproof test` on the simulator. A deploy compiles again with the keys
 
       --color <COLOR>
           When to use ANSI colors in human output (`auto`, `always`, `never`)
@@ -276,14 +282,17 @@ Options:
       --no-build
           Skip the implicit `moonproof build` preflight (compactc + codegen). Useful when the contracts are known fresh and the caller only changed test code
 
-  -j, --workers <WORKERS>
-          How many test files run at once (TypeScript tests)
-
       --log-format <LOG_FORMAT>
           Diagnostic log format on stderr
           
           [default: human]
           [possible values: human, json]
+
+      --skip-zk
+          Build without proving keys before testing (see `moonproof build --skip-zk`)
+
+  -j, --workers <WORKERS>
+          How many test files run at once (TypeScript tests)
 
       --no-keychain
           Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
@@ -291,11 +300,11 @@ Options:
       --reporter <REPORTER>
           A reporter, as the runner names it: `junit` or `dots` on bun test (junit with `-- --reporter-outfile=<file>`), `dot`, `json`, `junit`, `tap` and the rest on vitest. Repeatable
 
-      --retries <RETRIES>
-          Retry a failing test this many times (TypeScript tests)
-
   -y, --yes
           Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+      --retries <RETRIES>
+          Retry a failing test this many times (TypeScript tests)
 
       --shard <SHARD>
           Run one shard of the suite, `X/N` (TypeScript tests)
