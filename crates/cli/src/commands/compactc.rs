@@ -3,26 +3,38 @@
 //! `moonproof codegen` route through `ensure_outputs` so users get
 //! the same "compactc → codegen" cycle from either entry point.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use moonproof_compactc_runner::{ensure_mpir_with_options, CompileOptions, CompileOutcome};
 use moonproof_config::paths::{deps_dir, managed_dir};
 
-use crate::config::schema::ContractSection;
+use crate::config::resolver::ResolvedConfig;
 
 /// Ensure compactc has produced fresh artifacts, lifted into
-/// `contract.mpir`, for every requested contract.
+/// `contract.mpir`, for every requested contract, with the project's
+/// compactc (installed first when missing). `skip_zk` compiles without
+/// proving keys.
 /// Returns `(fresh_compiles, up_to_date_count)`.
 pub fn ensure_outputs(
+    cfg: &ResolvedConfig,
     project_root: &Path,
-    contracts: &BTreeMap<String, ContractSection>,
     contract_filter: Option<&str>,
+    skip_zk: bool,
 ) -> Result<(usize, usize)> {
+    let contracts = &cfg.merged.contracts;
     let mut compiled = 0usize;
     let mut up_to_date_count = 0usize;
-    let mut compile_opts = CompileOptions::default();
+    let pin = cfg
+        .merged
+        .toolchain
+        .as_ref()
+        .and_then(|t| t.compactc.as_deref());
+    let mut compile_opts = CompileOptions {
+        skip_zk,
+        compactc: Some(crate::toolchain::ensure_compactc(pin)?),
+        ..CompileOptions::default()
+    };
     let project_deps = deps_dir(project_root);
     if project_deps.is_dir() {
         compile_opts.compact_paths.push(project_deps);

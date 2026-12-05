@@ -36,11 +36,8 @@ pub fn run(args: &BuildArgs) -> Result<()> {
     }
 
     output::step(1, 3, "compactc");
-    let (compiled, up_to_date) = compactc::ensure_outputs(
-        &project_root,
-        &cfg.merged.contracts,
-        args.contract.as_deref(),
-    )?;
+    let (compiled, up_to_date) =
+        compactc::ensure_outputs(&cfg, &project_root, args.contract.as_deref(), args.skip_zk)?;
     if !json {
         println!(
             "  {} compiled {compiled}, up-to-date {up_to_date}",

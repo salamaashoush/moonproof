@@ -42,6 +42,7 @@ pub fn run(args: &DoctorArgs) -> Result<()> {
     }
     if matches!(area, DoctorArea::All | DoctorArea::Toolchain) {
         results.push(check_compactc_active());
+        results.extend(check_compactc_runs());
     }
     if matches!(area, DoctorArea::All | DoctorArea::Keychain) {
         results.push(check_keystores());
@@ -84,11 +85,13 @@ fn check_docker() -> Vec<CheckResult> {
             status: Status::Ok,
             detail: "bollard connected".to_owned(),
         }],
+        // Only `moonproof dev` needs a container runtime; building,
+        // testing and deploying to a remote network do not.
         Err(e) => vec![CheckResult {
             area: "docker".to_owned(),
             name: "socket".to_owned(),
-            status: Status::Fail,
-            detail: format!("could not reach Docker / Podman socket: {e}"),
+            status: Status::Warn,
+            detail: format!("no Docker / Podman socket ({e}); needed only for `moonproof dev`"),
         }],
     }
 }
@@ -211,6 +214,65 @@ fn check_compactc_active() -> CheckResult {
         status: Status::Ok,
         detail: format!("compactc {version}"),
     }
+}
+
+/// The resolved compactc starts, and `zkir-v3`, which generates proving
+/// keys, sits beside it.
+fn check_compactc_runs() -> Vec<CheckResult> {
+    let Some(compactc) = moonproof_compactc_runner::resolve_compactc() else {
+        return Vec::new();
+    };
+    let run = moonproof_compactc_runner::compactc_command(&compactc)
+        .arg("--version")
+        .output();
+    let runs = match run {
+        Ok(out) if out.status.success() => CheckResult {
+            area: "toolchain".to_owned(),
+            name: "compactc".to_owned(),
+            status: Status::Ok,
+            detail: format!(
+                "{} ({})",
+                String::from_utf8_lossy(&out.stdout).trim(),
+                compactc.display()
+            ),
+        },
+        Ok(out) => fail(
+            "toolchain",
+            "compactc",
+            format!(
+                "{} --version exited with {}: {}",
+                compactc.display(),
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        ),
+        Err(e) => fail(
+            "toolchain",
+            "compactc",
+            format!("{} does not start: {e}", compactc.display()),
+        ),
+    };
+    let zkir = compactc
+        .parent()
+        .map(|d| d.join("zkir-v3"))
+        .filter(|z| z.is_file());
+    let keys = match zkir {
+        Some(z) => CheckResult {
+            area: "toolchain".to_owned(),
+            name: "zkir".to_owned(),
+            status: Status::Ok,
+            detail: z.display().to_string(),
+        },
+        None => CheckResult {
+            area: "toolchain".to_owned(),
+            name: "zkir".to_owned(),
+            status: Status::Warn,
+            detail: "no zkir-v3 beside compactc: builds produce no proving keys; \
+                     reinstall with `moonproof toolchain install --force`"
+                .to_owned(),
+        },
+    };
+    vec![runs, keys]
 }
 
 fn check_keystores() -> CheckResult {

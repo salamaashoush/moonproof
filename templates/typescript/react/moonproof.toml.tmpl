@@ -40,9 +40,10 @@ fail_on = "high" # "high" | "medium" | "low" | "none"
 # taint_args = false
 # allow = ["counter.some_circuit::witness:intentional_public_value"]
 
-# Optional: pin the compiler version.
-# [toolchain]
-# compactc = "0.28.0"
+# The compactc release this project builds with; moonproof installs it
+# when missing. Change it to move the project to another release.
+[toolchain]
+compactc = "{{compactc_version}}"
 
 # Optional: Compact library dependencies (installed via `moonproof pkg install`).
 # [dependencies]

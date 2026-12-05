@@ -232,7 +232,7 @@ pub fn check_source_with_options(
         )
     })?;
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
-    let mut cmd = Command::new(&compactc);
+    let mut cmd = crate::compactc_command(&compactc);
     cmd.arg("--skip-zk").arg("--vscode").arg("--trace-passes");
     if let Some(compact_path) = build_compact_path(&options.compact_paths)? {
         cmd.arg("--compact-path").arg(compact_path);

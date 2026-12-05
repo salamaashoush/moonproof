@@ -106,12 +106,26 @@ impl ContentAddressedManifest {
     /// Compute a manifest by hashing the on-disk files at the
     /// canonical layout: `keys/<id>.{prover,verifier}` and
     /// `zkir/<id>.bzkir`.  Hard-errors if any expected file is
-    /// missing for a circuit in `provable_circuits`.
+    /// missing for a circuit in `provable_circuits`, except for a build
+    /// without proving keys (`--skip-zk`): when `zkir/` exists and `keys/`
+    /// holds no key at all, no circuit has keys to record.
     pub fn compute_from_dir(root: &Path, provable_circuits: &[String]) -> Result<Self> {
         let mut m = ContentAddressedManifest {
             root: root.to_path_buf(),
             ..Default::default()
         };
+        let keyless = std::fs::read_dir(root.join("keys")).map_or(true, |mut entries| {
+            !entries.any(|e| {
+                e.is_ok_and(|e| {
+                    e.path()
+                        .extension()
+                        .is_some_and(|x| x == "prover" || x == "verifier")
+                })
+            })
+        });
+        if keyless && root.join("zkir").is_dir() {
+            return Ok(m);
+        }
         for circuit in provable_circuits {
             let prover = relative(root, "keys", &format!("{circuit}.prover"));
             let verifier = relative(root, "keys", &format!("{circuit}.verifier"));
@@ -348,6 +362,25 @@ mod tests {
             matches!(err, CodegenError::ManifestDigestMismatch { .. }),
             "expected digest-mismatch error, got {err:?}"
         );
+    }
+
+    #[test]
+    fn a_build_without_keys_leaves_its_circuits_out() {
+        let dir = TempDir::new().unwrap();
+        write_file(dir.path(), "zkir/increment.zkir", b"{}");
+        let m =
+            ContentAddressedManifest::compute_from_dir(dir.path(), &["increment".into()]).unwrap();
+        assert!(m.verifier_keys.is_empty() && m.prover_keys.is_empty() && m.zkir.is_empty());
+    }
+
+    #[test]
+    fn a_partial_key_set_is_still_an_error() {
+        let dir = TempDir::new().unwrap();
+        write_file(dir.path(), "zkir/increment.bzkir", b"z");
+        write_file(dir.path(), "keys/increment.verifier", b"v");
+        let err = ContentAddressedManifest::compute_from_dir(dir.path(), &["increment".into()])
+            .unwrap_err();
+        assert!(matches!(err, CodegenError::ManifestMissingCircuit { .. }));
     }
 
     #[test]

@@ -531,6 +531,11 @@ pub struct BuildArgs {
     /// Skip the trailing `cargo build`.
     #[arg(long = "no-cargo")]
     pub no_cargo: bool,
+    /// Compile without generating proving keys: much faster, and enough
+    /// for `moonproof test` on the simulator. A deploy compiles again with
+    /// the keys.
+    #[arg(long = "skip-zk")]
+    pub skip_zk: bool,
 }
 
 // ---------- deploy ----------
@@ -927,6 +932,10 @@ pub struct TestArgs {
     /// caller only changed test code.
     #[arg(long = "no-build")]
     pub no_build: bool,
+    /// Build without proving keys before testing (see `moonproof build
+    /// --skip-zk`).
+    #[arg(long = "skip-zk")]
+    pub skip_zk: bool,
     /// How many test files run at once (TypeScript tests).
     #[arg(long, short = 'j')]
     pub workers: Option<u32>,
@@ -1071,9 +1080,15 @@ pub struct InitArgs {
     pub source: Option<String>,
 
     /// Skip the GitHub fetch and use the templates compiled into
-    /// this CLI binary. Useful offline or in air-gapped CI.
+    /// this CLI binary. Useful offline or in air-gapped CI. Also skips
+    /// installing the project's packages.
     #[arg(long)]
     pub offline: bool,
+
+    /// Leave the project's packages (a TypeScript project's
+    /// `node_modules`) uninstalled.
+    #[arg(long = "no-install")]
+    pub no_install: bool,
 
     /// Use templates from a local directory instead of GitHub or
     /// the bundled set. Path must follow `<dir>/<language>/<template>/`.

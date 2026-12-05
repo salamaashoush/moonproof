@@ -54,6 +54,8 @@ pub struct CompileOptions {
     /// Capture compactc's output instead of passing it through; a failed
     /// compile then carries it in its error.
     pub quiet: bool,
+    /// The compactc to run; [`resolve_compactc`] picks one when unset.
+    pub compactc: Option<PathBuf>,
 }
 
 /// Join `compact_paths` with any pre-existing `COMPACT_PATH` environment
@@ -91,7 +93,7 @@ pub fn query_language_version() -> Result<Option<String>> {
     let Some(compactc) = resolve_compactc() else {
         return Ok(None);
     };
-    let out = Command::new(&compactc)
+    let out = compactc_command(&compactc)
         .arg("--language-version")
         .output()
         .with_context(|| format!("invoking {} --language-version", compactc.display()))?;
@@ -130,6 +132,7 @@ pub fn compile_if_stale_with_options(
         return Ok(CompileOutcome::NoSource);
     }
     if out_dir.join(TYPED_IR_FILE).is_file()
+        && !lacks_wanted_keys(out_dir, options)
         && up_to_date_with_deps(source, &stock_index_js(out_dir), &options.compact_paths)?
     {
         return Ok(CompileOutcome::UpToDate);
@@ -148,14 +151,24 @@ pub use moonproof_compact_lift::TYPED_IR_FILE;
 /// keep the typed program from its `--trace-passes` transcript in
 /// [`TYPED_IR_FILE`].
 fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Result<()> {
-    let compactc = resolve_compactc().ok_or_else(|| {
-        anyhow!(
-            "no `compactc` on PATH and no `moonproof toolchain` version active — \
+    let compactc = options
+        .compactc
+        .clone()
+        .or_else(resolve_compactc)
+        .ok_or_else(|| {
+            anyhow!(
+                "no `compactc` on PATH and no `moonproof toolchain` version active — \
              install one with `moonproof toolchain install`",
-        )
-    })?;
+            )
+        })?;
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
-    let mut cmd = Command::new(&compactc);
+    // Keys from an earlier compile belong to the circuits as they were
+    // then; a compile without keys must not leave them looking current.
+    let keys = out_dir.join("keys");
+    if options.skip_zk && keys.exists() {
+        std::fs::remove_dir_all(&keys).with_context(|| format!("remove {}", keys.display()))?;
+    }
+    let mut cmd = compactc_command(&compactc);
     cmd.arg("--trace-passes");
     if options.skip_zk {
         cmd.arg("--skip-zk");
@@ -184,7 +197,16 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
             stderr.trim()
         );
     }
-    keep_typed_ir(out_dir, &out.stdout)
+    keep_typed_ir(out_dir, &out.stdout)?;
+    if lacks_wanted_keys(out_dir, options) {
+        bail!(
+            "compactc produced no proving keys: it generates them with `zkir-v3`, which is \
+             not beside {} — reinstall the toolchain (`moonproof toolchain install <version> \
+             --force`), or build with `--skip-zk`",
+            compactc.display()
+        );
+    }
+    Ok(())
 }
 
 /// Write the typed program from a successful `compactc --trace-passes`
@@ -270,7 +292,9 @@ pub fn ensure_mpir_with_options(
     let mut compiled = false;
     let typed_missing = !out_dir.join(TYPED_IR_FILE).is_file();
     if source.exists()
-        && (typed_missing || !up_to_date_with_deps(source, &index_js, &options.compact_paths)?)
+        && (typed_missing
+            || lacks_wanted_keys(out_dir, options)
+            || !up_to_date_with_deps(source, &index_js, &options.compact_paths)?)
     {
         run_compactc(source, out_dir, options)?;
         compiled = true;
@@ -287,9 +311,76 @@ pub fn ensure_mpir_with_options(
     Ok(CompileOutcome::Compiled)
 }
 
+/// An output compiled with `--skip-zk` (circuits in `zkir/`, no `keys/`)
+/// when this compile wants proving keys: it has to be compiled again.
+fn lacks_wanted_keys(out_dir: &Path, options: &CompileOptions) -> bool {
+    !options.skip_zk
+        && !has_files_with(&out_dir.join("keys"), &["verifier"])
+        && has_files_with(&out_dir.join("zkir"), &["zkir", "bzkir"])
+}
+
+fn has_files_with(dir: &Path, extensions: &[&str]) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|mut entries| {
+        entries.any(|e| {
+            e.is_ok_and(|e| {
+                e.path()
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| extensions.contains(&x))
+            })
+        })
+    })
+}
+
 /// The stock compactc emit's entry module (`<out_dir>/contract/index.js`).
 fn stock_index_js(out_dir: &Path) -> PathBuf {
     out_dir.join("contract").join("index.js")
+}
+
+/// The compactc release moonproof's lifter is checked against (the
+/// official Compact corpus runs on it), installed when a project pins
+/// none and none is installed.
+pub const SUPPORTED_COMPACTC: &str = "0.37.0";
+
+/// The installed compactc of exactly `version`, if any.
+#[must_use]
+pub fn compactc_for_version(version: &str) -> Option<PathBuf> {
+    compactc_in_version(version)
+}
+
+/// How to run the compactc at `compactc`. A release ships `compactc` as
+/// a bash wrapper that puts its own directory on `PATH` (where compactc
+/// finds `zkir-v3`) and execs `compactc.bin`; this does the same without
+/// bash, which a minimal Linux such as Alpine does not have.
+#[must_use]
+pub fn compactc_command(compactc: &Path) -> Command {
+    let (program, path) = compactc_program(compactc);
+    let mut cmd = Command::new(program);
+    if let Some(path) = path {
+        cmd.env("PATH", path);
+    }
+    cmd
+}
+
+/// The executable [`compactc_command`] runs for `compactc`, and the
+/// `PATH` it runs with, for callers building their own command (tokio).
+#[must_use]
+pub fn compactc_program(compactc: &Path) -> (PathBuf, Option<OsString>) {
+    let Some(dir) = compactc.parent().filter(|d| !d.as_os_str().is_empty()) else {
+        return (compactc.to_path_buf(), None);
+    };
+    let real = dir.join("compactc.bin");
+    let program = if real.is_file() {
+        real
+    } else {
+        compactc.to_path_buf()
+    };
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&inherited)),
+    )
+    .ok();
+    (program, path)
 }
 
 /// Returns the resolved compactc binary path, or `None` if none is

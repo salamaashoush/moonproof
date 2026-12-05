@@ -27,6 +27,7 @@ fn args_for(name: &str, language: Language) -> InitArgs {
         git_ref: None,
         source: None,
         offline: false,
+        no_install: true,
         local_templates: Some(repo_templates_dir()),
         deps: Some(DepMode::Https),
         workspace_root: None,

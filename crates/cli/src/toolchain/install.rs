@@ -63,6 +63,35 @@ fn platform_substrings() -> &'static [&'static str] {
 /// `version` is an exact release (`0.37.0`) or `latest`. `from_url`
 /// skips GitHub discovery and downloads the given archive directly.
 pub fn install(version: &str, from_url: Option<&str>, force: bool) -> Result<()> {
+    let Some((resolved_version, installed)) = fetch(version, from_url, force)? else {
+        return Ok(());
+    };
+    println!("select with `moonproof toolchain use {resolved_version}`, then add it to PATH:");
+    println!(
+        "  export PATH=\"{}:$PATH\"",
+        installed.parent().unwrap().display()
+    );
+    Ok(())
+}
+
+/// Install compactc `version` unless it is already installed, returning
+/// its binary. Projects call this when their compactc is missing.
+///
+/// # Errors
+///
+/// When the release cannot be found, downloaded or unpacked.
+pub fn ensure(version: &str) -> Result<PathBuf> {
+    if let Some(bin) = moonproof_compactc_runner::compactc_for_version(version) {
+        return Ok(bin);
+    }
+    fetch(version, None, false)?;
+    moonproof_compactc_runner::compactc_for_version(version)
+        .ok_or_else(|| anyhow!("compactc {version} installed but not found under ~/.compact"))
+}
+
+/// Download and unpack compactc `version`; `None` when it was already
+/// installed and `force` is off.
+fn fetch(version: &str, from_url: Option<&str>, force: bool) -> Result<Option<(String, PathBuf)>> {
     let (resolved_version, url, asset_name) = match from_url {
         Some(u) => (version.to_owned(), u.to_owned(), u.to_owned()),
         None => resolve_asset(version)?,
@@ -81,7 +110,7 @@ pub fn install(version: &str, from_url: Option<&str>, force: bool) -> Result<()>
                 bin.display()
             );
             println!("select with `moonproof toolchain use {resolved_version}` (or pass --force to reinstall)");
-            return Ok(());
+            return Ok(None);
         }
         fs::remove_dir_all(&version_dir)
             .with_context(|| format!("removing {} for --force reinstall", version_dir.display()))?;
@@ -117,12 +146,7 @@ pub fn install(version: &str, from_url: Option<&str>, force: bool) -> Result<()>
         version_dir.display(),
         installed.display(),
     );
-    println!("select with `moonproof toolchain use {resolved_version}`, then add it to PATH:");
-    println!(
-        "  export PATH=\"{}:$PATH\"",
-        installed.parent().unwrap().display()
-    );
-    Ok(())
+    Ok(Some((resolved_version, installed)))
 }
 
 /// Resolve `(version, download_url, asset_name)` via the GitHub releases
@@ -388,7 +412,9 @@ pub fn verify_all() -> Result<()> {
             all_ok = false;
             continue;
         };
-        let out = std::process::Command::new(&bin).arg("--version").output();
+        let out = moonproof_compactc_runner::compactc_command(&bin)
+            .arg("--version")
+            .output();
         match out {
             Ok(o) if o.status.success() => {
                 let v = String::from_utf8_lossy(&o.stdout).trim().to_owned();

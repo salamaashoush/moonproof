@@ -114,6 +114,7 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
         name: project_name,
         language: lang_slug.to_string(),
         moonproof_version: env!("CARGO_PKG_VERSION").to_string(),
+        compactc_version: moonproof_compactc_runner::SUPPORTED_COMPACTC.to_owned(),
         deps: scaffold_deps,
         emit_git_cargo_config: matches!(dep_mode, DepMode::Https | DepMode::Ssh),
     };
@@ -121,34 +122,119 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     render::render_tree(&template_dir, &dir, &vars)
         .with_context(|| format!("render template into {}", dir.display()))?;
 
-    if output::is_json(false) {
-        output::print_json(&serde_json::json!({
-            "name": vars.name,
-            "path": dir.display().to_string(),
-            "language": lang_slug,
-            "template": args.template,
-            "source": source.describe(),
-            "deps": format!("{dep_mode:?}"),
-        }))?;
-        return Ok(());
-    }
+    let json = output::is_json(false);
+    let install = if args.offline || args.no_install {
+        PackageInstall::Skipped
+    } else {
+        install_packages(&dir, json)
+    };
 
+    report(&Scaffolded {
+        name: &vars.name,
+        dir: &dir,
+        language: lang_slug,
+        template: &args.template,
+        source: source.describe(),
+        deps: format!("{dep_mode:?}"),
+        install: &install,
+    })
+}
+
+/// A finished scaffold, as `init` reports it.
+struct Scaffolded<'a> {
+    name: &'a str,
+    dir: &'a Path,
+    language: &'a str,
+    template: &'a str,
+    source: String,
+    deps: String,
+    install: &'a PackageInstall,
+}
+
+fn report(s: &Scaffolded<'_>) -> Result<()> {
+    if output::is_json(false) {
+        return output::print_json(&serde_json::json!({
+            "packages": s.install.describe(),
+            "name": s.name,
+            "path": s.dir.display().to_string(),
+            "language": s.language,
+            "template": s.template,
+            "source": s.source,
+            "deps": s.deps,
+        }));
+    }
     output::success(&format!(
         "scaffolded {} at {} {}",
-        output::style::bold(&vars.name),
-        output::style::path(&dir.display().to_string()),
+        output::style::bold(s.name),
+        output::style::path(&s.dir.display().to_string()),
         output::style::dim(&format!(
-            "(language: {lang_slug}, templates: {}, deps: {dep_mode:?})",
-            source.describe()
+            "(language: {}, templates: {}, deps: {})",
+            s.language, s.source, s.deps
         )),
     ));
-    let cd_cmd = format!("cd {}", dir.display());
-    output::next_steps(&[
-        (&cd_cmd, "enter the project directory"),
-        ("moonproof test", "build contracts and run simulator tests"),
-        ("moonproof dev start", "start a local network to deploy to"),
-    ]);
+    let cd_cmd = format!("cd {}", s.dir.display());
+    let mut steps = vec![(cd_cmd.as_str(), "enter the project directory")];
+    if let PackageInstall::Needed(cmd) = s.install {
+        steps.push((cmd.as_str(), "install the project's packages"));
+    }
+    steps.push(("moonproof test", "build contracts and run simulator tests"));
+    steps.push(("moonproof dev start", "start a local network to deploy to"));
+    output::next_steps(&steps);
     Ok(())
+}
+
+/// What became of the project's package install.
+enum PackageInstall {
+    /// No packages to install, or `--offline` / `--no-install`.
+    Skipped,
+    Installed(String),
+    /// Still to do, with the command that does it.
+    Needed(String),
+}
+
+impl PackageInstall {
+    fn describe(&self) -> serde_json::Value {
+        match self {
+            Self::Skipped => serde_json::Value::Null,
+            Self::Installed(cmd) => serde_json::json!({ "installed": true, "command": cmd }),
+            Self::Needed(cmd) => serde_json::json!({ "installed": false, "command": cmd }),
+        }
+    }
+}
+
+/// Install a TypeScript project's packages with Bun, else npm. A missing
+/// package manager or a failed install leaves it as a next step rather
+/// than failing the scaffold, which is already on disk.
+fn install_packages(dir: &Path, json: bool) -> PackageInstall {
+    if !dir.join("package.json").is_file() {
+        return PackageInstall::Skipped;
+    }
+    let Some((program, cmd)) = crate::js::on_path("bun")
+        .map(|bun| (bun, "bun install"))
+        .or_else(|| crate::js::on_path("npm").map(|npm| (npm, "npm install")))
+    else {
+        output::warn("no Bun or npm on PATH to install the project's packages (install Bun from https://bun.com)");
+        return PackageInstall::Needed("bun install".to_owned());
+    };
+    if !json {
+        output::hint(&format!("installing packages: {cmd}"));
+    }
+    let mut command = std::process::Command::new(program);
+    command.arg("install").current_dir(dir);
+    if json {
+        command.stdout(std::process::Stdio::null());
+    }
+    match command.status() {
+        Ok(status) if status.success() => PackageInstall::Installed(cmd.to_owned()),
+        Ok(status) => {
+            output::warn(&format!("`{cmd}` exited with {status}"));
+            PackageInstall::Needed(cmd.to_owned())
+        }
+        Err(e) => {
+            output::warn(&format!("could not run `{cmd}`: {e}"));
+            PackageInstall::Needed(cmd.to_owned())
+        }
+    }
 }
 
 fn project_name_from_dir(dir: &Path, raw_name: &str) -> String {

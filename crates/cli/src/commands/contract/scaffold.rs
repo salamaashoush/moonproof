@@ -181,12 +181,12 @@ fn try_first_compile_pass(
     source_rel: &str,
 ) -> Result<Vec<String>> {
     let mut report = Vec::new();
-    let compactc = which("compactc").context(
-        "compactc not on PATH — install via `moonproof toolchain install <version>` then re-run",
+    let compactc = moonproof_compactc_runner::resolve_compactc().context(
+        "no compactc installed — install one with `moonproof toolchain install <version>`",
     )?;
     let out_dir = moonproof_config::paths::managed_dir(project_root, name);
     std::fs::create_dir_all(&out_dir)?;
-    let status = Command::new(&compactc)
+    let status = moonproof_compactc_runner::compactc_command(&compactc)
         .arg(project_root.join(source_rel))
         .arg(&out_dir)
         .status()

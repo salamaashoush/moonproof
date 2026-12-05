@@ -188,7 +188,11 @@ pub async fn analyze_document_async(
         return Vec::new();
     }
 
-    let mut cmd = tokio::process::Command::new(&compactc);
+    let (program, path) = moonproof_compactc_runner::compactc_program(&compactc);
+    let mut cmd = tokio::process::Command::new(program);
+    if let Some(path) = path {
+        cmd.env("PATH", path);
+    }
     cmd.arg("--skip-zk")
         .arg("--vscode")
         .arg("--trace-passes")

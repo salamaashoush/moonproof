@@ -465,12 +465,9 @@ fn compile_targets(
     target_sections: &[(String, ContractSection)],
 ) -> Result<()> {
     for (name, _) in target_sections {
-        let (compiled, up_to_date) = crate::commands::compactc::ensure_outputs(
-            project_root,
-            &cfg.merged.contracts,
-            Some(name),
-        )
-        .with_context(|| format!("compiling `{name}` before deploy"))?;
+        let (compiled, up_to_date) =
+            crate::commands::compactc::ensure_outputs(cfg, project_root, Some(name), false)
+                .with_context(|| format!("compiling `{name}` before deploy"))?;
         if !crate::output::is_json(false) {
             if compiled > 0 {
                 crate::output::success(&format!(

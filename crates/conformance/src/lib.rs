@@ -32,7 +32,7 @@ pub fn workspace_root() -> PathBuf {
 pub fn compactc_version() -> Result<String> {
     let compactc = moonproof_compactc_runner::resolve_compactc()
         .context("no compactc installed; run `moonproof toolchain install`")?;
-    let out = std::process::Command::new(&compactc)
+    let out = moonproof_compactc_runner::compactc_command(&compactc)
         .arg("--version")
         .output()
         .with_context(|| format!("running {} --version", compactc.display()))?;

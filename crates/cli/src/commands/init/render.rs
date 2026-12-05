@@ -14,6 +14,8 @@ pub struct Vars {
     pub name: String,
     pub language: String,
     pub moonproof_version: String,
+    /// The compactc release the project pins (`[toolchain] compactc`).
+    pub compactc_version: String,
     pub deps: ScaffoldDeps,
     /// Whether to copy `.cargo/config.toml` (`net.git-fetch-with-cli = true`).
     /// Enabled only for git-based dep modes (`--deps https` / `--deps ssh`).
@@ -90,6 +92,7 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{name_snake}}", &snake_case(&vars.name))
         .replace("{{language}}", &vars.language)
         .replace("{{moonproof_version}}", &vars.moonproof_version)
+        .replace("{{compactc_version}}", &vars.compactc_version)
         .replace("{{dep_moonproof}}", &vars.deps.moonproof)
         .replace("{{dep_vm}}", &vars.deps.vm)
         .replace("{{dep_dapp}}", &vars.deps.dapp)
@@ -138,6 +141,7 @@ mod tests {
             name: "demo".into(),
             language: "rust".into(),
             moonproof_version: "0.1.0".into(),
+            compactc_version: "0.37.0".into(),
             deps: ScaffoldDeps {
                 moonproof: "{ git = \"https://x/y\" }".into(),
                 vm: "{ git = \"https://x/y\" }".into(),

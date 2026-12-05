@@ -49,6 +49,7 @@ pub fn run(args: &TestArgs, verbose: u8) -> Result<()> {
             contract: None,
             no_codegen: false,
             no_cargo: true,
+            skip_zk: args.skip_zk,
         })
         .context("preflight `moonproof build` failed")?;
     }
@@ -1308,6 +1309,7 @@ mod tests {
             fuzz_runs: None,
             passthrough: Vec::new(),
             no_build: false,
+            skip_zk: false,
             workers: None,
             reporter: Vec::new(),
             retries: None,
@@ -1358,6 +1360,7 @@ mod tests {
             fuzz_runs: None,
             passthrough: Vec::new(),
             no_build: false,
+            skip_zk: false,
             workers: None,
             reporter: Vec::new(),
             retries: None,
