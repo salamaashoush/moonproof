@@ -138,6 +138,7 @@ export function ConnectDialog(props: ConnectDialogProps) {
                 active: account.isActive === true,
               })),
             }),
+        ...(wallet.createAccount === undefined ? {} : { newAccount: true }),
       };
     });
   }
@@ -165,9 +166,6 @@ export function ConnectDialog(props: ConnectDialogProps) {
   }
 
   function failure(error: unknown, provider: ProviderOption): ProviderFailure {
-    if (pairing() !== null && walletOf(provider.id)?.createPairing !== undefined) {
-      return { title: `Waiting for ${provider.name}`, detail: messageOf(error), tone: "info" };
-    }
     return failureOf(error, provider, props.networkId, embedded());
   }
 
