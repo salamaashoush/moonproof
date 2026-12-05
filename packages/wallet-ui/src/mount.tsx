@@ -1,4 +1,4 @@
-import { ISLAND_PARTS, type IslandHandle, mountIsland } from "@barqjs/arc";
+import { type IslandHandle, mountIsland } from "@barqjs/arc";
 
 import { AccountPicker, type AccountPickerProps } from "./account-picker.tsx";
 import { ConnectDialog, type ConnectDialogProps } from "./connect-dialog.tsx";
@@ -47,9 +47,10 @@ export function mountAccountPicker(
         theme={p().theme}
       />
     ),
-    // `trigger` is the button either way: Connect before a wallet is, the account picker after.
+    // `trigger` is the button either way: Connect before a wallet is, the account after.
     walletIsland<AccountPickerProps>({
-      trigger: `${ISLAND_PARTS.trigger}, [data-slot="wallet-connect"]`,
+      trigger: '[data-slot="wallet-account"], [data-slot="wallet-connect"]',
+      popover: '[data-slot="wallet-account-content"]',
     }),
   );
 }

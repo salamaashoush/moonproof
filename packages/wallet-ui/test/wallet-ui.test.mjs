@@ -16,7 +16,7 @@ describe("@moonproof/wallet-ui bundle", () => {
     assert.equal(source.indexOf(sheet, declared[0].length), -1, "elements.js holds its stylesheet twice");
   });
 
-  it("fetches the account filter and the phone sheet only when they are needed", () => {
+  it("fetches the phone sheet only when it is needed", () => {
     const read = (file) => readFileSync(join(dist, file), "utf8");
     const refs = (source, pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
     const STATIC = /from\s*"\.\/([^"]+)"/g;
@@ -24,7 +24,7 @@ describe("@moonproof/wallet-ui bundle", () => {
     const loaded = new Set(["elements.js"]);
     for (const file of loaded) for (const next of refs(read(file), STATIC)) loaded.add(next);
     const onDemand = [...loaded].flatMap((file) => refs(read(file), DYNAMIC));
-    for (const part of ["context-picker-options", "responsive-overlay-sheet"]) {
+    for (const part of ["responsive-overlay-sheet"]) {
       assert.equal([...loaded].some((file) => file.startsWith(part)), false, `${part} loads with the entry`);
       assert.ok(onDemand.some((file) => file.startsWith(part)), `${part} is not loaded on demand`);
     }

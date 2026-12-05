@@ -3,17 +3,23 @@ import {
   AccountCard,
   Badge,
   Button,
-  type ContextGroup,
-  ContextPicker,
   DescriptionList,
   FormattedNumber,
   HashDisplay,
+  IconButton,
+  Stack,
+  StatGroup,
+  Text,
 } from "@barqjs/arc";
-import { Show, createSignal, onSettled } from "@barqjs/core";
+import { For, Show, createSignal, onSettled } from "@barqjs/core";
+import { create } from "@barqjs/css";
 import { ArrowLeftRight } from "@barqjs/lucide/icons/arrow-left-right";
+import { Check } from "@barqjs/lucide/icons/check";
+import { ChevronDown } from "@barqjs/lucide/icons/chevron-down";
 import { LogOut } from "@barqjs/lucide/icons/log-out";
 import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Wallet as WalletIcon } from "@barqjs/lucide/icons/wallet";
+import { Popover, PopoverContent, PopoverTrigger } from "@barqjs/ui/popover";
 import type {
   MidnightConnectionState,
   MidnightSavedAccount,
@@ -35,6 +41,14 @@ export interface AccountPickerProps {
   readonly branding?: WalletUiBranding;
   readonly theme?: WalletUiTheme | WalletThemePresetName;
 }
+
+const styles = create({
+  menu: { inlineSize: "20rem", maxInlineSize: "calc(100vw - 1rem)" },
+  name: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  account: { justifyContent: "flex-start", inlineSize: "100%" },
+  accountName: { flex: "1", minInlineSize: "0", textAlign: "start", overflow: "hidden", textOverflow: "ellipsis" },
+  actions: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" },
+});
 
 function short(address: string): string {
   return address.length > 20 ? `${address.slice(0, 10)}…${address.slice(-6)}` : address;
@@ -93,58 +107,23 @@ export function AccountPicker(props: AccountPickerProps) {
   };
   const shown = (): string | undefined => (props.branding?.showBalance === false ? undefined : night());
 
-  function chosen(): string | undefined {
-    const active = saved().find((one) => one.isActive === true);
-    return active === undefined ? undefined : `account:${active.id}`;
-  }
+  const [menuOpen, setMenuOpen] = createSignal(false);
 
-  function groups(): ContextGroup[] {
-    const accounts = saved();
-    return [
-      ...(accounts.length === 0
-        ? []
-        : [
-            {
-              id: "accounts",
-              label: "Accounts",
-              options: accounts.map((account) => ({
-                id: `account:${account.id}`,
-                label: account.label,
-                ...(account.address ? { description: short(account.address) } : {}),
-                icon: <AccountAvatar seed={account.address || account.id} size="sm" />,
-                ...(account.address ? { keywords: [account.address] } : {}),
-              })),
-            },
-          ]),
-      {
-        id: "wallet",
-        label: wallet()?.name ?? "Wallet",
-        options: [
-          { id: "refresh", label: "Refresh balances", icon: <RefreshCw /> },
-          { id: "switch", label: "Switch wallet", icon: <ArrowLeftRight /> },
-          { id: "disconnect", label: "Disconnect", icon: <LogOut /> },
-        ],
-      },
-    ];
-  }
-
-  function choose(id: string): void {
-    if (id === "refresh") {
-      void props.registry.refresh();
-      return;
-    }
-    if (id === "switch") {
-      setConnectOpen(true);
-      return;
-    }
-    if (id === "disconnect") {
-      void props.registry.disconnect();
-      return;
-    }
+  function switchAccount(account: MidnightSavedAccount): void {
     const active = wallet();
-    const account = saved().find((one) => `account:${one.id}` === id);
-    if (active === null || account === undefined) return;
+    setMenuOpen(false);
+    if (active === null || account.isActive === true) return;
     void props.registry.connect(active.id, props.networkId, { accountId: account.id, label: account.label });
+  }
+
+  function switchWallet(): void {
+    setMenuOpen(false);
+    setConnectOpen(true);
+  }
+
+  function disconnect(): void {
+    setMenuOpen(false);
+    void props.registry.disconnect();
   }
 
   function others() {
@@ -152,11 +131,30 @@ export function AccountPicker(props: AccountPickerProps) {
     if (held === null) return [];
     return [
       ...(held.shieldedAddress && held.shieldedAddress !== address()
-        ? [{ id: "shielded", term: "Shielded", details: <HashDisplay value={held.shieldedAddress} copyLabel="Copy the shielded address" /> }]
+        ? [
+            {
+              id: "shielded",
+              term: "Shielded",
+              details: <HashDisplay value={held.shieldedAddress} chars={8} copyLabel="Copy the shielded address" />,
+            },
+          ]
         : []),
       ...(held.dustAddress
-        ? [{ id: "dust", term: "DUST", details: <HashDisplay value={held.dustAddress} copyLabel="Copy the DUST address" /> }]
+        ? [
+            {
+              id: "dust",
+              term: "DUST",
+              details: <HashDisplay value={held.dustAddress} chars={8} copyLabel="Copy the DUST address" />,
+            },
+          ]
         : []),
+    ];
+  }
+
+  function stats() {
+    return [
+      { label: "NIGHT", value: <FormattedNumber value={night() ?? "0"} options={{ maximumFractionDigits: 6 }} /> },
+      { label: "DUST", value: <FormattedNumber value={dust() ?? "0"} options={{ maximumFractionDigits: 4 }} /> },
     ];
   }
 
@@ -171,45 +169,86 @@ export function AccountPicker(props: AccountPickerProps) {
           </Button>
         }
       >
-        <ContextPicker
-          label="Midnight wallet"
-          value={chosen()}
-          groups={groups()}
-          trigger={{
-            label: name(),
-            icon: <AccountAvatar seed={address() || name()} size="sm" />,
-            meta:
-              shown() === undefined ? undefined : (
-                <>
-                  <FormattedNumber value={shown() ?? "0"} options={{ notation: "compact", maximumFractionDigits: 2 }} />
-                  {" NIGHT"}
-                </>
-              ),
-          }}
-          onSelect={choose}
-          header={
-            <AccountCard
-              name={name()}
-              address={address() === "" ? undefined : address()}
-              copyLabel="Copy the unshielded address"
-              status={<Badge variant="secondary">{networkId()}</Badge>}
-              balance={night()}
-              unit="NIGHT"
-              detail={
-                dust() === undefined ? undefined : (
-                  <>
-                    <FormattedNumber value={dust() ?? "0"} options={{ maximumFractionDigits: 4 }} />
-                    {" DUST"}
-                  </>
-                )
-              }
-            >
-              <Show when={others().length > 0}>
-                <DescriptionList items={others()} density="compact" divided={false} />
+        <Popover isOpen={menuOpen()} onOpenChange={setMenuOpen}>
+          <PopoverTrigger>
+            <Button variant="ghost" size="sm" data-slot="wallet-account" aria-label={`Wallet: ${name()}`}>
+              <AccountAvatar seed={address() || name()} size="sm" />
+              <span>{name()}</span>
+              <Show when={shown()}>
+                {(held: () => string) => (
+                  <Text size="xs" color="muted" numeric>
+                    <FormattedNumber value={held()} options={{ notation: "compact", maximumFractionDigits: 2 }} />
+                    {" NIGHT"}
+                  </Text>
+                )}
               </Show>
-            </AccountCard>
-          }
-        />
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            sideOffset={6}
+            aria-label="Connected Midnight wallet"
+            data-slot="wallet-account-content"
+            class={styles.menu}
+          >
+            <Stack gap={3}>
+              <AccountCard
+                name={name()}
+                address={address() === "" ? undefined : address()}
+                copyLabel="Copy the unshielded address"
+                status={<Badge variant="secondary">{networkId()}</Badge>}
+                classes={{ name: styles.name }}
+                detail={wallet()?.name === name() ? undefined : wallet()?.name}
+                actions={
+                  <IconButton label="Refresh balances" size="xs" variant="ghost" onPress={() => void props.registry.refresh()}>
+                    <RefreshCw />
+                  </IconButton>
+                }
+              />
+              <Show when={balances() !== null}>
+                <StatGroup aria-label="Balances" stats={stats()} columns={2} />
+              </Show>
+              <Show when={others().length > 0}>
+                <DescriptionList items={others()} layout="inline" density="compact" divided={false} align="end" />
+              </Show>
+              <Show when={saved().length > 1}>
+                <Stack gap={0.5} aria-label="Accounts">
+                  <Text size="xs" color="muted" weight="medium">
+                    Accounts
+                  </Text>
+                  <For each={saved()}>
+                    {(account: MidnightSavedAccount) => (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class={styles.account}
+                        aria-current={account.isActive === true ? "true" : undefined}
+                        onPress={() => switchAccount(account)}
+                      >
+                        <AccountAvatar seed={account.address || account.id} size="sm" />
+                        <span class={styles.accountName}>{account.label}</span>
+                        <Show when={account.isActive === true}>
+                          <Check aria-hidden="true" />
+                        </Show>
+                      </Button>
+                    )}
+                  </For>
+                </Stack>
+              </Show>
+              <div class={styles.actions}>
+                <Button variant="outline" size="sm" onPress={switchWallet}>
+                  <ArrowLeftRight aria-hidden="true" />
+                  Switch wallet
+                </Button>
+                <Button variant="outline" size="sm" onPress={disconnect}>
+                  <LogOut aria-hidden="true" />
+                  Disconnect
+                </Button>
+              </div>
+            </Stack>
+          </PopoverContent>
+        </Popover>
       </Show>
       <ConnectDialog
         registry={props.registry}

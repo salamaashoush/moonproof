@@ -2,7 +2,7 @@
 // `packages/wallet-ui/dist` so React, Next.js, Vite, and Vanilla Midnight dApps
 // can import `@moonproof/wallet-ui` without needing a Barq compiler. The
 // directory holds `elements.js` and the chunks it shares or loads on demand
-// (the account filter, the phone sheet, the QR code), which sit beside it.
+// (the phone sheet, the QR code), which sit beside it.
 
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

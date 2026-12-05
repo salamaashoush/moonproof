@@ -20,6 +20,7 @@
       "@barqjs/css": ["../../playground/node_modules/@barqjs/css/dist/index.d.ts"],
       "@barqjs/web": ["../../playground/node_modules/@barqjs/web/dist/index.d.ts"],
       "@barqjs/web/jsx-runtime": ["../../playground/node_modules/@barqjs/web/dist/jsx-runtime.d.ts"],
+      "@barqjs/ui/popover": ["../../playground/node_modules/@barqjs/ui/src/ui/popover.tsx"],
       "@barqjs/lucide/icons/*": ["../../playground/node_modules/@barqjs/lucide/src/icons/*.tsx"],
       "@moonproof/wallet": ["../wallet/dist/index.d.ts"]
     }
