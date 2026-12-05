@@ -450,8 +450,14 @@ pub(crate) fn which(bin: &str) -> Option<PathBuf> {
     None
 }
 
-pub(crate) fn compact_root() -> Option<PathBuf> {
-    Some(dirs::home_dir()?.join(COMPACT_DIR))
+/// Where compactc toolchains are installed: `$COMPACT_DIR`, as the
+/// official `compact` tool reads it, else `~/.compact`.
+#[must_use]
+pub fn compact_root() -> Option<PathBuf> {
+    match std::env::var_os("COMPACT_DIR").filter(|d| !d.is_empty()) {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => Some(dirs::home_dir()?.join(COMPACT_DIR)),
+    }
 }
 
 fn active_toolchain_compactc() -> Option<PathBuf> {

@@ -1,19 +1,17 @@
-//! Filesystem layout for installed compactc toolchains.
+//! Filesystem layout for installed compactc toolchains, under
+//! [`moonproof_compactc_runner::compact_root`] (`$COMPACT_DIR`, else
+//! `~/.compact`):
 //!
-//! - `~/.compact/versions/<version>/` — installed binary tree per version
-//! - `~/.compact/active-version` — text file holding the active label
-//! - `~/.compact/cache/` — downloaded installer scripts + archives, kept
-//!   for re-verify
+//! - `versions/<version>/` — installed binary tree per version
+//! - `active-version` — text file holding the active label
+//! - `cache/` — downloaded installer scripts + archives, kept for re-verify
 
 use std::path::PathBuf;
 
 use anyhow::Result;
 
-const COMPACT_DIR: &str = ".compact";
-
 pub fn root() -> Result<PathBuf> {
-    let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("no home dir"))?;
-    Ok(home.join(COMPACT_DIR))
+    moonproof_compactc_runner::compact_root().ok_or_else(|| anyhow::anyhow!("no home dir"))
 }
 
 pub fn versions_dir() -> Result<PathBuf> {
