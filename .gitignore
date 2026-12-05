@@ -20,6 +20,8 @@ Thumbs.db
 
 # Environment
 .env
+# A template's .env is scaffold content (the dApp's network), never a secret.
+!templates/**/.env
 .env.local
 .env.*.local
 harness/*.env

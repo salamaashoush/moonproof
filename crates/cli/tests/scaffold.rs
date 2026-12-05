@@ -468,6 +468,8 @@ fn typescript_react_scaffold_emits_expected_files() {
         "README.md",
         "AGENTS.md",
         ".gitignore",
+        ".env",
+        "src/vite-env.d.ts",
     ] {
         let path = project.join(rel);
         assert!(
@@ -517,6 +519,15 @@ fn typescript_react_scaffold_emits_expected_files() {
     assert!(app.contains("useWallet"));
     assert!(app.contains("useBalances"));
     assert!(app.contains("localStorage"));
+    assert!(
+        app.contains(r#"import type { CounterShape } from "./contracts/counter";"#),
+        "the dApp types its contract with the bindings `moonproof build` generates"
+    );
+
+    let main = std::fs::read_to_string(project.join("src/main.tsx")).unwrap();
+    assert!(main.contains("import.meta.env.VITE_MIDNIGHT_NETWORK"));
+    let env = std::fs::read_to_string(project.join(".env")).unwrap();
+    assert!(env.contains("VITE_MIDNIGHT_NETWORK=undeployed"));
 }
 
 #[test]

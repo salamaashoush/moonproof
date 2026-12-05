@@ -10,7 +10,7 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MoonproofProvider networkId="undeployed" theme="midnight" autoReconnect>
+    <MoonproofProvider networkId={import.meta.env.VITE_MIDNIGHT_NETWORK} theme="midnight" autoReconnect>
       <App />
     </MoonproofProvider>
   </StrictMode>,

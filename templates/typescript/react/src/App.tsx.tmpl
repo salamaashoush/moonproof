@@ -6,19 +6,9 @@ import {
   simulator,
   type Chain,
   type Contract,
-  type ContractShape,
 } from "@moonproof/wasm";
 
-interface CounterShape extends ContractShape {
-  circuits: {
-    increment: () => void;
-  };
-  ledger: {
-    round: bigint;
-  };
-  witnesses: Record<string, never>;
-  constructorArgs: undefined;
-}
+import type { CounterShape } from "./contracts/counter";
 
 type CounterContract = Contract<CounterShape>;
 
