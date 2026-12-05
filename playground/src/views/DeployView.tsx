@@ -16,7 +16,7 @@ import {
   toast,
 } from "@barqjs/arc";
 import { Pane, PaneRow, PaneSection, type PipelineStep, PipelineSteps } from "@barqjs/arc-workbench";
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId } from "@barqjs/core";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, untrack } from "@barqjs/core";
 import { FileBox } from "@barqjs/lucide/icons/file-box";
 import { Link2 } from "@barqjs/lucide/icons/link-2";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
@@ -101,7 +101,7 @@ export function DeployView(props: DeployViewProps) {
   createEffect(
     () => props.compiled,
     (list) => {
-      if (list.length > 0 && !list.some((c) => c.name === chosen())) setChosen(list[0]?.name ?? "");
+      if (list.length > 0 && !list.some((c) => c.name === untrack(chosen))) setChosen(list[0]?.name ?? "");
     },
   );
   const surface = () => props.compiled.find((c) => c.name === chosen());
@@ -226,7 +226,7 @@ export function DeployView(props: DeployViewProps) {
 
   return (
     <Pane title="Deploy">
-      <PaneSection title="Target" collapsible={false} bodyPadding="list">
+      <PaneSection title="Target" collapsible={false}>
         <PaneRow
           icon={<Wallet />}
           title={`${props.target.label} · ${signer() ?? "no wallet"}`}

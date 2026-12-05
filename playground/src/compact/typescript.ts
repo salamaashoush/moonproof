@@ -14,13 +14,32 @@ import * as monaco from "monaco-editor";
 import { ROOT_URI } from "./workspace.ts";
 
 // Set before any editor starts: arc-monaco leaves a worker that does nothing
-// in place only where the page has not named its own.
-self.MonacoEnvironment = {
-  getWorker: (_id: string, label: string) =>
-    label === "typescript" || label === "javascript"
-      ? new Worker(new URL("../worker/typescript.worker.ts", import.meta.url), { type: "module" })
-      : new Worker(new URL("../worker/editor.worker.ts", import.meta.url), { type: "module" }),
-};
+// in place only where the page has not named its own. Each language Monaco
+// ships asks its own worker for colours, symbols and folding; the editor
+// worker answers none of them.
+// Each `new Worker(new URL(…, import.meta.url))` is written out whole: that
+// is the shape the bundler builds as a worker rather than as an asset.
+function workerFor(label: string): Worker {
+  switch (label) {
+    case "typescript":
+    case "javascript":
+      return new Worker(new URL("../worker/typescript.worker.ts", import.meta.url), { type: "module" });
+    case "json":
+      return new Worker(new URL("../worker/json.worker.ts", import.meta.url), { type: "module" });
+    case "css":
+    case "scss":
+    case "less":
+      return new Worker(new URL("../worker/css.worker.ts", import.meta.url), { type: "module" });
+    case "html":
+    case "handlebars":
+    case "razor":
+      return new Worker(new URL("../worker/html.worker.ts", import.meta.url), { type: "module" });
+    default:
+      return new Worker(new URL("../worker/editor.worker.ts", import.meta.url), { type: "module" });
+  }
+}
+
+self.MonacoEnvironment = { getWorker: (_id: string, label: string) => workerFor(label) };
 
 const ts = monaco.typescript;
 
@@ -113,30 +132,53 @@ export function serveTypeScript(fs: VirtualFs): () => void {
   let declarations: Readonly<Record<string, string>> = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  // What the worker was last given. Either change restarts the worker and
+  // fails what it is answering, so it is given only what changed.
+  let givenOptions = "";
+  let givenLibs = "";
+
+  function isOpen(path: string): boolean {
+    return monaco.editor.getModel(monaco.Uri.parse(`${ROOT_URI}${path}`)) !== null;
+  }
 
   function sync(): void {
     if (stopped) return;
-    ts.typescriptDefaults.setCompilerOptions(compilerOptions(fs.read("tsconfig.json")));
-    const libs: { content: string; filePath: string }[] = [];
     const tsconfig = fs.read("tsconfig.json");
+    const options = compilerOptions(tsconfig);
+    const optionsKey = JSON.stringify(options);
+    if (optionsKey !== givenOptions) {
+      givenOptions = optionsKey;
+      ts.typescriptDefaults.setCompilerOptions(options);
+    }
+    const libs: { content: string; filePath: string }[] = [];
     const provided = { ...declarations, ...moduleDeclarations(tsconfig, declarations) };
     for (const [path, content] of Object.entries(provided)) {
       if (!fs.exists(path)) libs.push({ content, filePath: `${ROOT_URI}${path}` });
     }
+    // An open file is its editor's model in the worker, kept current as it is typed.
     for (const path of fs.files()) {
-      if (!isCode(path) && path !== "package.json") continue;
+      if ((!isCode(path) && path !== "package.json") || isOpen(path)) continue;
       const content = fs.read(path);
       if (content !== undefined) libs.push({ content, filePath: `${ROOT_URI}${path}` });
     }
-    ts.typescriptDefaults.setExtraLibs(libs);
+    const libsKey = libs.map((lib) => `${lib.filePath}\0${lib.content}`).join("\0");
+    if (libsKey !== givenLibs) {
+      givenLibs = libsKey;
+      ts.typescriptDefaults.setExtraLibs(libs);
+    }
+  }
+
+  function schedule(): void {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(sync, 300);
   }
 
   ts.typescriptDefaults.setEagerModelSync(true);
   sync();
-  const stop = fs.onChange(() => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(sync, 300);
-  });
+  const stop = fs.onChange(schedule);
+  // A file that opens or closes moves between its model and the extra libraries.
+  const opened = monaco.editor.onDidCreateModel(schedule);
+  const closed = monaco.editor.onWillDisposeModel(schedule);
   void import("virtual:moonproof/type-libs").then(({ default: libs }) => {
     declarations = libs;
     sync();
@@ -145,5 +187,7 @@ export function serveTypeScript(fs: VirtualFs): () => void {
     stopped = true;
     if (timer !== undefined) clearTimeout(timer);
     stop();
+    opened.dispose();
+    closed.dispose();
   };
 }

@@ -426,9 +426,7 @@ export function moonproofDomain(
 
   createEffect(
     () => [target(), accounts(), activeAccount(), liveSession(), liveWallet(), vault()] as const,
-    () => {
-      playgroundWallet.syncFromHost();
-    },
+    () => untrack(() => playgroundWallet.syncFromHost()),
   );
 
   const syncLiveWallet = async () => {
