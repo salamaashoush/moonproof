@@ -4,6 +4,7 @@ import type { Playground, PlaygroundBuildContext, PlaygroundOpened } from "@barq
 import { type LogEntry, type OpenOptions, type Problem, runLogStore } from "@barqjs/arc-workbench";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "@barqjs/core";
 import { persisted, persistedSession } from "@barqjs/primitives/storage";
+import { dustText, nightText } from "@moonproof/wallet";
 
 import { EXAMPLES, type ExampleWorkspace } from "../examples/index.ts";
 import type { PreviewHost } from "../preview/adapter.ts";
@@ -86,7 +87,8 @@ export function moonproofDomain(
   }
   const session = startSession(load);
 
-  const [target, setTarget] = createSignal<NetworkTarget>(NETWORK_PRESETS[0]!);
+  // The network survives a reload, as the project does; its wallet key is opened again by hand.
+  const [target, setTarget] = persisted<NetworkTarget>("moonproof-playground:network", NETWORK_PRESETS[0]!);
   const [remoteStatus, setRemoteStatus] = createSignal<RemoteNetworkStatus | undefined>();
   const [discoveredWallets, setDiscoveredWallets] = createSignal<DiscoveredMidnightWallet[]>([]);
   const [walletPickerOpen, setWalletPickerOpen] = createSignal(false);
@@ -116,6 +118,38 @@ export function moonproofDomain(
   const [liveWallet, setLiveWallet] = createSignal<LiveWalletSnapshot | undefined>();
   const [walletBusy, setWalletBusy] = createSignal(false);
   const [remoteDeployed, setRemoteDeployed] = createSignal<RemoteDeployedInstance[]>([]);
+  /**
+   * The contracts deployed or joined on each network, kept across reloads:
+   * a contract on a network outlives the page, and the wallet joins it again
+   * when one of its keys opens there.
+   */
+  const [networkDeployments, setNetworkDeployments] = persisted<
+    readonly { readonly networkId: string; readonly contractName: string; readonly address: string }[]
+  >("moonproof-playground:network-deployments", []);
+
+  function rememberDeployment(inst: RemoteDeployedInstance): void {
+    setNetworkDeployments((prev) => [
+      { networkId: inst.networkId, contractName: inst.contractName, address: inst.address },
+      ...prev.filter((one) => !(one.address === inst.address && one.networkId === inst.networkId)),
+    ]);
+  }
+
+  /** Joins the network's remembered contracts through `sess`, whose worker holds no handle to them yet. */
+  async function rejoinDeployments(sess: LiveWalletSession, networkId: string): Promise<void> {
+    setRemoteDeployed((prev) => prev.filter((one) => one.networkId !== networkId));
+    for (const record of untrack(networkDeployments).filter((one) => one.networkId === networkId)) {
+      const surf = untrack(compiled).find((c) => c.name === record.contractName);
+      if (surf === undefined) continue;
+      try {
+        const inst = await sess.joinContract(surf, record.address);
+        setRemoteDeployed((prev) => [...prev.filter((one) => one.address !== inst.address), inst]);
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        log("warn", `[REMOTE ${sess.target.label}] ${record.contractName} at 0x${record.address} is gone: ${why}`);
+        setNetworkDeployments((prev) => prev.filter((one) => one !== record));
+      }
+    }
+  }
 
   const [networkInfo, setNetworkInfo] = createSignal<NetworkStateInfo | undefined>();
   const [accounts, setAccounts] = createSignal<DevAccount[]>([]);
@@ -178,6 +212,8 @@ export function moonproofDomain(
   });
 
   onSettled(() => {
+    const restored = untrack(target);
+    if (restored.kind === "remote") void probeActiveRemote(restored);
     setDiscoveredWallets(discoverBrowserWallets());
   });
 
@@ -292,6 +328,18 @@ export function moonproofDomain(
     }
   };
 
+  /** A deployed contract's private state for `account`: the simulator's, or on a network the dev wallet's. */
+  async function readPrivateStateOn(address: string, account: string): Promise<unknown> {
+    const t = untrack(target);
+    if (t.kind === "local") return session.call("readPrivateState", [address, account]);
+    const inst = untrack(remoteDeployed).find((one) => one.address === address && one.networkId === t.networkId);
+    const live = untrack(liveSession);
+    if (inst === undefined || live === undefined) {
+      throw new Error(`Open the dev wallet key that deployed 0x${address} on ${t.label} to read its private state.`);
+    }
+    return live.readPrivateState(inst);
+  }
+
   const connectDevWallet = async (profile: DevWalletKey): Promise<LiveWalletSession> => {
     const t = target();
     if (t.kind !== "remote") {
@@ -314,9 +362,10 @@ export function moonproofDomain(
       setLiveWallet(snap);
       log(
         "info",
-        `Synced ${snap.name}: ${snap.nightBalance.toLocaleString()} NIGHT · ${snap.dustBalance.toLocaleString()} DUST (${snap.unshieldedAddress.slice(0, 18)}…)`,
+        `Synced ${snap.name}: ${nightText(snap.nightBalance)} NIGHT · ${dustText(snap.dustBalance)} DUST (${snap.unshieldedAddress.slice(0, 18)}…)`,
       );
       toast.success(`Synced ${snap.name} on ${t.label}`);
+      await rejoinDeployments(sess, t.networkId);
       return sess;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -506,6 +555,7 @@ export function moonproofDomain(
       log("info", `[REMOTE ${sess.target.label}] Deploying ${contractName} via @moonproof/node (proving at ${sess.proofServerUrl})…`);
       const inst = await sess.deployContract(surf, { args, privateState, witnesses });
       setRemoteDeployed((prev) => [inst, ...prev]);
+      rememberDeployment(inst);
       const snap = await sess.snapshot();
       setLiveWallet(snap);
       runs.record(
@@ -550,6 +600,7 @@ export function moonproofDomain(
         inst,
         ...prev.filter((p) => !(p.address === inst.address && p.networkId === inst.networkId)),
       ]);
+      rememberDeployment(inst);
       log("info", `[REMOTE ${sess.target.label}] Joined ${inst.contractName} at 0x${inst.address}`);
       return inst;
     } catch (err) {
@@ -974,7 +1025,7 @@ export function moonproofDomain(
     walletName: () =>
       untrack(target).kind === "local"
         ? untrack(activeAccount)
-        : (untrack(liveWallet)?.name ?? "the wallet"),
+        : (untrack(liveWallet)?.name ?? "No dev wallet key open"),
     origin: PREVIEW_ORIGIN,
     artifact: (path) =>
       fetch(new URL(`${import.meta.env.BASE_URL}${path.slice(1)}`, globalThis.location.href)),
@@ -1318,6 +1369,7 @@ export function moonproofDomain(
     probeActiveRemote,
     probeActiveProofServer,
     connectDevWallet,
+    readPrivateStateOn,
     createDevWalletKey,
     deleteDevWalletKey,
     connectExtensionWallet,

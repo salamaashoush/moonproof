@@ -478,7 +478,7 @@ function Playground() {
             onShowAnalysis={() => mp.showAnalysis(targetName)}
             onOpenReport={() => mp.openReport(targetName)}
             onOpenSource={(path) => playground.show(path)}
-            onReadPrivateState={(addr, acct) => mp.session.call("readPrivateState", [addr, acct])}
+            onReadPrivateState={mp.readPrivateStateOn}
             onSavePrivateState={async (addr, acct, val) => {
               await mp.session.call("setPrivateState", [addr, acct, val]);
             }}

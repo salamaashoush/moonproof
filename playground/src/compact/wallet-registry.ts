@@ -257,13 +257,20 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
           `${target.label} requires a Blockfrost project_id API key. Add it in the Network Switcher first.`,
         );
       }
-      const vault = host.getVault();
-      const chosen =
-        (options?.accountId ? vault.find((p) => p.id === options.accountId) : undefined) ??
-        vault[0] ??
-        (await host.createVaultWallet());
-      const sess = await host.connectDevWallet(chosen);
-      return liveSessionToWalletTransport(sess);
+      // The key open in the playground is the one an app connects to: it has
+      // synced already, and opening another would sync it from the start.
+      const open = host.getLiveSession();
+      const wanted = options?.accountId;
+      if (open !== undefined && (wanted === undefined || wanted === host.getLiveWallet()?.walletId)) {
+        return liveSessionToWalletTransport(open);
+      }
+      const chosen = wanted === undefined ? undefined : host.getVault().find((p) => p.id === wanted);
+      if (chosen === undefined) {
+        throw new Error(
+          `No dev wallet key is open on ${target.label}. Open one from the playground's wallet menu, then connect again.`,
+        );
+      }
+      return liveSessionToWalletTransport(await host.connectDevWallet(chosen));
     },
     cancelConnect() {
       cancelPendingWalletConnect();

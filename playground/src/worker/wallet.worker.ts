@@ -397,6 +397,13 @@ const api = {
     return { address, ledger };
   },
 
+  /** The private state the contract's witnesses last left, as this wallet holds it. */
+  async readPrivateState(params: { address: string }): Promise<unknown> {
+    const found = contracts.get(params.address);
+    if (found === undefined) throw new Error(`No contract at 0x${params.address} in this wallet.`);
+    return normalizeSdkValue(await found.handle.privateState());
+  },
+
   async callCircuit(params: { address: string; circuitName: string; args: readonly unknown[] }) {
     const addr = String(params.address);
     const circuitName = String(params.circuitName);

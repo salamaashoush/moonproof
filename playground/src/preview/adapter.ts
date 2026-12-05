@@ -55,7 +55,7 @@ export const PLAYGROUND_WALLET_KEY = "moonproof-playground";
 const WALLET_PROVIDER = `const bridge = globalThis[Symbol.for(${JSON.stringify(PREVIEW_BRIDGE_KEY)})];
 
 const provider = {
-  name: "Moonproof Playground Wallet",
+  name: "Playground Dev Wallet",
   rdns: "com.moonproof.playground",
   apiVersion: "4.1.0",
   async connect(networkId: string) {

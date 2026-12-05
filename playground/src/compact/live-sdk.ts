@@ -703,6 +703,12 @@ export class LiveWalletSession {
     };
   }
 
+  /** The private state the contract's witnesses last left, as this wallet holds it. */
+  async readPrivateState(inst: RemoteDeployedInstance): Promise<unknown> {
+    if (this.workerClient) return this.workerClient.call("readPrivateState", [{ address: inst.address }]);
+    return normalizeSdkValue(await inst.handle.privateState());
+  }
+
   /** Invoke a real proven circuit call on-chain (off the main thread for the dev wallet). */
   async callCircuit(
     inst: RemoteDeployedInstance,
