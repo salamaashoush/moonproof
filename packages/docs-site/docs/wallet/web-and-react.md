@@ -12,7 +12,7 @@ Moonproof splits browser and web wallet integration into four modular packages. 
 | Package | Role | Key Exports |
 | --- | --- | --- |
 | **`@moonproof/wallet`** | Zero-`node:*` headless protocol, CAIP-372 discovery, wallet registry, and transports | `connectWallet`, `MidnightWalletRegistry`, `builtinMidnightWallets`, `discoverMidnightProviders`, `announceMidnightProvider`, `createUniversalPairingSession` |
-| **`@moonproof/wallet-ui`** | Framework-agnostic open Shadow DOM UI mounters and Barq JSX components | `mountConnectDialog`, `mountAccountPicker`, `WALLET_THEME_PRESETS`, `createWalletTheme`, `buildWalletThemeCss`, `ConnectDialog`, `AccountPicker` |
+| **`@moonproof/wallet-ui`** | Framework-agnostic open Shadow DOM UI mounters and Barq JSX components | `mountConnectDialog`, `mountAccountPicker`, `WALLET_THEME_PRESETS`, `createWalletTheme`, `ConnectDialog`, `AccountPicker` |
 | **`@moonproof/react`** | React 18+ context provider, reactive hooks, and drop-in components | `MoonproofProvider`, `useWallet`, `useWallets`, `useBalances`, `useMoonproof`, `ConnectButton`, `ConnectModal` |
 | **`@moonproof/midnight-js-provider`** | CAIP-372 v4.1.0 connector shim for existing Midnight.js apps | `moonproofMidnightProvider`, `connectedAPI`, `installWindowMidnight`, `API_VERSION` |
 
@@ -195,9 +195,7 @@ const unmountPicker = mountAccountPicker(mountNode, {
   branding: {
     appName: "Acme Vault",
     connectLabel: "Connect Midnight",
-    triggerVariant: "pill",
     showBalance: true,
-    showAvatar: true,
     showNetwork: true,
   },
 });
@@ -215,21 +213,21 @@ If you omit the `container` argument (`mountConnectDialog(undefined, props)`), t
 
 Five presets ship in `WALLET_THEME_PRESETS`:
 
-| Preset | Default Mode | Base / Accent | Surface | Radius |
-| --- | --- | --- | --- | --- |
-| `midnight` | `dark` | `neutral` / `indigo` (`#6366f1`) | `glass` | `0.625rem` |
-| `default` | `auto` | `neutral` / `indigo` | `solid` | `0.5rem` |
-| `violet` | `auto` | `zinc` / `violet` (`#7c3aed`) | `solid` | `0.625rem` |
-| `emerald` | `auto` | `neutral` / `emerald` | `solid` | `0.5rem` |
-| `minimal` | `auto` | `neutral` / `neutral` | `solid` | `0.375rem` |
+| Preset | Default Mode | Base / Accent | Radius |
+| --- | --- | --- | --- |
+| `midnight` | `dark` | `neutral` / `indigo` (`#6366f1`) | `0.625rem` |
+| `default` | `auto` | `neutral` / `indigo` | `0.5rem` |
+| `violet` | `auto` | `zinc` / `violet` (`#7c3aed`) | `0.625rem` |
+| `emerald` | `auto` | `neutral` / `emerald` | `0.5rem` |
+| `minimal` | `auto` | `neutral` / `neutral` | `0.375rem` |
 
-Pass a preset name or a `WalletUiTheme` object (`preset`, `mode`, `base`, `accent`, `accentColor`, `accentForeground`, `surface`, `radius`, `density`, `fontFamily`, `monoFontFamily`, and `tokens.light` / `tokens.dark`).
+Pass a preset name or a `WalletUiTheme` object (`preset`, `mode`, `base`, `accent`, `accentColor`, `accentForeground`, `radius`, `density`, `fontFamily`, `monoFontFamily`, and `tokens.light` / `tokens.dark`).
 
 When `mode` is `"auto"`, `@moonproof/wallet-ui` watches `<html class="dark">` / `<html class="light">`, `data-theme="dark"` / `data-theme="light"` via `MutationObserver`, and `prefers-color-scheme: dark` via `matchMedia`.
 
 ### Branding and CSS Shadow parts
 
-`WalletUiBranding` customizes copy and visuals (`appName`, `appIcon`, `title`, `description`, `connectLabel`, `disclaimer`, `learnMoreUrl`, `triggerVariant`, `showBalance`, `showAvatar`, `showNetwork`, `walletDescriptions`, `walletIcons`).
+`WalletUiBranding` customizes copy and visuals (`appName`, `appIcon`, `title`, `description`, `connectLabel`, `disclaimer`, `learnMoreUrl`, `showBalance`, `showNetwork`, `walletDescriptions`, `walletIcons`).
 
 For fine-grained styling from host stylesheets, components expose four CSS Shadow `part` attributes:
 
