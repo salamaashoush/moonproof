@@ -35,6 +35,8 @@ interface BuildError {
 
 interface BuildAnswer {
   generated?: { name: string; path: string }[];
+  /** Where the build wrote the `moonproof` and `moonproof/test` types the project's tsconfig maps. */
+  types_dir?: string | null;
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -152,18 +154,19 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
   }
 
   /**
-   * The folders codegen wrote the bindings into, read back: every file in
-   * them that the workspace does not already hold as it is. The guest's
-   * folder holds them now, so the next sync does not write them back.
+   * The folders the build wrote into, read back from the files it names
+   * (a folder ends in `/`): every file in them that the workspace does not
+   * already hold as it is. The guest's folder holds them now, so the next
+   * sync does not write them back.
    */
   async function generatedFiles(
     m: MoonproofMachine,
     dir: string,
     fs: VirtualFs,
-    answer: readonly { path: string }[],
+    written: readonly string[],
   ): Promise<Map<string, string | Uint8Array>> {
     const folders = new Set<string>();
-    for (const { path } of answer) {
+    for (const path of written) {
       const relative = path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : undefined;
       const folder = relative?.includes("/") ? relative.slice(0, relative.lastIndexOf("/")) : undefined;
       if (folder !== undefined) folders.add(folder);
@@ -245,7 +248,8 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
       }
       // The project's own contracts: a folder left by an earlier project
       // in the same guest folder is not one of them.
-      const answer = (built.json as BuildAnswer | undefined)?.generated ?? [];
+      const json = built.json as BuildAnswer | undefined;
+      const answer = json?.generated ?? [];
       const declared = new Set(answer.map((one) => one.name));
       const contracts: BuiltContract[] = (await m.builtContracts(dir))
         .filter((one) => declared.has(one.name))
@@ -253,7 +257,12 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
       return {
         contracts,
         problems: warnings(built.stderr).map((d, i) => problem(fs, dir, d, i)),
-        generated: await generatedFiles(m, dir, fs, answer),
+        generated: await generatedFiles(m, dir, fs, [
+          ...answer.map((one) => one.path),
+          ...(json?.types_dir
+            ? [`${json.types_dir.startsWith("/") ? json.types_dir : `${dir}/${json.types_dir}`}/`]
+            : []),
+        ]),
       };
     },
   };

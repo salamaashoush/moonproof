@@ -80,6 +80,11 @@ check(
   typeof binding === "string" && binding.includes("increment"),
   [...built.generated.keys()].join(", "),
 );
+check(
+  "and the contract types its tests are checked against",
+  built.generated.has(".moonproof/types/contracts.d.ts"),
+  [...built.generated.keys()].filter((one) => one.startsWith(".moonproof/")).join(", "),
+);
 for (const [path, content] of built.generated) dapp.write(path, content);
 built = await toolchain.build(dapp);
 check("bindings the workspace already holds are not handed back again", built.generated.size === 0);
