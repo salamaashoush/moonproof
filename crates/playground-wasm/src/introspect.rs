@@ -404,26 +404,28 @@ pub fn json_to_runtime_value(
             let n = parse_i128_json(val)?;
             Ok(RuntimeValue::Int(n))
         }
-        Some(TypeDescriptor::Enum { elements, .. }) => match val {
-            JsonValue::Number(n) => {
-                let idx = n
-                    .as_u64()
-                    .ok_or_else(|| format!("invalid enum ordinal {n}"))?;
-                Ok(RuntimeValue::Int(i128::from(idx)))
-            }
-            JsonValue::String(s) => {
-                if let Some(idx) = elements.iter().position(|e| e == s) {
-                    Ok(RuntimeValue::Int(i128::try_from(idx).unwrap_or(0)))
-                } else if let Ok(n) = s.parse::<i128>() {
-                    Ok(RuntimeValue::Int(n))
-                } else {
-                    Err(format!(
+        // MoonVM holds an enum value as its variant's name; an ordinal names
+        // the variant at that place.
+        Some(TypeDescriptor::Enum { elements, .. }) => {
+            let ordinal = |idx: Option<usize>| {
+                idx.and_then(|i| elements.get(i))
+                    .map(|name| RuntimeValue::String(name.clone()))
+                    .ok_or_else(|| {
+                        format!("no enum variant at {val} (expected one of {elements:?})")
+                    })
+            };
+            match val {
+                JsonValue::Number(n) => ordinal(n.as_u64().and_then(|i| usize::try_from(i).ok())),
+                JsonValue::String(s) if elements.contains(s) => Ok(RuntimeValue::String(s.clone())),
+                JsonValue::String(s) => match s.trim().parse::<usize>() {
+                    Ok(i) => ordinal(Some(i)),
+                    Err(_) => Err(format!(
                         "unknown enum variant `{s}` (expected one of {elements:?})"
-                    ))
-                }
+                    )),
+                },
+                _ => Err(format!("expected enum variant, got {val}")),
             }
-            _ => Err(format!("expected enum variant, got {val}")),
-        },
+        }
         Some(TypeDescriptor::Struct { elements, .. }) => {
             let obj = val
                 .as_object()
@@ -599,5 +601,34 @@ fn parse_i128_json(val: &JsonValue) -> Result<i128, String> {
         }
         JsonValue::Bool(b) => Ok(i128::from(*b)),
         _ => Err(format!("expected integer, got {val}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn colour() -> TypeDescriptor {
+        TypeDescriptor::Enum {
+            name: "Color".to_owned(),
+            elements: vec!["Red".to_owned(), "Green".to_owned(), "Blue".to_owned()],
+        }
+    }
+
+    #[test]
+    fn an_enum_argument_is_its_variant_name() {
+        let ty = colour();
+        let green = RuntimeValue::String("Green".to_owned());
+        assert_eq!(
+            json_to_runtime_value(&json!("Green"), Some(&ty)),
+            Ok(green.clone())
+        );
+        assert_eq!(
+            json_to_runtime_value(&json!(1), Some(&ty)),
+            Ok(green.clone())
+        );
+        assert_eq!(json_to_runtime_value(&json!("1"), Some(&ty)), Ok(green));
+        assert!(json_to_runtime_value(&json!("Purple"), Some(&ty)).is_err());
+        assert!(json_to_runtime_value(&json!(3), Some(&ty)).is_err());
     }
 }
