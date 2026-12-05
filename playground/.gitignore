@@ -2,3 +2,5 @@ node_modules/
 dist/
 src/wasm-pkg/
 .vite/
+# Built by `bun run linux:image`; large, and derived from release artifacts.
+/public/linux/

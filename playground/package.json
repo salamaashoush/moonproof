@@ -5,6 +5,8 @@
   "scripts": {
     "wasm": "bash scripts/build-wasm.sh",
     "bundle:examples": "bun run scripts/bundle-examples.ts",
+    "linux:image": "bun run scripts/build-linux-image.ts",
+    "linux:smoke": "node scripts/linux-smoke.ts",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
@@ -26,7 +28,8 @@
     "@barqjs/ui": "link:../../barq/packages/ui",
     "@barqjs/web": "link:../../barq/packages/web",
     "esbuild-wasm": "^0.28.2",
-    "monaco-editor": "^0.58.0"
+    "monaco-editor": "^0.58.0",
+    "unkernel": "0.3.0-261202-b033dc7"
   },
   "devDependencies": {
     "@barqjs/cli": "link:../../barq/packages/cli",
