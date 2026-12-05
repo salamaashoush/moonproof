@@ -109,6 +109,7 @@ function hostPackages(): PluginOption {
         const files: Record<string, string> = {};
         for (const [file, text] of Object.entries(filesUnder(path.join(built(name), "dist"), shipped))) {
           files[`dist/${file}`] = text;
+          this.addWatchFile(path.join(built(name), "dist", file));
         }
         files["package.json"] = readFileSync(path.join(built(name), "package.json"), "utf8");
         packages[name] = files;
