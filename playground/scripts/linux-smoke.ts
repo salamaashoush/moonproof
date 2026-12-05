@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { virtualFs } from "@barqjs/arc-workbench";
 
 import { EXAMPLE_SOURCES } from "../src/examples/example-sources.ts";
+import { LspConnection } from "../src/linux/lsp.ts";
 import { MoonproofMachine } from "../src/linux/machine.ts";
 import type { LinuxManifest, MachineImages } from "../src/linux/machine.ts";
 import { linuxToolchain } from "../src/linux/toolchain.ts";
@@ -84,17 +85,9 @@ check("scaffold the dApp template", dapp.exists("index.html") && dapp.exists(ENT
 built = await toolchain.build(dapp);
 check("build the dApp in the same guest folder", built.contracts.length === 1 && built.problems.length === 0);
 
-// The editor's view, on a machine of its own.
-t = performance.now();
-const machine = await MoonproofMachine.boot({ images });
-const dir = machine.projectDir("demo");
-await machine.writeFiles(
-  dir,
-  fs.files().map((p) => [p, fs.readBytes(p) ?? new Uint8Array()] as const),
-);
-
 // A witness returned through `disclose` is reported at that statement.
 t = performance.now();
+const machine = await MoonproofMachine.boot({ images });
 const lab = machine.projectDir("lab");
 const registry = EXAMPLE_SOURCES.registry ?? "";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -115,10 +108,15 @@ check(
   `${since(t)} ${leak?.span?.file}:${leak?.span?.["start-line"]}`,
 );
 
+// The editor's view: the playground's own language server path, whose
+// URIs are the editor's `file:///workspace/…`.
 t = performance.now();
-const lsp = await machine.languageServer(dir);
-check("moonproof lsp initializes", true, since(t));
-const uri = `file://${dir}/${ENTRY}`;
+const streams = await toolchain.languageStreams(fs);
+const lsp = new LspConnection(streams.writable, streams.readable);
+await lsp.request("initialize", { processId: null, rootUri: "file:///workspace", capabilities: {} });
+await lsp.notify("initialized", {});
+check("moonproof lsp initializes over the toolchain's streams", true, since(t));
+const uri = `file:///workspace/${ENTRY}`;
 const diagnostics = (want: (n: number) => boolean) =>
   new Promise<{ message: string }[]>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("no diagnostics within 30 s")), 30_000);

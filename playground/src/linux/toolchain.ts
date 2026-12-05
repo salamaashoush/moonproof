@@ -1,7 +1,7 @@
 import { type Problem, type VirtualFs, treeOfPaths } from "@barqjs/arc-workbench";
 
 import type { BuildResult, BuiltContract, CompactToolchain } from "../compact/toolchain.ts";
-import { type MachineImages, MoonproofMachine } from "./machine.ts";
+import { type MachineImages, MoonproofMachine, PLAYGROUND_PROJECT } from "./machine.ts";
 
 /** The playground's templates, by the `moonproof init` template each makes. */
 const TEMPLATES = [
@@ -20,7 +20,6 @@ const TEMPLATES = [
 ] as const;
 
 const ENTRY = "contracts/counter.compact";
-const PROJECT = "project";
 
 interface Diagnostic {
   file?: string;
@@ -99,7 +98,18 @@ function warnings(stderr: string): Diagnostic[] {
  * changes into the guest, runs `moonproof build --skip-zk`, and answers
  * with every contract the project declares, or compactc's diagnostics.
  */
-export function linuxToolchain(images: () => Promise<MachineImages>): CompactToolchain {
+export interface LinuxToolchain extends CompactToolchain {
+  /**
+   * `moonproof lsp` over the workspace, as the streams of its stdio, with
+   * the workspace's files copied into the guest first. The editor's
+   * `file:///workspace/…` URIs name those files; the client initializes it.
+   */
+  languageStreams(
+    fs: VirtualFs,
+  ): Promise<{ readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }>;
+}
+
+export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolchain {
   let booting: Promise<MoonproofMachine> | undefined;
   /** What the guest's project folder holds, by path, as last written. */
   let synced = new Map<string, Uint8Array>();
@@ -173,9 +183,15 @@ export function linuxToolchain(images: () => Promise<MachineImages>): CompactToo
       }
     },
 
+    async languageStreams(fs) {
+      const m = await machine();
+      await sync(m, PLAYGROUND_PROJECT, fs);
+      return m.languageServerStreams(PLAYGROUND_PROJECT);
+    },
+
     async build(fs): Promise<BuildResult> {
       const m = await machine();
-      const dir = m.projectDir(PROJECT);
+      const dir = PLAYGROUND_PROJECT;
       await sync(m, dir, fs);
       const built = await m.build(dir);
       if (built.exitCode !== 0) {

@@ -82,6 +82,12 @@ export interface BuiltOutput {
 }
 
 const WORKSPACE = "/home/user/workspace";
+/**
+ * The project the playground edits, at the path its editor's URIs name
+ * (`file:///workspace/…`), so the language server reads the same files
+ * the editor shows.
+ */
+export const PLAYGROUND_PROJECT = "/workspace";
 const TOOLCHAIN = "/opt/moonproof";
 const MAX_OUTPUT = 256 * 2 ** 20;
 const decoder = new TextDecoder();
@@ -113,6 +119,11 @@ export class MoonproofMachine {
       { user: "root" },
     );
     await machine.sh(`mkdir -p ${WORKSPACE}`, "making the workspace");
+    await machine.sh(
+      `mkdir -p ${PLAYGROUND_PROJECT} && chown user:user ${PLAYGROUND_PROJECT}`,
+      "making the playground's project folder",
+      { user: "root" },
+    );
     const version = await machine.moonproof(["--version"]);
     if (version.exitCode !== 0) {
       throw new Error(`moonproof does not run in the guest: ${version.stderr || version.stdout}`);
@@ -244,10 +255,18 @@ export class MoonproofMachine {
     });
   }
 
+  /** `moonproof lsp` in `dir`, as the streams of its stdio; the caller initializes it. */
+  async languageServerStreams(
+    dir: string,
+  ): Promise<{ readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }> {
+    const proc = await this.kernel.spawn("moonproof", ["lsp"], { pty: false, cwd: dir, env: this.env() });
+    return { readable: proc.stdout, writable: proc.stdin as WritableStream<Uint8Array> };
+  }
+
   /** `moonproof lsp` in `dir`, initialized. */
   async languageServer(dir: string): Promise<LspConnection> {
-    const proc = await this.kernel.spawn("moonproof", ["lsp"], { pty: false, cwd: dir, env: this.env() });
-    const connection = new LspConnection(proc.stdin as WritableStream<Uint8Array>, proc.stdout);
+    const { readable, writable } = await this.languageServerStreams(dir);
+    const connection = new LspConnection(writable, readable);
     await connection.request("initialize", {
       processId: null,
       rootUri: `file://${dir}`,
