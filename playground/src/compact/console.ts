@@ -109,7 +109,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       usage: ":deploy [contract] [args]",
       summary: "Deploy a compiled contract on the simulator",
       doc: "Constructor arguments are JSON: :deploy registry [\"alice\"]",
-      args: contractSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? contractSuggestions() : []),
       run: async (args) => {
         const [given, values] = splitArgs(args);
         const name = contractName(given ?? "");
@@ -125,21 +125,21 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       usage: ":call <circuit> [args]",
       summary: "Run a circuit of the deployed contract",
       doc: "Arguments are JSON: :call transfer [\"bob\", 10]",
-      args: circuitSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? circuitSuggestions() : []),
       run: call(false),
     },
     {
       name: ":simulate",
       usage: ":simulate <circuit> [args]",
       summary: "Run a circuit without changing the ledger",
-      args: circuitSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? circuitSuggestions() : []),
       run: call(true),
     },
     {
       name: ":ledger",
       usage: ":ledger [contract]",
       summary: "Show a deployed contract's ledger",
-      args: contractSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? contractSuggestions() : []),
       run: async (args) => {
         const instance = instanceOf(contractName(args));
         if (instance === undefined) return failure("Nothing is deployed.");
@@ -151,7 +151,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       name: ":audit",
       usage: ":audit [contract]",
       summary: "Find witness values that reach the public ledger (MP001 to MP005)",
-      args: contractSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? contractSuggestions() : []),
       run: async (args) => {
         const name = contractName(args);
         if (name === undefined) return failure("No contract is compiled.");
@@ -173,7 +173,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       name: ":profile",
       usage: ":profile [contract]",
       summary: "Size each circuit: k, rows and the 2^k cliff",
-      args: contractSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? contractSuggestions() : []),
       run: async (args) => {
         const name = contractName(args);
         if (name === undefined) return failure("No contract is compiled.");
@@ -193,7 +193,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       name: ":coverage",
       usage: ":coverage [contract]",
       summary: "Show which circuits, branches and asserts calls have reached",
-      args: contractSuggestions,
+      args: (_prefix, { index }) => (index === 0 ? contractSuggestions() : []),
       run: async (args) => {
         const instance = instanceOf(contractName(args));
         if (instance === undefined) return failure("Nothing is deployed.");
@@ -209,8 +209,12 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       usage: ":codegen <language> [contract]",
       summary: "Print the typed SDK for a contract",
       doc: `Languages: ${CODEGEN_LANGUAGES.map((l) => l.id).join(", ")}. The contract page's SDK tab has the whole file.`,
-      args: () =>
-        CODEGEN_LANGUAGES.map((l) => ({ label: l.id, kind: "value", detail: l.label })),
+      args: (_prefix, { index }) =>
+        index === 0
+          ? CODEGEN_LANGUAGES.map((l) => ({ label: l.id, kind: "value", detail: l.label }))
+          : index === 1
+            ? contractSuggestions()
+            : [],
       run: async (args) => {
         const [lang = "typescript", given = ""] = args.split(/\s+/);
         if (!CODEGEN_LANGUAGES.some((l) => l.id === lang)) {
@@ -243,8 +247,8 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       name: ":revert",
       usage: ":revert <snapshot>",
       summary: "Go back to a snapshot",
-      args: () =>
-        (host.network()?.snapshots ?? []).map((s) => ({
+      args: (_prefix, { index }) =>
+        (index === 0 ? (host.network()?.snapshots ?? []) : []).map((s) => ({
           label: String(s.id),
           kind: "value",
           detail: `${s.label}, block #${String(s.blockHeight)}`,
@@ -303,7 +307,8 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       name: ":faucet",
       usage: ":faucet [account]",
       summary: "Give an account 100,000 NIGHT and 5,000 DUST",
-      args: () => host.accounts().map((a) => ({ label: a.name, kind: "variable", detail: a.label })),
+      args: (_prefix, { index }) =>
+        (index === 0 ? host.accounts() : []).map((a) => ({ label: a.name, kind: "variable", detail: a.label })),
       run: async (args) => {
         const funded = await host.session.call("fundAccount", [args === "" ? host.activeAccount() : args, 100_000, 5_000]);
         await host.sync();
