@@ -9,6 +9,7 @@ import {
   type PlaygroundState,
 } from "../compact/preview-sdk.ts";
 import type { CallOutcome, DeployedSummary } from "../compact/protocol.ts";
+import { SIGNING_METHODS, approveConnection, approveSigning } from "./approval.tsx";
 
 /** What the preview reaches of the playground, beyond its simulator. */
 export interface PreviewHost {
@@ -24,6 +25,10 @@ export interface PreviewHost {
   ledgerLive(address: string): Promise<Record<string, unknown>>;
   /** The playground's own wallet, connected on `networkId`. */
   wallet(networkId: string): Promise<WalletTransport>;
+  /** The name the reader knows the signing wallet by: an account, an in-app wallet. */
+  walletName(): string;
+  /** Where the preview runs, as a request names its page. */
+  readonly origin: string;
   /** A compiled contract's artifact as the playground serves it: `/contracts/counter/contract.mpir`. */
   artifact(path: string): Promise<Response>;
 }
@@ -85,6 +90,11 @@ function networkModule(network: PreviewNetwork): string {
 export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
   const sim = host.simulator;
   let transport: WalletTransport | undefined;
+  let connectedOn: string | undefined;
+
+  function context() {
+    return { origin: host.origin, network: host.network().label, wallet: host.walletName() };
+  }
 
   function connected(): WalletTransport {
     if (transport === undefined) throw new Error("The dApp has not connected the wallet.");
@@ -137,18 +147,32 @@ export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
       "moonproof.snapshot": (args) => sim.snapshot(args as string | undefined),
       "moonproof.revert": (args) => sim.revertSnapshot(args as number),
       "wallet.connect": async (args) => {
-        transport = await host.wallet(String(args));
+        const networkId = String(args);
+        if (connectedOn !== networkId && !(await approveConnection(context()))) {
+          throw new Error("The connection was refused.");
+        }
+        transport = await host.wallet(networkId);
+        connectedOn = networkId;
         const methods: string[] = [];
         for (const [name, value] of Object.entries(transport)) {
           if (typeof value === "function" && name !== "close") methods.push(name);
         }
         return methods;
       },
-      "wallet.call": (args) => {
+      "wallet.call": async (args) => {
         const { method, args: params } = args as { method: string; args: unknown[] };
-        const target = connected() as unknown as Record<string, (...given: unknown[]) => unknown>;
+        const wallet = connected();
+        const target = wallet as unknown as Record<string, (...given: unknown[]) => unknown>;
         const run = target[method];
         if (typeof run !== "function") throw new Error(`The wallet has no method ${method}().`);
+        if (SIGNING_METHODS.has(method)) {
+          const dust = method.startsWith("balance")
+            ? await wallet.getDustBalance().then((d) => d.balance, () => undefined)
+            : undefined;
+          if (!(await approveSigning(context(), method, params, dust))) {
+            throw new Error(`${method}() was refused.`);
+          }
+        }
         return run.apply(target, params);
       },
     },

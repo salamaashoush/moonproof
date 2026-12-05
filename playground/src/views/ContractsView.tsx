@@ -1,165 +1,110 @@
-import { Badge, Button, EmptyState, InlineAlert } from "@barqjs/arc";
-import { PaneHeader } from "@barqjs/arc-workbench";
-import { For, Show } from "@barqjs/core";
+import { IconButton } from "@barqjs/arc";
+import { type CatalogNode, CatalogView, type OpenOptions } from "@barqjs/arc-workbench";
 import { Box } from "@barqjs/lucide/icons/box";
+import { FileBox } from "@barqjs/lucide/icons/file-box";
+import { Folder } from "@barqjs/lucide/icons/folder";
 import { Play } from "@barqjs/lucide/icons/play";
-import { Shield } from "@barqjs/lucide/icons/shield";
+import { Rocket } from "@barqjs/lucide/icons/rocket";
 
-import type { ContractSurface, DeployedSummary } from "../compact/protocol.ts";
-import { shell } from "../shell.ts";
+import type { CircuitSpec, ContractSurface, DeployedSummary } from "../compact/protocol.ts";
 
 export interface ContractsViewProps {
   readonly compiled: readonly ContractSurface[];
+  /** What is deployed on the chosen network. */
   readonly deployed: readonly DeployedSummary[];
-  readonly remoteDeployed: readonly DeployedSummary[];
-  readonly isRemote?: boolean;
-  readonly networkLabel?: string;
-  readonly hasLiveWallet?: boolean;
-  readonly onInspectContract: (contractName: string, address?: string) => void;
-  readonly onQuickDeploy: (contractName: string) => void;
-  readonly onAuditContract: (contractName: string) => void;
-  readonly onOpenRemoteDeploy?: () => void;
+  readonly networkLabel: string;
+  /** Changes whenever the contracts may have: a deploy, a call, another network. */
+  readonly revision: string;
+  readonly onOpen: (
+    contractName: string,
+    address: string | undefined,
+    circuit: string | undefined,
+    how: OpenOptions,
+  ) => void;
+  readonly onShowDeploy: () => void;
 }
 
+function circuitNodes(parent: string, circuits: readonly CircuitSpec[]): CatalogNode[] {
+  return circuits
+    .filter((c) => c.exported)
+    .map((c) => ({
+      id: `${parent}#${c.name}`,
+      label: c.name,
+      icon: <Play />,
+      description: `(${c.arguments.map((a) => a.typeLabel).join(", ")}): ${c.returnType}`,
+      keywords: c.arguments.map((a) => a.name),
+    }));
+}
+
+/** A catalogue node's contract, its address when deployed, and a circuit of it. */
+function parse(id: string): { name: string; address: string | undefined; circuit: string | undefined } {
+  const [where = "", circuit] = id.split("#");
+  const [kind = "", name = "", address] = where.split(":");
+  return { name, address: kind === "deployed" ? address : undefined, circuit };
+}
+
+/**
+ * The Contracts view on `CatalogView`: what is deployed on the network and
+ * what the workspace compiled, each opening to its exported circuits.
+ */
 export function ContractsView(props: ContractsViewProps) {
-  const activeDeployed = () => (props.isRemote ? props.remoteDeployed : props.deployed);
+  async function load(): Promise<CatalogNode[]> {
+    const deployed = props.deployed.map((inst): CatalogNode => {
+      const id = `deployed:${inst.contractName}:${inst.address}`;
+      return {
+        id,
+        label: inst.contractName,
+        icon: <Box />,
+        description: `0x${inst.address.slice(0, 8)}…${inst.address.slice(-4)}`,
+        end: `${String(inst.callCount)} calls`,
+        keywords: [inst.address],
+        children: circuitNodes(id, inst.surface.circuits),
+      };
+    });
+    const compiled = props.compiled.map((surface): CatalogNode => {
+      const id = `compiled:${surface.name}`;
+      return {
+        id,
+        label: surface.name,
+        icon: <FileBox />,
+        description: `Compact ${surface.languageVersion}`,
+        children: circuitNodes(id, surface.circuits),
+      };
+    });
+    return [
+      {
+        id: "group:deployed",
+        label: `Deployed on ${props.networkLabel}`,
+        icon: <Folder />,
+        end: String(deployed.length),
+        group: true,
+        children: deployed,
+      },
+      {
+        id: "group:compiled",
+        label: "Compiled",
+        icon: <Folder />,
+        end: String(compiled.length),
+        group: true,
+        children: compiled,
+      },
+    ];
+  }
 
   return (
-    <>
-      <PaneHeader title="Contracts" />
-      <div class={shell.scroll}>
-        <Show when={props.isRemote && !props.hasLiveWallet}>
-          <div class={shell.section}>
-            <InlineAlert tone="info" title={`Remote: ${props.networkLabel ?? "Midnight"}`}>
-              Connect your In-App Moonproof Wallet or browser extension to deploy and call real
-              contracts on {props.networkLabel ?? "this network"}.
-              <Show when={Boolean(props.onOpenRemoteDeploy)}>
-                <div style="margin-top:6px;">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onPress={() => props.onOpenRemoteDeploy?.()}
-                  >
-                    Open Deploy &amp; Wallet
-                  </Button>
-                </div>
-              </Show>
-            </InlineAlert>
-          </div>
-        </Show>
-
-        <div class={shell.section}>
-          <span class={shell.sectionHeading}>
-            {props.isRemote
-              ? `Live on ${props.networkLabel ?? "Network"}`
-              : "Deployed Instances"}{" "}
-            ({activeDeployed().length})
-          </span>
-          <Show
-            when={activeDeployed().length > 0}
-            fallback={
-              <EmptyState
-                placement="section"
-                icon={<Box />}
-                heading={
-                  props.isRemote
-                    ? `No contracts on ${props.networkLabel ?? "this network"}`
-                    : "No deployed contracts"
-                }
-                description={
-                  props.isRemote
-                    ? "Deploy a compiled contract below or join an existing contract address in Deploy & Network."
-                    : "Deploy a compiled Compact contract to inspect ledger ADTs and invoke circuits."
-                }
-              />
-            }
-          >
-            <For each={activeDeployed()}>
-              {(inst) => (
-                <div class={shell.card}>
-                  <div class={shell.rowBetween}>
-                    <button
-                      type="button"
-                      class={shell.optionRow}
-                      style="padding:2px 4px;"
-                      onClick={() => props.onInspectContract(inst.contractName, inst.address)}
-                    >
-                      <div class={shell.optionText}>
-                        <span class={shell.optionTitle}>{inst.contractName}</span>
-                        <span class={shell.optionDesc}>
-                          0x{inst.address.slice(0, 10)}…{inst.address.slice(-6)}
-                        </span>
-                      </div>
-                    </button>
-                    <Badge variant="secondary">{inst.callCount} calls</Badge>
-                  </div>
-                  <div class={shell.rowWrap}>
-                    <span class={shell.optionTag}>
-                      {inst.surface.circuits.filter((c) => c.exported).length} circuits
-                    </span>
-                    <span class={shell.optionTag}>{inst.surface.ledger.length} ledger ADTs</span>
-                    <Show when={inst.surface.witnesses.length > 0}>
-                      <span class={shell.optionTag}>{inst.surface.witnesses.length} witnesses</span>
-                    </Show>
-                  </div>
-                  <div class={shell.rowWrap}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => props.onInspectContract(inst.contractName, inst.address)}
-                    >
-                      <Play size={11} /> Inspect &amp; Call
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onPress={() => props.onAuditContract(inst.contractName)}
-                    >
-                      <Shield size={11} /> Audit
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </For>
-          </Show>
-        </div>
-
-        <div class={shell.section}>
-          <span class={shell.sectionHeading}>Compiled Artifacts ({props.compiled.length})</span>
-          <For each={props.compiled}>
-            {(c) => (
-              <div class={shell.card}>
-                <div class={shell.rowBetween}>
-                  <div class={shell.optionText}>
-                    <span class={shell.optionTitle}>{c.name}</span>
-                    <span class={shell.optionDesc}>
-                      Compact {c.languageVersion} · {c.circuits.filter((x) => x.exported).length}{" "}
-                      circuits
-                    </span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={Boolean(props.isRemote && !props.hasLiveWallet)}
-                    onPress={() => props.onQuickDeploy(c.name)}
-                  >
-                    Deploy
-                  </Button>
-                </div>
-                <div class={shell.rowWrap}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onPress={() => props.onInspectContract(c.name)}
-                  >
-                    Inspect IR &amp; 9-Lang SDK
-                  </Button>
-                </div>
-              </div>
-            )}
-          </For>
-        </div>
-      </div>
-    </>
+    <CatalogView
+      title="Contracts"
+      revision={props.revision}
+      load={load}
+      onOpen={(id, how) => {
+        const { name, address, circuit } = parse(id);
+        if (name !== "") props.onOpen(name, address, circuit, how);
+      }}
+      actions={
+        <IconButton label="Deploy a contract" size="xs" variant="ghost" onPress={props.onShowDeploy}>
+          <Rocket />
+        </IconButton>
+      }
+    />
   );
 }

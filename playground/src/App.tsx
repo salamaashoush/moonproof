@@ -41,7 +41,7 @@ import {
   FileExplorer,
   type LogEntry,
   type OpenOptions,
-  PaneHeader,
+  Pane,
   ProblemsPanel,
   Repl,
   type ReplHandle,
@@ -170,7 +170,6 @@ import {
 } from "./compact/workspace.ts";
 import { BUNDLED_CONTRACTS } from "./examples/bundled-artifacts.ts";
 import { DEFAULT_EXAMPLE, EXAMPLES, type ExampleWorkspace } from "./examples/index.ts";
-import { shell } from "./shell.ts";
 import { moonproofPreviewAdapter } from "./preview/adapter.ts";
 import { moonproofPackages } from "./preview/packages.ts";
 import { THEME } from "./theme.ts";
@@ -183,6 +182,12 @@ import { NetworkPicker, networkGroups, networkMeta, networkOf, networkTone } fro
 import { ProjectDialog } from "./views/ProjectDialog.tsx";
 import { TransactionDetail } from "./views/TransactionDetail.tsx";
 import { WalletView } from "./views/WalletView.tsx";
+
+/** Where a contract's page is: its tab, and the member chosen in it. */
+interface ContractFocus {
+  readonly section: string;
+  readonly member?: string;
+}
 
 interface SharedWorkspacePayload {
   readonly name?: string;
@@ -295,6 +300,11 @@ function PlaygroundWorkbench() {
     ReadonlyMap<string, MonacoInlineAnnotation[]>
   >(new Map());
 
+  /** The section and member each contract's page shows, kept while its tab is closed. */
+  const [contractFocus, setContractFocus] = createSignal<ReadonlyMap<string, ContractFocus>>(
+    new Map(),
+  );
+
   const runs = runLogStore<Transaction>({ key: () => `moonproof-playground/${projectId()}` });
   const [run, setRun] = createSignal<string | undefined>();
   /** The run log entry each call outcome made, so a page holding the outcome can show its run. */
@@ -343,8 +353,18 @@ function PlaygroundWorkbench() {
     },
     onCommand: (inv) => {
       if (inv.command === "moonproof.callCircuit" || inv.command === "moonproof.inspectContract") {
-        const name = untrack(focusedContract) ?? untrack(compiled)[0]?.name;
-        if (name) openContractInspector(name);
+        const [uri, circuit] = (inv.arguments ?? []) as unknown[];
+        const name =
+          (typeof uri === "string" ? contractNameFromPath(pathOf(uri)) : undefined) ??
+          untrack(focusedContract) ??
+          untrack(compiled)[0]?.name;
+        if (name) {
+          openContractInspector(
+            name,
+            undefined,
+            typeof circuit === "string" ? { section: "circuits", member: circuit } : undefined,
+          );
+        }
         return true;
       }
       if (inv.command === "moonproof.openProfile" || inv.command === "moonproof.runAudit") {
@@ -1042,14 +1062,22 @@ function PlaygroundWorkbench() {
     }
   };
 
-  const openContractInspector = (contractName: string, address?: string) => {
+  const openContractInspector = (
+    contractName: string,
+    address?: string,
+    focus?: ContractFocus,
+    how?: OpenOptions,
+  ) => {
     const resolvedAddr =
       address ?? deployed().find((d) => d.contractName === contractName)?.address;
     const id = contractTabUri(contractName, resolvedAddr);
     docs.close(
       docs.list().filter((open) => open !== id && parseContractTab(open)?.contractName === contractName),
     );
-    docs.open(id);
+    if (focus !== undefined) {
+      setContractFocus((before) => new Map(before).set(contractName, focus));
+    }
+    docs.open(id, how);
     void runAnalysisFor(contractName);
   };
 
@@ -1209,6 +1237,11 @@ function PlaygroundWorkbench() {
       if (wallet === undefined) throw new Error("The playground has no wallet.");
       return wallet.connect(networkId);
     },
+    walletName: () =>
+      untrack(target).kind === "local"
+        ? untrack(activeAccount)
+        : (untrack(liveWallet)?.name ?? "the wallet"),
+    origin: PREVIEW_ORIGIN,
     artifact: (path) =>
       fetch(new URL(`${import.meta.env.BASE_URL}${path.slice(1)}`, globalThis.location.href)),
   });
@@ -1445,6 +1478,37 @@ function PlaygroundWorkbench() {
     });
   }
 
+  async function askBlockfrostKey(): Promise<void> {
+    const current = target();
+    if (current.kind !== "remote") return;
+    const answer = await confirm({
+      title: `Blockfrost key for ${current.label}`,
+      description: "Kept for this session only, and sent with each request to the indexer.",
+      confirmLabel: "Use this key",
+      field: {
+        kind: "text",
+        label: "Project id",
+        secret: true,
+        optional: true,
+        placeholder: `midnight_${current.networkId}_…`,
+      },
+    });
+    if (answer !== null) applyBlockfrostKey(current.networkId, answer.value);
+  }
+
+  async function takeSnapshot(): Promise<void> {
+    const answer = await confirm({
+      title: "Snapshot the simulator",
+      description: "Revert to it later from the Deploy view or with :revert.",
+      confirmLabel: "Snapshot",
+      field: { kind: "text", label: "Label", optional: true },
+    });
+    if (answer === null) return;
+    const snap = await session.call("snapshot", [answer.value.trim() || undefined]);
+    await syncSimulatorState();
+    toast.success(`Snapshot #${String(snap.id)}, ${snap.label}`);
+  }
+
   const deployFocused = () => {
     const name = focusedContract() ?? compiled()[0]?.name;
     if (target().kind === "remote") {
@@ -1480,7 +1544,7 @@ function PlaygroundWorkbench() {
           title="Explorer"
           icon={fileIcon}
           activePath={docs.active()}
-          onOpen={(path) => openFile(path, { preview: true })}
+          onOpen={openFile}
         />
       ),
     },
@@ -1492,32 +1556,13 @@ function PlaygroundWorkbench() {
       content: () => (
         <ContractsView
           compiled={compiled()}
-          deployed={deployed()}
-          remoteDeployed={remoteDeployedForActiveTarget()}
-          isRemote={target().kind === "remote"}
+          deployed={target().kind === "remote" ? remoteDeployedForActiveTarget() : deployed()}
           networkLabel={target().label}
-          hasLiveWallet={Boolean(liveWallet())}
-          onInspectContract={openContractInspector}
-          onQuickDeploy={(name) => {
-            if (target().kind === "remote") {
-              void deployRemoteContract(name).then((d) => {
-                toast.success(
-                  `Deployed ${d.contractName} to ${target().label} at 0x${d.address.slice(0, 8)}…`,
-                );
-                openContractInspector(d.contractName, d.address);
-              });
-              return;
-            }
-            void deployContract(name).then((d) => {
-              toast.success(`Deployed ${d.contractName} at 0x${d.address.slice(0, 8)}…`);
-              openContractInspector(d.contractName, d.address);
-            });
-          }}
-          onAuditContract={(name) => {
-            void runAnalysisFor(name);
-            layout?.showPanel("audit");
-          }}
-          onOpenRemoteDeploy={() => layout?.showView("deploy")}
+          revision={`${target().id}/${String(simRevision())}/${String(remoteDeployed().length)}`}
+          onOpen={(name, address, circuit, how) =>
+            openContractInspector(name, address, circuit === undefined ? undefined : { section: "circuits", member: circuit }, how)
+          }
+          onShowDeploy={() => layout?.showView("deploy")}
         />
       ),
     },
@@ -1538,11 +1583,9 @@ function PlaygroundWorkbench() {
       label: "Tests",
       icon: <FlaskConical />,
       content: () => (
-        <>
-          <PaneHeader title="Tests" />
+        <Pane title="Tests">
           <TestResults
             flush
-            class={shell.scroll}
             tests={tests()}
             running={testsRunning()}
             onRun={(id) => {
@@ -1564,7 +1607,7 @@ function PlaygroundWorkbench() {
               />
             }
           />
-        </>
+        </Pane>
       ),
     },
     {
@@ -1582,17 +1625,14 @@ function PlaygroundWorkbench() {
           proofServerUrl={proofServerUrl()}
           proofServerStatus={proofServerStatus()}
           compiled={compiled()}
-          deployed={deployed()}
-          remoteDeployed={remoteDeployedForActiveTarget()}
+          deployed={target().kind === "remote" ? remoteDeployedForActiveTarget() : deployed()}
           network={networkInfo()}
           activeAccount={activeAccount()}
-          busy={busy()}
           onChangeProofServerMode={handleChangeProofServerMode}
           onChangeProofServerUrl={setProofServerUrl}
           onProbeProofServer={() => void probeActiveProofServer()}
-          onRefreshRemote={() => void probeActiveRemote(target())}
           blockfrostKey={blockfrostKey}
-          onApplyBlockfrostKey={applyBlockfrostKey}
+          onBlockfrostKey={() => void askBlockfrostKey()}
           onOpenWallet={() => setWalletPickerOpen(true)}
           onQuickConnectGenesis={async () => {
             const genesis = vault().find((p) => p.isGenesis) ?? vault()[0];
@@ -1601,16 +1641,12 @@ function PlaygroundWorkbench() {
             }
           }}
           onDeploy={async (name, args, priv, wit) => {
-            const dep = await deployContract(name, args, priv, wit);
-            toast.success(`Deployed ${dep.contractName} at 0x${dep.address.slice(0, 8)}…`);
+            const dep =
+              target().kind === "remote"
+                ? remoteInstanceToSummary(await deployRemoteContract(name, args, priv, wit))
+                : await deployContract(name, args, priv, wit);
             openContractInspector(dep.contractName, dep.address);
-          }}
-          onDeployRemote={async (name, args, priv, wit) => {
-            const dep = await deployRemoteContract(name, args, priv, wit);
-            toast.success(
-              `Deployed ${dep.contractName} to ${target().label} at 0x${dep.address.slice(0, 8)}…`,
-            );
-            openContractInspector(dep.contractName, dep.address);
+            return dep;
           }}
           onJoinRemote={async (name, addr, priv, wit) => {
             const dep = await joinRemoteContract(name, addr, priv, wit);
@@ -1623,7 +1659,7 @@ function PlaygroundWorkbench() {
             try {
               await session.call("registerCborBase64", [name, b64, zkirMap]);
               await syncSimulatorState();
-              toast.success(`Registered compiled contract.mpir: ${name}`);
+              toast.success(`Registered ${name}`);
               openContractInspector(name);
             } finally {
               setBusy(false);
@@ -1634,7 +1670,7 @@ function PlaygroundWorkbench() {
             try {
               await session.call("registerLifted", [name, indexJs, infoJson, typedIr, zkirMap]);
               await syncSimulatorState();
-              toast.success(`Lifted stock compactc index.js in WASM: ${name}`);
+              toast.success(`Lifted ${name} from compactc's output`);
               openContractInspector(name);
             } finally {
               setBusy(false);
@@ -1643,21 +1679,17 @@ function PlaygroundWorkbench() {
           onWarp={async (secs) => {
             await session.call("warp", [secs]);
             await syncSimulatorState();
-            toast.success(`Warped clock +${secs}s`);
+            toast.success(`Warped the clock ${String(secs)}s on`);
           }}
           onMine={async (n) => {
             await session.call("mineBlocks", [n]);
             await syncSimulatorState();
           }}
-          onSnapshot={async (label: string | undefined) => {
-            const s = await session.call("snapshot", [label]);
-            await syncSimulatorState();
-            toast.success(`Created snapshot #${s.id} (${s.label})`);
-          }}
+          onSnapshot={takeSnapshot}
           onRevertSnapshot={async (id) => {
             await session.call("revertSnapshot", [id]);
             await syncSimulatorState();
-            toast.info(`Reverted to snapshot #${id}`);
+            toast.info(`Reverted to snapshot #${String(id)}`);
           }}
         />
       ),
@@ -1675,13 +1707,7 @@ function PlaygroundWorkbench() {
           vault={vault()}
           liveWallet={liveWallet()}
           walletBusy={walletBusy()}
-          proofServerMode={proofServerMode()}
-          proofServerUrl={proofServerUrl()}
-          proofServerStatus={proofServerStatus()}
           discoveredWallets={discoveredWallets()}
-          onChangeProofServerMode={handleChangeProofServerMode}
-          onChangeProofServerUrl={setProofServerUrl}
-          onProbeProofServer={() => void probeActiveProofServer()}
           onCancelWalletSync={() => {
             cancelPendingWalletConnect();
             setWalletBusy(false);
@@ -1720,10 +1746,9 @@ function PlaygroundWorkbench() {
       icon: <SettingsIcon />,
       keys: "mod+,",
       content: () => (
-        <>
-          <PaneHeader title="Settings" />
-          <SettingsView settings={settings} class={shell.scroll} />
-        </>
+        <Pane title="Settings">
+          <SettingsView settings={settings} />
+        </Pane>
       ),
     },
   ];
@@ -1912,6 +1937,9 @@ function PlaygroundWorkbench() {
         const targetAddr = parseContractTab(doc.id)?.address;
         const matching = (d: DeployedSummary) =>
           (targetAddr !== undefined && d.address === targetAddr) || d.contractName === targetName;
+        const focus = () => contractFocus().get(targetName);
+        const setFocus = (next: ContractFocus) =>
+          setContractFocus((before) => new Map(before).set(targetName, next));
         return (
           <ContractPage
             contractName={targetName}
@@ -1921,13 +1949,24 @@ function PlaygroundWorkbench() {
                 ? remoteDeployedForActiveTarget().find(matching)
                 : deployed().find(matching)
             }
-            activeAccount={
-              target().kind === "remote" ? liveWallet()?.name ?? "wallet" : activeAccount()
-            }
+            accounts={accounts()}
+            signer={target().kind === "remote" ? (liveWallet()?.name ?? "wallet") : activeAccount()}
             isRemote={target().kind === "remote"}
             hasLiveWallet={Boolean(liveWallet())}
             networkLabel={target().label}
             revision={simRevision()}
+            section={focus()?.section}
+            onSectionChange={(section) => setFocus({ section })}
+            member={focus()?.member}
+            onMemberChange={(member) => setFocus({ section: focus()?.section ?? "circuits", member })}
+            analysis={{
+              audit: focusedContract() === targetName ? auditBundle() : undefined,
+              profile: focusedContract() === targetName ? profileReport() : undefined,
+              coverage: focusedContract() === targetName ? coverageSummary() : undefined,
+              dynamicLeaks: focusedContract() === targetName ? dynamicLeaks() : [],
+              busy: busy(),
+              onRefresh: () => void runAnalysisFor(targetName),
+            }}
             onDeploy={async (name) => {
               if (target().kind === "remote") {
                 const d = await deployRemoteContract(name);
@@ -1944,15 +1983,13 @@ function PlaygroundWorkbench() {
                 ? callRemoteContractCircuit(addr, circuit, args)
                 : callContractCircuit(addr, circuit, args, opts)
             }
+            runOf={(out) => runOfOutcome.get(out)}
+            onShowRun={showRun}
             onReadPrivateState={(addr, acct) => session.call("readPrivateState", [addr, acct])}
             onSavePrivateState={async (addr, acct, val) => {
               await session.call("setPrivateState", [addr, acct, val]);
             }}
             onCodegen={(name, lang) => session.call("codegen", [name, lang])}
-            onAudit={(name) => session.call("audit", [name])}
-            onProfile={(name) => session.call("profile", [name])}
-            onCoverage={(addr) => session.call("coverage", [addr])}
-            onShowRun={(out) => showRun(runOfOutcome.get(out))}
           />
         );
       },
@@ -2040,7 +2077,6 @@ function PlaygroundWorkbench() {
         onOpenChange={setProjectsOpen}
         examples={EXAMPLES}
         savedProjects={savedProjects()}
-        currentName={projectName()}
         onSelectExample={(ex) => void switchToExample(ex)}
         onSelectSaved={(proj) => void switchToSaved(proj)}
         onDeleteSaved={(id) => {
@@ -2083,7 +2119,7 @@ function PlaygroundWorkbench() {
               onSelect={selectNetworkTarget}
               onProbe={() => void probeActiveRemote(target())}
               onCustomIndexer={() => void chooseCustomIndexer()}
-              onBlockfrostKey={() => layout?.showView("deploy")}
+              onBlockfrostKey={() => void askBlockfrostKey()}
               onWarp={(secs) => {
                 void session.call("warp", [secs]).then(async () => {
                   await syncSimulatorState();

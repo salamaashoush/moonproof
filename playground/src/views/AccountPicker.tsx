@@ -1,10 +1,11 @@
 import {
+  AccountAvatar,
+  AccountCard,
+  Badge,
   Button,
   type ContextGroup,
   ContextPicker,
-  type DescriptionItem,
-  DescriptionList,
-  HashDisplay,
+  FormattedNumber,
   Inline,
 } from "@barqjs/arc";
 import { Show } from "@barqjs/core";
@@ -16,10 +17,10 @@ import { Unlink } from "@barqjs/lucide/icons/unlink";
 import { Wallet } from "@barqjs/lucide/icons/wallet";
 
 import {
-  formatDustAmount,
-  formatNightAmount,
   type InAppWalletProfile,
   type LiveWalletSnapshot,
+  dustText,
+  nightText,
 } from "../compact/live-sdk.ts";
 import type { DevAccount } from "../compact/protocol.ts";
 import type { DiscoveredMidnightWallet, NetworkTarget } from "../compact/remote.ts";
@@ -50,8 +51,9 @@ export function accountGroups(choices: AccountChoices): ContextGroup[] {
         options: choices.accounts.map((account) => ({
           id: `account:${account.name}`,
           label: account.name,
+          icon: <AccountAvatar seed={account.unshieldedAddress} size="sm" />,
           description: `${account.dustBalance.toLocaleString()} DUST`,
-          meta: `${account.nightBalance.toLocaleString()} NIGHT`,
+          meta: <Amount value={account.nightBalance} unit="NIGHT" />,
           keywords: [account.unshieldedAddress],
         })),
       },
@@ -106,20 +108,14 @@ export function accountOf(id: string, choices: AccountChoices): AccountChoice | 
   return profile === undefined ? undefined : { kind: "vault", profile };
 }
 
-function walletFacts(wallet: LiveWalletSnapshot): DescriptionItem[] {
-  return [
-    {
-      id: "address",
-      term: "Address",
-      details: <HashDisplay value={wallet.unshieldedAddress} chars={10} />,
-    },
-    {
-      id: "balance",
-      term: "Balance",
-      details: `${formatNightAmount(wallet.nightBalance)} NIGHT · ${formatDustAmount(wallet.dustBalance)} DUST`,
-    },
-    { id: "source", term: "Wallet", details: wallet.source === "in-app" ? "In-app" : "Extension" },
-  ];
+/** An amount shown short, as a picker's row has room for: `1.2M NIGHT`. */
+function Amount(props: { readonly value: string | number; readonly unit: string }) {
+  return (
+    <>
+      <FormattedNumber value={props.value} options={{ notation: "compact", maximumFractionDigits: 2 }} />
+      {` ${props.unit}`}
+    </>
+  );
 }
 
 export interface AccountPickerProps extends AccountChoices {
@@ -138,15 +134,25 @@ export function AccountPicker(props: AccountPickerProps) {
       const account = props.accounts.find((a) => a.name === props.activeAccount);
       return {
         label: props.activeAccount,
-        icon: <Wallet aria-hidden="true" />,
-        meta: account === undefined ? undefined : `${account.nightBalance.toLocaleString()} NIGHT`,
+        icon:
+          account === undefined ? (
+            <Wallet aria-hidden="true" />
+          ) : (
+            <AccountAvatar seed={account.unshieldedAddress} size="sm" />
+          ),
+        meta: account === undefined ? undefined : <Amount value={account.nightBalance} unit="NIGHT" />,
       };
     }
     const live = props.liveWallet;
     return {
       label: live?.name ?? (props.walletBusy ? "Syncing wallet…" : "Connect a wallet"),
-      icon: <Wallet aria-hidden="true" />,
-      meta: live === undefined ? undefined : `${formatNightAmount(live.nightBalance)} NIGHT`,
+      icon:
+        live === undefined ? (
+          <Wallet aria-hidden="true" />
+        ) : (
+          <AccountAvatar seed={live.unshieldedAddress} size="sm" />
+        ),
+      meta: live === undefined ? undefined : <Amount value={nightText(live.nightBalance)} unit="NIGHT" />,
     };
   };
   const faucet = () => (props.target.kind === "remote" ? props.target.faucetUrl : undefined);
@@ -162,13 +168,18 @@ export function AccountPicker(props: AccountPickerProps) {
       }}
       header={
         local() || props.liveWallet === undefined ? undefined : (
-          <DescriptionList
-            aria-label={`${props.liveWallet.name} wallet`}
-            density="compact"
-            layout="stacked"
-            columns={2}
-            divided={false}
-            items={walletFacts(props.liveWallet)}
+          <AccountCard
+            name={props.liveWallet.name}
+            address={props.liveWallet.unshieldedAddress}
+            copyLabel="Copy the unshielded address"
+            status={
+              <Badge variant="outline">
+                {props.liveWallet.source === "in-app" ? "In-app" : "Extension"}
+              </Badge>
+            }
+            balance={nightText(props.liveWallet.nightBalance)}
+            unit="NIGHT"
+            detail={<Amount value={dustText(props.liveWallet.dustBalance)} unit="DUST" />}
           />
         )
       }

@@ -1,32 +1,62 @@
-import { Badge, Button, InlineAlert, Input, Text, toast } from "@barqjs/arc";
-import { PaneHeader } from "@barqjs/arc-workbench";
-import { For, Show, createEffect, createSignal } from "@barqjs/core";
+import {
+  AccountCard,
+  Badge,
+  Button,
+  type DescriptionItem,
+  DescriptionList,
+  EmptyState,
+  FileDropZone,
+  FormattedNumber,
+  IconButton,
+  Inline,
+  InlineAlert,
+  type InvokeArguments,
+  InvokeForm,
+  type InvokeOutcome,
+  type SchemaValue,
+  SegmentedControl,
+  Stack,
+  Status,
+  Text,
+  type Tone,
+  ValueInspector,
+  inspectJson,
+  toast,
+} from "@barqjs/arc";
+import { Pane, PaneRow, PaneSection, type PipelineStep, PipelineSteps } from "@barqjs/arc-workbench";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId } from "@barqjs/core";
 import { Camera } from "@barqjs/lucide/icons/camera";
 import { Clock } from "@barqjs/lucide/icons/clock";
-import { Globe } from "@barqjs/lucide/icons/globe";
+import { FileBox } from "@barqjs/lucide/icons/file-box";
+import { KeyRound } from "@barqjs/lucide/icons/key-round";
 import { Link2 } from "@barqjs/lucide/icons/link-2";
+import { Pickaxe } from "@barqjs/lucide/icons/pickaxe";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { RotateCcw } from "@barqjs/lucide/icons/rotate-ccw";
 import { Search } from "@barqjs/lucide/icons/search";
-import { Upload } from "@barqjs/lucide/icons/upload";
+import { SquareArrowOutUpRight } from "@barqjs/lucide/icons/square-arrow-out-up-right";
 import { Wallet } from "@barqjs/lucide/icons/wallet";
+import { Field, FieldDescription, FieldLabel } from "@barqjs/ui/field";
+import { Input } from "@barqjs/ui/input";
+import { NativeSelect, NativeSelectOption } from "@barqjs/ui/native-select";
 
+import { constructorSignature, engineArguments, writtenValue } from "../compact/calls.ts";
 import {
   LOCAL_PROOF_SERVER_URL,
-  formatDustAmount,
-  formatNightAmount,
   type LiveWalletSnapshot,
+  dustText,
+  nightText,
   type ProofServerMode,
   type ProofServerProbeResult,
 } from "../compact/live-sdk.ts";
 import type { ContractSurface, DeployedSummary, NetworkStateInfo } from "../compact/protocol.ts";
 import {
-  queryRemoteContractAction,
   type NetworkTarget,
   type RemoteContractAction,
   type RemoteNetworkStatus,
+  queryRemoteContractAction,
 } from "../compact/remote.ts";
-import { shell } from "../shell.ts";
+import { CallExtras, defaultAnswers } from "./CallExtras.tsx";
 
 export interface DeployViewProps {
   readonly target: NetworkTarget;
@@ -37,18 +67,16 @@ export interface DeployViewProps {
   readonly proofServerUrl: string;
   readonly proofServerStatus: ProofServerProbeResult | undefined;
   readonly compiled: readonly ContractSurface[];
+  /** What is deployed on the chosen network. */
   readonly deployed: readonly DeployedSummary[];
-  readonly remoteDeployed: readonly DeployedSummary[];
   readonly network: NetworkStateInfo | undefined;
   readonly activeAccount: string;
-  readonly busy: boolean;
   readonly onChangeProofServerMode: (mode: ProofServerMode) => void;
   readonly onChangeProofServerUrl: (url: string) => void;
   readonly onProbeProofServer: () => void;
-  readonly onRefreshRemote?: () => void;
   /** The Blockfrost project id kept for a network, empty for none. */
   readonly blockfrostKey: (networkId: string) => string;
-  readonly onApplyBlockfrostKey: (networkId: string, key: string) => void;
+  readonly onBlockfrostKey: () => void;
   readonly onOpenWallet: () => void;
   readonly onQuickConnectGenesis: () => Promise<void>;
   readonly onDeploy: (
@@ -56,13 +84,7 @@ export interface DeployViewProps {
     args: readonly unknown[],
     privateState: unknown,
     witnesses: Record<string, unknown>,
-  ) => Promise<void>;
-  readonly onDeployRemote: (
-    contractName: string,
-    args: readonly unknown[],
-    privateState: unknown,
-    witnesses: Record<string, unknown>,
-  ) => Promise<void>;
+  ) => Promise<DeployedSummary>;
   readonly onJoinRemote: (
     contractName: string,
     address: string,
@@ -70,11 +92,7 @@ export interface DeployViewProps {
     witnesses: Record<string, unknown>,
   ) => Promise<void>;
   readonly onInspect: (contractName: string, address?: string) => void;
-  readonly onUploadCbor: (
-    name: string,
-    base64: string,
-    zkirMap: Record<string, string>,
-  ) => Promise<void>;
+  readonly onUploadCbor: (name: string, base64: string, zkirMap: Record<string, string>) => Promise<void>;
   readonly onLiftStock: (
     name: string,
     indexJs: string,
@@ -84,717 +102,561 @@ export interface DeployViewProps {
   ) => Promise<void>;
   readonly onWarp: (secs: number) => Promise<void>;
   readonly onMine: (n: number) => Promise<void>;
-  readonly onSnapshot: (label: string | undefined) => Promise<void>;
+  readonly onSnapshot: () => Promise<void>;
   readonly onRevertSnapshot: (id: number) => Promise<void>;
 }
 
+const PROOF_SERVERS = [
+  { value: "local", label: "Local" },
+  { value: "remote", label: "Network's" },
+  { value: "custom", label: "Custom" },
+] as const;
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
 
+function shortAddress(address: string): string {
+  return `0x${address.slice(0, 10)}…${address.slice(-6)}`;
+}
+
+function indexerWords(status: RemoteNetworkStatus | undefined): { tone: Tone; text: string } {
+  switch (status?.state) {
+    case "connected":
+      return { tone: "success", text: `Block ${status.blockHeight?.toLocaleString() ?? "?"}` };
+    case "connecting":
+      return { tone: "info", text: "Probing the indexer" };
+    case "needs-key":
+      return { tone: "warning", text: "Needs a Blockfrost key" };
+    case "error":
+      return { tone: "danger", text: status.error ?? "Unreachable" };
+    default:
+      return { tone: "neutral", text: "Not probed" };
+  }
+}
+
+/**
+ * The Deploy view: where deploys go (the simulator's clock and snapshots, or
+ * a Midnight network's indexer, proof server and signer), the workspace's
+ * contracts as a plan, and a constructor form for the one chosen.
+ */
 export function DeployView(props: DeployViewProps) {
-  const [selectedContract, setSelectedContract] = createSignal<string>("");
-  const [argValues, setArgValues] = createSignal<Record<string, string>>({});
-  const [privateStateText, setPrivateStateText] = createSignal("null");
-  const [witnessText, setWitnessText] = createSignal("{}");
-  const [snapLabel, setSnapLabel] = createSignal("");
-
-  // Remote join & contractAction GraphQL lookup state
+  const remote = () => props.target.kind === "remote";
+  const [chosen, setChosen] = createSignal("");
+  const [deploying, setDeploying] = createSignal<string | undefined>();
+  const [failures, setFailures] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const [answers, setAnswers] = createSignal<Record<string, SchemaValue>>({});
+  const [privateState, setPrivateState] = createSignal("null");
   const [joinAddress, setJoinAddress] = createSignal("");
-  const [lookupAddr, setLookupAddr] = createSignal("");
-  const [lookupLoading, setLookupLoading] = createSignal(false);
-  const [lookupResult, setLookupResult] = createSignal<RemoteContractAction | null | undefined>();
-  const [lookupError, setLookupError] = createSignal<string | undefined>();
-  const [projectIdInput, setProjectIdInput] = createSignal("");
-
-  createEffect(
-    () => props.target,
-    (t) => {
-      if (t.kind === "remote" && t.requiresProjectId) {
-        setProjectIdInput(props.blockfrostKey(t.networkId));
-      }
-    },
-  );
-
-  let fileInput: HTMLInputElement | undefined;
+  const [lookupAddress, setLookupAddress] = createSignal("");
+  const [lookup, setLookup] = createSignal<
+    { busy: true } | { result: RemoteContractAction | null } | { error: string } | undefined
+  >();
+  const proofId = createUniqueId();
+  const joinId = createUniqueId();
+  const lookupId = createUniqueId();
 
   createEffect(
     () => props.compiled,
     (list) => {
-      if (list.length > 0 && !list.some((c) => c.name === selectedContract())) {
-        setSelectedContract(list[0]!.name);
-      }
+      if (list.length > 0 && !list.some((c) => c.name === chosen())) setChosen(list[0]!.name);
     },
   );
-
-  const surface = () => props.compiled.find((c) => c.name === selectedContract());
-
+  const surface = () => props.compiled.find((c) => c.name === chosen());
   createEffect(surface, (s) => {
-    if (!s) return;
-    const defaults: Record<string, string> = {};
-    for (const p of s.constructorArgs) {
-      defaults[p.name] =
-        typeof p.defaultValue === "string"
-          ? p.defaultValue
-          : JSON.stringify(p.defaultValue ?? 0);
-    }
-    setArgValues(defaults);
-    if (s.witnesses.length > 0) {
-      const wMap: Record<string, unknown> = {};
-      for (const w of s.witnesses) wMap[w.name] = w.defaultReturn;
-      setWitnessText(JSON.stringify(wMap, null, 2));
-    } else {
-      setWitnessText("{}");
-    }
+    setAnswers(defaultAnswers(s?.witnesses ?? []));
+    setPrivateState("null");
   });
 
-  const parseLooseValue = (raw: string, schemaType?: unknown): unknown => {
-    const trimmed = raw.trim();
-    if (schemaType === "boolean") return trimmed === "true";
-    if (schemaType === "integer") {
-      const n = Number(trimmed);
-      return Number.isFinite(n) ? n : trimmed;
-    }
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      return trimmed;
-    }
-  };
+  const deployedOf = (name: string) => props.deployed.find((d) => d.contractName === name);
 
-  const parseDeployPayload = () => {
+  const steps = createMemo((): PipelineStep[] =>
+    props.compiled.map((c) => {
+      const there = deployedOf(c.name);
+      const failed = failures().get(c.name);
+      const circuits = c.circuits.filter((one) => one.exported).length;
+      return {
+        id: c.name,
+        name: c.name,
+        icon: <FileBox />,
+        ...(deploying() === c.name
+          ? { status: "running" as const, outcome: "Deploying" }
+          : failed !== undefined
+            ? { status: "failed" as const, outcome: "Failed", detail: failed }
+            : there !== undefined
+              ? {
+                  status: "success" as const,
+                  outcome: "Deployed",
+                  detail: `${shortAddress(there.address)}, ${String(there.callCount)} calls`,
+                }
+              : {
+                  status: "queued" as const,
+                  outcome: "Planned",
+                  detail: `${String(circuits)} circuits, ${String(c.constructorArgs.length)} constructor arguments`,
+                }),
+      };
+    }),
+  );
+
+  function privateValue(): unknown {
+    return privateState().trim() === "" ? null : writtenValue(privateState());
+  }
+
+  async function deploy(args: InvokeArguments): Promise<InvokeOutcome> {
     const s = surface();
-    if (!s) {
-      toast.error("No compiled contract selected");
-      return null;
+    if (s === undefined) return { ok: false, error: "No compiled contract is chosen." };
+    if (remote() && props.liveWallet === undefined) {
+      return { ok: false, error: `Connect a wallet to deploy to ${props.target.label}.` };
     }
-    let priv: unknown = null;
+    setDeploying(s.name);
     try {
-      priv = JSON.parse(privateStateText() || "null");
-    } catch {
-      toast.error("Invalid JSON in Initial Private State");
-      return null;
-    }
-    let wits: Record<string, unknown> = {};
-    try {
-      wits = JSON.parse(witnessText() || "{}") as Record<string, unknown>;
-    } catch {
-      toast.error("Invalid JSON in Witness Overrides");
-      return null;
-    }
-    const args = s.constructorArgs.map((p) =>
-      parseLooseValue(argValues()[p.name] ?? "", p.schema.type),
-    );
-    return { surface: s, args, priv, wits };
-  };
-
-  const handleDeploy = async () => {
-    const payload = parseDeployPayload();
-    if (!payload) return;
-    if (props.target.kind === "remote") {
-      await props.onDeployRemote(payload.surface.name, payload.args, payload.priv, payload.wits);
-    } else {
-      await props.onDeploy(payload.surface.name, payload.args, payload.priv, payload.wits);
-    }
-  };
-
-  const handleJoinRemote = async () => {
-    const payload = parseDeployPayload();
-    if (!payload) return;
-    const addr = joinAddress().trim();
-    if (!addr) {
-      toast.error("Enter a deployed contract address to join");
-      return;
-    }
-    await props.onJoinRemote(payload.surface.name, addr, payload.priv, payload.wits);
-    setJoinAddress("");
-  };
-
-  const handleRemoteLookup = async () => {
-    if (props.target.kind !== "remote") return;
-    const addr = lookupAddr().trim();
-    if (!addr) {
-      toast.error("Enter a hex contract address to query");
-      return;
-    }
-    setLookupLoading(true);
-    setLookupError(undefined);
-    try {
-      const action = await queryRemoteContractAction(
-        props.target.indexerUrl,
-        addr,
-        props.blockfrostKey(props.target.networkId),
+      const done = await props.onDeploy(
+        s.name,
+        engineArguments(s.constructorArgs, args),
+        privateValue(),
+        answers(),
       );
-      setLookupResult(action);
-      if (!action) {
-        setLookupError(`No contractAction found at ${addr} on ${props.target.label}`);
-      }
-    } catch (err) {
-      setLookupError(err instanceof Error ? err.message : String(err));
-      setLookupResult(undefined);
+      const rest = new Map(failures());
+      rest.delete(s.name);
+      setFailures(rest);
+      return {
+        ok: true,
+        title: `Deployed to ${props.target.label}`,
+        facts: [
+          { id: "address", term: "Address", details: shortAddress(done.address) },
+          { id: "deployer", term: "Deployer", details: done.deployer },
+          ...(remote() ? [] : [{ id: "block", term: "Block", details: String(done.deployedAtBlock) }]),
+        ],
+        value: inspectJson(done.ledger),
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setFailures(new Map(failures()).set(s.name, message));
+      return { ok: false, error: message };
     } finally {
-      setLookupLoading(false);
+      setDeploying(undefined);
     }
-  };
+  }
 
-  const handleFilesSelected = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
+  async function join(): Promise<void> {
+    const s = surface();
+    const address = joinAddress().trim();
+    if (s === undefined || address === "") return;
+    await props.onJoinRemote(s.name, address, privateValue(), answers());
+    setJoinAddress("");
+  }
+
+  async function query(): Promise<void> {
+    const target = props.target;
+    const address = lookupAddress().trim();
+    if (target.kind !== "remote" || address === "") return;
+    setLookup({ busy: true });
+    try {
+      setLookup({
+        result: await queryRemoteContractAction(
+          target.indexerUrl,
+          address,
+          props.blockfrostKey(target.networkId),
+        ),
+      });
+    } catch (error) {
+      setLookup({ error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  async function importArtifact(files: readonly File[]): Promise<void> {
     const zkirMap: Record<string, string> = {};
-
     for (const f of files) {
-      if (f.name.endsWith(".zkir")) {
-        zkirMap[f.name.slice(0, -5)] = await f.text();
-      } else if (f.name.endsWith(".bzkir")) {
+      if (f.name.endsWith(".zkir")) zkirMap[f.name.slice(0, -5)] = await f.text();
+      else if (f.name.endsWith(".bzkir")) {
         zkirMap[f.name.slice(0, -6)] = bytesToBase64(new Uint8Array(await f.arrayBuffer()));
       }
     }
-
-    const cborFile = files.find((f) => f.name.endsWith(".mpir") || f.name.endsWith(".cbor"));
-    if (cborFile) {
-      const base = cborFile.name.replace(/\.(mpir|cbor)$/, "").replace(/^contract$/, "uploaded_contract");
-      const bytes = new Uint8Array(await cborFile.arrayBuffer());
-      await props.onUploadCbor(base, bytesToBase64(bytes), zkirMap);
+    const cbor = files.find((f) => f.name.endsWith(".mpir") || f.name.endsWith(".cbor"));
+    if (cbor !== undefined) {
+      const base = cbor.name.replace(/\.(mpir|cbor)$/, "").replace(/^contract$/, "uploaded_contract");
+      await props.onUploadCbor(base, bytesToBase64(new Uint8Array(await cbor.arrayBuffer())), zkirMap);
       return;
     }
-
-    const indexJsFile = files.find((f) => f.name.endsWith("index.js") || f.name.endsWith(".js"));
-    const infoJsonFile = files.find((f) => f.name.endsWith("contract-info.json") || f.name.endsWith(".json"));
-    const typedIrFile = files.find((f) => f.name.endsWith("typed-ir.sexp"));
-    if (indexJsFile && infoJsonFile && typedIrFile) {
-      const name = indexJsFile.name.replace(/\.js$/, "").replace(/^index$/, "lifted_contract");
-      await props.onLiftStock(
-        name,
-        await indexJsFile.text(),
-        await infoJsonFile.text(),
-        await typedIrFile.text(),
-        zkirMap,
-      );
+    const indexJs = files.find((f) => f.name.endsWith(".js"));
+    const info = files.find((f) => f.name.endsWith(".json"));
+    const typedIr = files.find((f) => f.name.endsWith("typed-ir.sexp"));
+    if (indexJs !== undefined && info !== undefined && typedIr !== undefined) {
+      const name = indexJs.name.replace(/\.js$/, "").replace(/^index$/, "lifted_contract");
+      await props.onLiftStock(name, await indexJs.text(), await info.text(), await typedIr.text(), zkirMap);
       return;
     }
-
     toast.error(
-      "Drop either contract.mpir (+ optional .zkir/.bzkir) OR index.js + contract-info.json + typed-ir.sexp from `moonproof build`",
+      "Drop a contract.mpir (with its .zkir or .bzkir files), or compactc's index.js, contract-info.json and typed-ir.sexp.",
     );
-  };
+  }
+
+  function localFacts(net: NetworkStateInfo): DescriptionItem[] {
+    return [
+      { id: "network", term: "Network", details: "Local simulator" },
+      { id: "block", term: "Block", details: String(net.blockHeight) },
+      {
+        id: "time",
+        term: "Time",
+        details: `${new Date(net.blockTimeSecs * 1000).toISOString().slice(0, 19)}Z`,
+      },
+      { id: "era", term: "Ledger", details: net.ledgerEra },
+    ];
+  }
+
+  function remoteFacts(target: Extract<NetworkTarget, { kind: "remote" }>): DescriptionItem[] {
+    const indexer = indexerWords(props.remoteStatus);
+    return [
+      {
+        id: "indexer",
+        term: "Indexer",
+        details: (
+          <Text as="span" size="xs" mono lines={1} title={target.indexerUrl}>
+            {target.indexerUrl}
+          </Text>
+        ),
+      },
+      {
+        id: "status",
+        term: "Status",
+        details: <Status tone={indexer.tone}>{indexer.text}</Status>,
+      },
+      ...(target.requiresProjectId === true
+        ? [
+            {
+              id: "blockfrost",
+              term: "Blockfrost key",
+              details: props.blockfrostKey(target.networkId) === "" ? "None" : "Kept for this session",
+              action: (
+                <Button size="xs" variant="outline" onPress={props.onBlockfrostKey}>
+                  <KeyRound aria-hidden="true" />
+                  Set key
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ];
+  }
+
+  function proofServers() {
+    const target = props.target;
+    return PROOF_SERVERS.filter(
+      (server) =>
+        server.value !== "remote" ||
+        (target.kind === "remote" &&
+          target.proofServerUrl !== undefined &&
+          target.proofServerUrl !== LOCAL_PROOF_SERVER_URL),
+    );
+  }
 
   return (
-    <>
-      <PaneHeader
-        title={props.target.kind === "remote" ? `Deploy (${props.target.label})` : "Deploy & Network"}
-      />
-      <div class={shell.scroll}>
-        {/* Remote Network Live Status + Proof Server + Wallet Gate */}
-        <Show when={props.target.kind === "remote"}>
-          <div class={shell.section}>
-            <span class={shell.sectionHeading}>
-              <Globe size={11} style={{ "vertical-align": "-2px", "margin-right": "4px" }} />
-              Live Indexer ({props.target.label})
-            </span>
-            <div class={shell.card}>
-              <div class={shell.rowBetween}>
-                <strong style="font-size:12px;">
-                  {props.remoteStatus?.state === "connected"
-                    ? `Block #${props.remoteStatus.blockHeight?.toLocaleString()}`
-                    : props.remoteStatus?.state === "connecting"
-                      ? "Probing Indexer…"
-                      : props.remoteStatus?.state === "needs-key"
-                        ? "Blockfrost API Key Required"
-                        : "Indexer Unreachable"}
-                </strong>
-                <Badge
-                  variant={
-                    props.remoteStatus?.state === "connected"
-                      ? "secondary"
-                      : props.remoteStatus?.state === "error"
-                        ? "destructive"
-                        : "outline"
+    <Pane title={remote() ? `Deploy to ${props.target.label}` : "Deploy"}>
+      <PaneSection title="Network" collapsible={false} divided={false} bodyPadding="padded">
+        <Stack gap={2}>
+          <Show when={props.target.kind === "local" ? props.network : undefined}>
+            {(net) => (
+              <>
+                <DescriptionList
+                  aria-label="Simulator"
+                  density="compact"
+                  items={localFacts(net())}
+                />
+                <Inline gap={1} wrap>
+                  <Button size="xs" variant="outline" onPress={() => void props.onWarp(3600)}>
+                    <Clock aria-hidden="true" />
+                    +1 hour
+                  </Button>
+                  <Button size="xs" variant="outline" onPress={() => void props.onWarp(86400)}>
+                    <Clock aria-hidden="true" />
+                    +1 day
+                  </Button>
+                  <Button size="xs" variant="outline" onPress={() => void props.onMine(1)}>
+                    <Pickaxe aria-hidden="true" />
+                    Mine a block
+                  </Button>
+                  <Button size="xs" variant="outline" onPress={() => void props.onSnapshot()}>
+                    <Camera aria-hidden="true" />
+                    Snapshot
+                  </Button>
+                </Inline>
+              </>
+            )}
+          </Show>
+          <Show when={props.target.kind === "remote" ? props.target : undefined}>
+            {(target) => (
+              <>
+                <DescriptionList aria-label="Network" density="compact" items={remoteFacts(target())} />
+                <Field>
+                  <FieldLabel for={proofId}>Proof server</FieldLabel>
+                  <SegmentedControl
+                    aria-label="Which proof server"
+                    size="sm"
+                    items={proofServers()}
+                    value={props.proofServerMode}
+                    onChange={(mode) => props.onChangeProofServerMode(mode as ProofServerMode)}
+                  />
+                  <Inline gap={1} align="center">
+                    <Input
+                      id={proofId}
+                      size="sm"
+                      value={props.proofServerUrl}
+                      onInput={(event: Event) => {
+                        props.onChangeProofServerMode("custom");
+                        props.onChangeProofServerUrl((event.currentTarget as HTMLInputElement).value);
+                      }}
+                    />
+                    <Button size="sm" variant="outline" onPress={props.onProbeProofServer}>
+                      Test
+                    </Button>
+                  </Inline>
+                  <Show when={props.proofServerStatus}>
+                    {(status) => (
+                      <FieldDescription>
+                        {status().state === "online"
+                          ? `Online, ${String(status().latencyMs ?? 0)} ms`
+                          : status().state === "offline"
+                            ? `Offline: ${status().error ?? "unreachable"}`
+                            : "Checking"}
+                      </FieldDescription>
+                    )}
+                  </Show>
+                </Field>
+                <Show
+                  when={props.liveWallet}
+                  fallback={
+                    <InlineAlert
+                      tone="warning"
+                      title="No wallet connected"
+                      actions={
+                        <>
+                          <Show when={target().id === "localdev"}>
+                            <Button
+                              size="xs"
+                              isPending={props.walletBusy}
+                              onPress={() => void props.onQuickConnectGenesis()}
+                            >
+                              <Wallet aria-hidden="true" />
+                              Connect the genesis wallet
+                            </Button>
+                          </Show>
+                          <Button size="xs" variant="outline" onPress={props.onOpenWallet}>
+                            Connect a wallet
+                          </Button>
+                        </>
+                      }
+                    >
+                      {`A wallet proves, pays the DUST fee and submits on ${target().label}.`}
+                    </InlineAlert>
                   }
                 >
-                  {props.remoteStatus?.state === "needs-key"
-                    ? "api key"
-                    : props.remoteStatus?.state ?? "idle"}
-                </Badge>
-              </div>
-              <div style="font-size:11px;font-family:var(--font-mono);color:var(--muted-foreground);word-break:break-all;">
-                {props.target.kind === "remote" ? props.target.indexerUrl : ""}
-              </div>
-              <Show when={props.target.kind === "remote" && props.target.requiresProjectId}>
-                <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
-                  <label style="font-size:11px;color:var(--muted-foreground);">
-                    Blockfrost project_id (from blockfrost.io)
-                  </label>
-                  <div class={shell.rowBetween}>
-                    <Input
-                      size="sm"
-                      type="password"
-                      aria-label="Blockfrost project_id"
-                      placeholder={`midnight_${props.target.networkId}_…`}
-                      value={projectIdInput()}
-                      onInput={(e) => setProjectIdInput((e.currentTarget as HTMLInputElement).value)}
+                  {(wallet) => (
+                    <AccountCard
+                      name={wallet().name}
+                      address={wallet().unshieldedAddress}
+                      status={
+                        <Badge variant="outline">
+                          {wallet().source === "in-app" ? "In-app" : "Extension"}
+                        </Badge>
+                      }
+                      balance={nightText(wallet().nightBalance)}
+                      unit="NIGHT"
+                      detail={
+                        <>
+                          <FormattedNumber value={dustText(wallet().dustBalance)} />
+                          {" DUST"}
+                        </>
+                      }
                     />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => {
-                        props.onApplyBlockfrostKey(props.target.networkId, projectIdInput());
-                      }}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                </div>
-              </Show>
-              <Show when={props.remoteStatus?.error && props.remoteStatus.state === "error"}>
-                {(err) => (
-                  <InlineAlert tone="danger" title="GraphQL Probe Failed">
-                    {err()}
-                  </InlineAlert>
-                )}
-              </Show>
-              <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
-                <div class={shell.rowBetween}>
-                  <label style="font-size:11px;color:var(--muted-foreground);">
-                    ZK Proof Server
-                  </label>
-                  <Show when={props.proofServerStatus}>
-                    {(st) => (
-                      <Badge
-                        variant={
-                          st().state === "online"
-                            ? "secondary"
-                            : st().state === "offline"
-                              ? "destructive"
-                              : "outline"
-                        }
-                      >
-                        {st().state === "online"
-                          ? `online · ${st().latencyMs ?? 0}ms`
-                          : st().state}
-                      </Badge>
-                    )}
-                  </Show>
-                </div>
-                <div class={shell.rowWrap}>
-                  <Button
-                    size="sm"
-                    variant={props.proofServerMode === "local" ? "default" : "ghost"}
-                    onPress={() => props.onChangeProofServerMode("local")}
-                  >
-                    Local :6300
-                  </Button>
-                  <Show
-                    when={
-                      props.target.kind === "remote" &&
-                      props.target.proofServerUrl &&
-                      props.target.proofServerUrl !== LOCAL_PROOF_SERVER_URL
-                    }
-                  >
-                    <Button
-                      size="sm"
-                      variant={props.proofServerMode === "remote" ? "default" : "ghost"}
-                      onPress={() => props.onChangeProofServerMode("remote")}
-                    >
-                      Remote
-                    </Button>
-                  </Show>
-                  <Button
-                    size="sm"
-                    variant={props.proofServerMode === "custom" ? "default" : "ghost"}
-                    onPress={() => props.onChangeProofServerMode("custom")}
-                  >
-                    Custom
-                  </Button>
-                </div>
-                <div class={shell.rowBetween}>
-                  <Input
-                    size="sm"
-                    aria-label="Proof server URL"
-                    value={props.proofServerUrl}
-                    onInput={(e) => {
-                      props.onChangeProofServerMode("custom");
-                      props.onChangeProofServerUrl((e.currentTarget as HTMLInputElement).value);
-                    }}
-                  />
-                  <Button size="sm" variant="outline" onPress={props.onProbeProofServer}>
-                    Test
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <Show
-              when={props.liveWallet}
-              fallback={
-                <InlineAlert tone="warning" title="Connect a Wallet to Deploy">
-                  Use the built-in Moonproof Wallet (powered by `@moonproof/node` WASM) or a browser
-                  extension to prove, balance DUST fees, and submit transactions on{" "}
-                  {props.target.label}.
-                  <div class={shell.rowWrap} style="margin-top:8px;">
-                    <Show when={props.target.id === "localdev"}>
-                      <Button
-                        size="sm"
-                        disabled={props.walletBusy}
-                        onPress={() => void props.onQuickConnectGenesis()}
-                        data-testid="deploy-connect-genesis"
-                      >
-                        <Wallet size={11} />{" "}
-                        {props.walletBusy ? "Syncing Genesis…" : "Connect Localdev Genesis"}
-                      </Button>
-                    </Show>
-                    <Button size="sm" variant="outline" onPress={props.onOpenWallet}>
-                      Open Moonproof Wallet
-                    </Button>
-                  </div>
-                </InlineAlert>
-              }
-            >
-              {(w) => (
-                <div class={shell.card}>
-                  <div class={shell.rowBetween}>
-                    <div class={shell.optionText}>
-                      <span class={shell.optionTitle}>Signer: {w().name}</span>
-                      <span class={shell.optionDesc}>
-                        {formatNightAmount(w().nightBalance)} NIGHT ·{" "}
-                        {formatDustAmount(w().dustBalance)} DUST
-                      </span>
-                    </div>
-                    <Badge variant="secondary">
-                      {w().source === "in-app" ? "In-App" : "Extension"}
-                    </Badge>
-                  </div>
-                </div>
-              )}
-            </Show>
-          </div>
-        </Show>
-
-        {/* Deploy Contract Form (Works on BOTH Local Simulator AND Real Remote Networks!) */}
-        <div class={shell.section}>
-          <span class={shell.sectionHeading}>
-            {props.target.kind === "remote"
-              ? `Deploy to ${props.target.label} (@moonproof/node)`
-              : "Deploy Compiled Contract"}
-          </span>
-          <div class={shell.card}>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <label style="font-size:11px;color:var(--muted-foreground);">Contract</label>
-              <select
-                value={selectedContract()}
-                onChange={(e) => setSelectedContract(e.currentTarget.value)}
-                class={shell.nativeSelect}
-              >
-                <For each={props.compiled}>
-                  {(c) => (
-                    <option value={c.name}>
-                      {c.name} ({c.circuits.filter((x) => x.exported).length} circuits)
-                    </option>
                   )}
-                </For>
-              </select>
-            </div>
-
-            <Show when={(surface()?.constructorArgs.length ?? 0) > 0}>
-              <div style="display:flex;flex-direction:column;gap:6px;">
-                <span class={shell.sectionHeading}>Constructor Arguments</span>
-                <For each={surface()?.constructorArgs ?? []}>
-                  {(arg) => (
-                    <div style="display:flex;flex-direction:column;gap:2px;">
-                      <label style="font-size:11px;font-family:var(--font-mono);color:var(--muted-foreground);">
-                        {arg.name}: {arg.typeLabel}
-                      </label>
-                      <Input
-                        size="sm"
-                        value={argValues()[arg.name] ?? ""}
-                        onInput={(e) => {
-                          const v = (e.currentTarget as HTMLInputElement).value;
-                          setArgValues((prev) => ({ ...prev, [arg.name]: v }));
-                        }}
-                      />
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-
-            <Show when={(surface()?.witnesses.length ?? 0) > 0}>
-              <div style="display:flex;flex-direction:column;gap:4px;">
-                <label style="font-size:11px;color:var(--muted-foreground);">
-                  Witness Overrides (JSON)
-                </label>
-                <textarea
-                  class={shell.codeTextarea}
-                  style="min-height:3.6rem;"
-                  value={witnessText()}
-                  onInput={(e) => setWitnessText(e.currentTarget.value)}
-                />
-              </div>
-            </Show>
-
-            <div style="display:flex;flex-direction:column;gap:4px;">
-              <label style="font-size:11px;color:var(--muted-foreground);">
-                Initial Private State (JSON)
-              </label>
-              <Input
-                size="sm"
-                value={privateStateText()}
-                onInput={(e) => setPrivateStateText((e.currentTarget as HTMLInputElement).value)}
-              />
-            </div>
-
-            <Button
-              size="sm"
-              disabled={
-                props.busy ||
-                !surface() ||
-                (props.target.kind === "remote" && !props.liveWallet)
-              }
-              onPress={() => void handleDeploy()}
-              data-testid="deploy-submit"
-            >
-              <Rocket size={12} />{" "}
-              {props.busy
-                ? props.target.kind === "remote"
-                  ? "Proving & Submitting…"
-                  : "Deploying…"
-                : props.target.kind === "remote"
-                  ? `Deploy to ${props.target.label}`
-                  : `Deploy as ${props.activeAccount}`}
-            </Button>
-          </div>
-        </div>
-
-        {/* Remote-only: Join Existing Deployed Contract + Raw GraphQL Lookup */}
-        <Show when={props.target.kind === "remote"}>
-          <div class={shell.section}>
-            <span class={shell.sectionHeading}>Join Live Contract (chain.join)</span>
-            <div class={shell.card}>
-              <Input
-                size="sm"
-                aria-label="Deployed contract address to join"
-                placeholder="0x… or 64-char hex contract address"
-                value={joinAddress()}
-                onInput={(e) => setJoinAddress((e.currentTarget as HTMLInputElement).value)}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={props.busy || !surface() || !props.liveWallet}
-                onPress={() => void handleJoinRemote()}
-              >
-                <Link2 size={12} /> Join {surface()?.name ?? "Contract"}
-              </Button>
-            </div>
-          </div>
-
-          <Show when={props.remoteDeployed.length > 0}>
-            <div class={shell.section}>
-              <span class={shell.sectionHeading}>
-                Live Deployed ({props.remoteDeployed.length})
-              </span>
-              <For each={props.remoteDeployed}>
-                {(d) => (
-                  <button
-                    type="button"
-                    class={shell.optionRow}
-                    onClick={() => props.onInspect(d.contractName, d.address)}
-                  >
-                    <div class={shell.optionText}>
-                      <span class={shell.optionTitle}>{d.contractName}</span>
-                      <span class={shell.optionDesc}>
-                        0x{d.address.slice(0, 12)}…{d.address.slice(-6)} · {d.callCount} calls
-                      </span>
-                    </div>
-                  </button>
-                )}
-              </For>
-            </div>
+                </Show>
+              </>
+            )}
           </Show>
+        </Stack>
+      </PaneSection>
 
-          <div class={shell.section}>
-            <span class={shell.sectionHeading}>Query On-Chain Contract State (GraphQL)</span>
-            <div class={shell.card}>
+      <PaneSection title="Plan" count={steps().length} bodyPadding="flush">
+        <PipelineSteps
+          flush
+          steps={steps()}
+          busyAfter={200}
+          emptyTitle="The workspace has no compiled contract"
+        />
+      </PaneSection>
+
+      <PaneSection
+        title="Deploy"
+        collapsible={false}
+        bodyPadding="flush"
+        actions={
+          <Show when={props.compiled.length > 1}>
+            <NativeSelect
+              aria-label="Contract to deploy"
+              size="sm"
+              value={chosen()}
+              onChange={(event: Event) => setChosen((event.currentTarget as HTMLSelectElement).value)}
+            >
+              <For each={props.compiled}>
+                {(c) => <NativeSelectOption value={c.name}>{c.name}</NativeSelectOption>}
+              </For>
+            </NativeSelect>
+          </Show>
+        }
+      >
+        <Show
+          when={surface()}
+          fallback={
+            <EmptyState
+              placement="section"
+              icon={<FileBox />}
+              heading="Nothing is compiled"
+              description="Open an example, or import a compiled contract below."
+            />
+          }
+        >
+          {(s) => (
+            <InvokeForm
+              signature={constructorSignature(s())}
+              modes={[
+                {
+                  id: "deploy",
+                  label: `${deployedOf(s().name) === undefined ? "Deploy" : "Deploy again"} ${remote() ? `to ${props.target.label}` : `as ${props.activeAccount}`}`,
+                  icon: <Rocket />,
+                  tone: "primary",
+                },
+              ]}
+              invoke={(_mode, args) => deploy(args)}
+              raw={{ label: "JSON" }}
+              history="moonproof-playground:deploy"
+              extras={
+                <CallExtras
+                  witnesses={s().witnesses}
+                  answers={answers()}
+                  onAnswer={(name, value) => setAnswers({ ...answers(), [name]: value })}
+                  privateState={privateState()}
+                  onPrivateState={setPrivateState}
+                />
+              }
+              actions={
+                <Show when={deployedOf(s().name)}>
+                  {(there) => (
+                    <IconButton
+                      label={`Open ${s().name}`}
+                      size="sm"
+                      onPress={() => props.onInspect(s().name, there().address)}
+                    >
+                      <SquareArrowOutUpRight />
+                    </IconButton>
+                  )}
+                </Show>
+              }
+            />
+          )}
+        </Show>
+      </PaneSection>
+
+      <Show when={remote()}>
+        <PaneSection title="Join a deployed contract" bodyPadding="padded" defaultOpen={false}>
+          <Field>
+            <FieldLabel for={joinId}>{`Address of a ${chosen() || "contract"}`}</FieldLabel>
+            <Inline gap={1} align="center">
               <Input
+                id={joinId}
                 size="sm"
-                aria-label="Contract address hex"
-                placeholder="Contract address (64-char hex)…"
-                value={lookupAddr()}
-                onInput={(e) => setLookupAddr((e.currentTarget as HTMLInputElement).value)}
+                placeholder="64 hex characters"
+                value={joinAddress()}
+                onInput={(event: Event) => setJoinAddress((event.currentTarget as HTMLInputElement).value)}
               />
               <Button
                 size="sm"
                 variant="outline"
-                disabled={lookupLoading()}
-                onPress={() => void handleRemoteLookup()}
-                data-testid="remote-query-contract"
+                isDisabled={surface() === undefined || props.liveWallet === undefined || joinAddress().trim() === ""}
+                onPress={() => void join()}
               >
-                <Search size={12} /> {lookupLoading() ? "Querying…" : "Query contractAction"}
+                <Link2 aria-hidden="true" />
+                Join
               </Button>
-              <Show when={lookupError()}>
-                {(err) => (
-                  <Text size="xs" color="danger">
-                    {err()}
-                  </Text>
-                )}
-              </Show>
-              <Show when={lookupResult()}>
-                {(res) => (
-                  <pre class={shell.monoPre}>
-                    {JSON.stringify(
-                      {
-                        type: res().typename,
-                        address: res().address,
-                        txHash: res().txHash,
-                        entryPoint: res().entryPoint,
-                        unshieldedBalances: res().unshieldedBalances,
-                        stateHex:
-                          res().stateHex.length > 96
-                            ? `${res().stateHex.slice(0, 96)}… (${res().stateHex.length / 2} bytes)`
-                            : res().stateHex,
-                      },
-                      null,
-                      2,
-                    )}
-                  </pre>
-                )}
-              </Show>
-            </div>
-          </div>
-        </Show>
-
-        {/* Local Simulator Time Travel & Snapshots */}
-        <Show when={props.target.kind === "local"}>
-          <div class={shell.section}>
-            <span class={shell.sectionHeading}>Simulator Clock &amp; Snapshots</span>
-            <div class={shell.card}>
-              <Show when={props.network}>
-                {(net) => (
-                  <div class={shell.rowBetween}>
-                    <span style="font-size:12px;font-family:var(--font-mono);">
-                      Block #{net().blockHeight}
-                    </span>
-                    <Badge variant="outline">
-                      {new Date(net().blockTimeSecs * 1000).toISOString().slice(0, 19)}Z
-                    </Badge>
-                  </div>
-                )}
-              </Show>
-
-              <div class={shell.rowWrap}>
-                <Button size="sm" variant="outline" onPress={() => void props.onWarp(3600)}>
-                  <Clock size={11} /> +1h
-                </Button>
-                <Button size="sm" variant="outline" onPress={() => void props.onWarp(86400)}>
-                  <Clock size={11} /> +1d
-                </Button>
-                <Button size="sm" variant="outline" onPress={() => void props.onMine(1)}>
-                  +1 Block
-                </Button>
-              </div>
-
-              <div class={shell.rowBetween}>
+            </Inline>
+          </Field>
+        </PaneSection>
+        <PaneSection title="Look up a contract" bodyPadding="padded" defaultOpen={false}>
+          <Stack gap={2}>
+            <Field>
+              <FieldLabel for={lookupId}>Contract address</FieldLabel>
+              <Inline gap={1} align="center">
                 <Input
+                  id={lookupId}
                   size="sm"
-                  placeholder="Snapshot label…"
-                  value={snapLabel()}
-                  onInput={(e) => setSnapLabel((e.currentTarget as HTMLInputElement).value)}
+                  placeholder="64 hex characters"
+                  value={lookupAddress()}
+                  onInput={(event: Event) =>
+                    setLookupAddress((event.currentTarget as HTMLInputElement).value)
+                  }
                 />
                 <Button
                   size="sm"
                   variant="outline"
-                  onPress={async () => {
-                    await props.onSnapshot(snapLabel().trim() || undefined);
-                    setSnapLabel("");
-                  }}
+                  isPending={lookup() !== undefined && "busy" in (lookup() ?? {})}
+                  isDisabled={lookupAddress().trim() === ""}
+                  onPress={() => void query()}
                 >
-                  <Camera size={11} /> Snap
+                  <Search aria-hidden="true" />
+                  Look up
                 </Button>
-              </div>
+              </Inline>
+            </Field>
+            <Show when={lookup()}>
+              {(found) => {
+                const now = found();
+                if ("error" in now) return <InlineAlert tone="danger">{now.error}</InlineAlert>;
+                if ("busy" in now) return undefined;
+                return now.result === null ? (
+                  <InlineAlert tone="info">{`Nothing is deployed there on ${props.target.label}.`}</InlineAlert>
+                ) : (
+                  <ValueInspector
+                    aria-label="Contract action"
+                    name={now.result.typename}
+                    value={inspectJson(now.result)}
+                  />
+                );
+              }}
+            </Show>
+          </Stack>
+        </PaneSection>
+      </Show>
 
-              <Show when={(props.network?.snapshots.length ?? 0) > 0}>
-                <div style="display:flex;flex-direction:column;gap:4px;">
-                  <For each={props.network?.snapshots ?? []}>
-                    {(snap) => (
-                      <div class={shell.rowBetween}>
-                        <span style="font-size:11px;font-family:var(--font-mono);">
-                          #{snap.id} {snap.label} (blk {snap.blockHeight})
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onPress={() => void props.onRevertSnapshot(snap.id)}
-                        >
-                          <RotateCcw size={11} /> Revert
-                        </Button>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </div>
-          </div>
+      <Show when={props.target.kind === "local" && (props.network?.snapshots.length ?? 0) > 0}>
+        <PaneSection title="Snapshots" count={props.network?.snapshots.length ?? 0} bodyPadding="list">
+          <For each={props.network?.snapshots ?? []}>
+            {(snap) => (
+              <PaneRow
+                icon={<Camera />}
+                title={snap.label}
+                secondary={`#${String(snap.id)}, block ${String(snap.blockHeight)}`}
+                actions={
+                  <Button size="xs" variant="ghost" onPress={() => void props.onRevertSnapshot(snap.id)}>
+                    <RotateCcw aria-hidden="true" />
+                    Revert
+                  </Button>
+                }
+              />
+            )}
+          </For>
+        </PaneSection>
+      </Show>
 
-          <Show when={props.deployed.length > 0}>
-            <div class={shell.section}>
-              <span class={shell.sectionHeading}>Active Instances ({props.deployed.length})</span>
-              <For each={props.deployed}>
-                {(d) => (
-                  <button
-                    type="button"
-                    class={shell.optionRow}
-                    onClick={() => props.onInspect(d.contractName, d.address)}
-                  >
-                    <div class={shell.optionText}>
-                      <span class={shell.optionTitle}>{d.contractName}</span>
-                      <span class={shell.optionDesc}>
-                        0x{d.address.slice(0, 10)}… · {d.callCount} calls
-                      </span>
-                    </div>
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Show>
-
-        {/* Artifact Upload / Stock compactc Lifter */}
-        <div class={shell.section}>
-          <span class={shell.sectionHeading}>Import / Lift Artifact (WASM)</span>
-          <input
-            ref={(el) => {
-              fileInput = el;
-            }}
-            type="file"
-            multiple
-            accept=".mpir,.cbor,.js,.json,.zkir,.bzkir"
-            style="display:none;"
-            onChange={(e) => {
-              void handleFilesSelected(e.currentTarget.files);
-              e.currentTarget.value = "";
-            }}
-          />
-          <button
-            type="button"
-            class={shell.dropZone}
-            onClick={() => fileInput?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              void handleFilesSelected(e.dataTransfer?.files ?? null);
-            }}
-          >
-            <Upload size={16} />
-            <strong style="font-size:12px;">
-              Load contract.mpir or stock compactc index.js
-            </strong>
-            <span style="font-size:11px;color:var(--muted-foreground);">
-              Drop index.js + contract-info.json + typed-ir.sexp (+ .zkir) to lift in browser WASM
-            </span>
-          </button>
-        </div>
-      </div>
-    </>
+      <PaneSection title="Import a compiled contract" bodyPadding="padded" defaultOpen={false}>
+        <FileDropZone
+          multiple
+          accept={[".mpir", ".cbor", ".js", ".json", ".sexp", ".zkir", ".bzkir"]}
+          title="Drop a contract.mpir, or compactc's output"
+          hint="contract.mpir with its .zkir files, or index.js, contract-info.json and typed-ir.sexp to lift here"
+          onFiles={(files) => void importArtifact(files)}
+        />
+      </PaneSection>
+    </Pane>
   );
 }

@@ -851,28 +851,21 @@ export class LiveWalletSession {
   }
 }
 
-/** Format raw Midnight NIGHT base units (1 NIGHT = 10^6 STARs) into a clean human string. */
-export function formatNightAmount(stars: bigint): string {
-  const whole = Number(stars) / 1_000_000;
-  if (!Number.isFinite(whole)) return stars.toLocaleString();
-  if (whole >= 1_000_000_000) return `${(whole / 1_000_000_000).toFixed(2)}B`;
-  if (whole >= 1_000_000) return `${(whole / 1_000_000).toFixed(2)}M`;
-  if (whole >= 1_000) return `${(whole / 1_000).toFixed(2)}K`;
-  if (whole === 0) return "0";
-  return whole.toLocaleString(undefined, { maximumFractionDigits: 4 });
+function decimalText(units: bigint, places: number): string {
+  const sign = units < 0n ? "-" : "";
+  const digits = (units < 0n ? -units : units).toString().padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/, "");
+  return `${sign}${digits.slice(0, -places)}${fraction === "" ? "" : `.${fraction}`}`;
 }
 
-/** Format raw Midnight DUST base units (1 DUST = 10^15 SPECKs) into a clean human string. */
-export function formatDustAmount(specks: bigint): string {
-  const milliDust = specks / 1_000_000_000_000n;
-  const whole = Number(milliDust) / 1_000;
-  if (!Number.isFinite(whole)) return specks.toLocaleString();
-  if (whole >= 1_000_000_000) return `${(whole / 1_000_000_000).toFixed(2)}B`;
-  if (whole >= 1_000_000) return `${(whole / 1_000_000).toFixed(2)}M`;
-  if (whole >= 1_000) return `${(whole / 1_000).toFixed(2)}K`;
-  if (whole === 0 && specks > 0n) return "<0.001";
-  if (whole === 0) return "0";
-  return whole.toLocaleString(undefined, { maximumFractionDigits: 3 });
+/** STARs as NIGHT's decimal text, exactly: 1 NIGHT is 10^6 STARs. */
+export function nightText(stars: bigint): string {
+  return decimalText(stars, 6);
+}
+
+/** SPECKs as DUST's decimal text, exactly: 1 DUST is 10^15 SPECKs. */
+export function dustText(specks: bigint): string {
+  return decimalText(specks, 15);
 }
 
 /** Convert a RemoteDeployedInstance to DeployedSummary for unified UI rendering. */

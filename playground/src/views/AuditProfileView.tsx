@@ -1,20 +1,18 @@
 import {
   Badge,
-  Button,
   DataTable,
   type DataTableColumn,
   EmptyState,
   Grid,
+  IconButton,
   Meter,
-  Stack,
   StatCard,
-  Text,
   toast,
 } from "@barqjs/arc";
-import { layout, place } from "@barqjs/arc/style";
-import { CheckResults, type CheckResult } from "@barqjs/arc-workbench";
+import { CheckResults, type CheckResult, Pane, PaneSection } from "@barqjs/arc-workbench";
 import { For, Show, createMemo } from "@barqjs/core";
 import { Download } from "@barqjs/lucide/icons/download";
+import { FileJson } from "@barqjs/lucide/icons/file-json";
 import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Shield } from "@barqjs/lucide/icons/shield";
 
@@ -26,7 +24,6 @@ import type {
   DynamicLeakFinding,
 } from "../compact/protocol.ts";
 import { downloadBlob } from "../compact/projects.ts";
-import { shell } from "../shell.ts";
 
 function utilisationTone(c: CircuitProfile): "danger" | "warning" | "info" {
   if (c.nearCliff) return "danger";
@@ -53,7 +50,6 @@ const PROFILE_COLUMNS: readonly DataTableColumn<CircuitProfile>[] = [
         label={`${ctx.row.original.circuit} utilisation`}
         labelHidden
         size="sm"
-        class={layout.fill}
         value={ctx.row.original.utilizationPct}
         maxValue={100}
         tone={utilisationTone(ctx.row.original)}
@@ -147,109 +143,108 @@ export function AuditProfileView(props: AuditProfileViewProps) {
   ];
 
   return (
-    <div class={shell.pane}>
-      <div class={shell.panelToolbar}>
-        <div class={shell.rowWrap}>
-          <Text as="span" size="xs" weight="strong">
-            {props.contractName ? `Audit and profile of ${props.contractName}` : "Audit and profile"}
-          </Text>
+    <Pane
+      title={props.contractName ? `Audit of ${props.contractName}` : "Audit"}
+      actions={
+        <>
           <Show when={props.audit}>
-            {(a) => (
-              <Badge variant={a().report.findings.length === 0 ? "secondary" : "destructive"}>
-                {a().report.findings.length === 0
-                  ? "MP001–MP005 PASS"
-                  : `${a().report.findings.length} Privacy Finding(s)`}
-              </Badge>
-            )}
-          </Show>
-          <Show when={props.profile}>
-            {(p) => (
-              <Badge variant={p().cliffWarnings > 0 ? "destructive" : "outline"}>
-                max k={p().maxK} · {p().totalRows.toLocaleString()} rows
-              </Badge>
-            )}
-          </Show>
-        </div>
-        <div class={shell.rowWrap}>
-          <Show when={props.audit}>
-            <Button size="sm" variant="ghost" onPress={exportSarif}>
-              <Download aria-hidden="true" /> SARIF
-            </Button>
+            <IconButton label="Download the audit as SARIF" size="sm" onPress={exportSarif}>
+              <FileJson />
+            </IconButton>
           </Show>
           <Show when={props.coverage}>
-            <Button size="sm" variant="ghost" onPress={exportLcov}>
-              <Download aria-hidden="true" /> LCOV
-            </Button>
+            <IconButton label="Download the coverage as LCOV" size="sm" onPress={exportLcov}>
+              <Download />
+            </IconButton>
           </Show>
-          <Button size="sm" variant="outline" isDisabled={props.busy} onPress={props.onRefresh}>
-            <RefreshCw aria-hidden="true" /> Re-analyze
-          </Button>
-        </div>
-      </div>
-
-      <div class={shell.scroll}>
-        <Show
-          when={props.audit || props.profile}
-          fallback={
-            <EmptyState
-              placement="section"
-              icon={<Shield />}
-              heading="No contract analyzed yet"
-              description="Click Re-analyze to run MP001–MP005 static taint auditing and Halo2 ZKIR circuit profiling."
-            />
+          <IconButton
+            label="Analyse again"
+            size="sm"
+            isDisabled={props.busy}
+            onPress={props.onRefresh}
+          >
+            <RefreshCw />
+          </IconButton>
+        </>
+      }
+    >
+      <Show
+        when={props.audit || props.profile}
+        fallback={
+          <EmptyState
+            placement="section"
+            icon={<Shield />}
+            heading="No contract analysed yet"
+            description="Analyse a contract for the MP001 to MP005 privacy rules and its Halo2 circuit sizes."
+          />
+        }
+      >
+        <PaneSection
+          title="Privacy"
+          count={checkItems().filter((item) => item.verdict !== "proved").length}
+          hideZeroCount
+          actions={
+            <Show when={props.audit}>
+              {(a) => (
+                <Badge variant={a().report.findings.length === 0 ? "secondary" : "destructive"}>
+                  {a().report.findings.length === 0
+                    ? "MP001 to MP005 pass"
+                    : `${String(a().report.findings.length)} findings`}
+                </Badge>
+              )}
+            </Show>
           }
+          bodyPadding="padded"
         >
-          <Stack gap={4} class={place.padded}>
-            <Stack gap={1.5}>
-              <span class={shell.sectionHeading}>
-                Privacy audit: MP001–MP005 static taint and witness leaks seen at run time
-              </span>
-              <CheckResults checks={checkItems()} />
-            </Stack>
+          <CheckResults checks={checkItems()} />
+        </PaneSection>
 
-            <Show when={props.profile && props.profile.circuits.length > 0 ? props.profile : undefined}>
-              {(profile) => (
-                <Stack gap={1.5}>
-                  <span class={shell.sectionHeading}>
-                    Halo2 ZKIR circuit profile ({profile().ledgerEra}), 85% of 2^k rows is the cliff
-                  </span>
-                  <DataTable
-                    label="Circuit profile"
-                    density="compact"
-                    columns={PROFILE_COLUMNS}
-                    data={profile().circuits}
-                    getRowId={(row) => row.circuit}
-                  />
-                </Stack>
-              )}
-            </Show>
-
-            <Show when={props.coverage}>
-              {(cov) => (
-                <Stack gap={1.5}>
-                  <span class={shell.sectionHeading}>MoonIr coverage</span>
-                  <Grid minItemWidth="10rem" gap={2}>
-                    <For each={coverageCards(cov())}>
-                      {(card) => (
-                        <StatCard
-                          label={card.label}
-                          value={`${String(card.hit)} of ${String(card.total)}`}
-                          meter={{ value: card.hit, max: Math.max(card.total, 1) }}
-                        />
-                      )}
-                    </For>
-                    <StatCard
-                      label="Asserts"
-                      value={`${String(cov().assertsPassed)} passed, ${String(cov().assertsReverted)} reverted`}
-                      description={`${String(cov().assertsTotal)} in the contract`}
-                    />
-                  </Grid>
-                </Stack>
-              )}
-            </Show>
-          </Stack>
+        <Show when={props.profile && props.profile.circuits.length > 0 ? props.profile : undefined}>
+          {(profile) => (
+            <PaneSection
+              title={`Circuit profile, ${profile().ledgerEra}`}
+              count={profile().circuits.length}
+              actions={
+                <Badge variant={profile().cliffWarnings > 0 ? "destructive" : "outline"}>
+                  {`max k=${String(profile().maxK)}, ${profile().totalRows.toLocaleString()} rows`}
+                </Badge>
+              }
+              bodyPadding="flush"
+            >
+              <DataTable
+                label="Circuit profile: 85% of 2^k rows is the cliff"
+                density="compact"
+                columns={PROFILE_COLUMNS}
+                data={profile().circuits}
+                getRowId={(row) => row.circuit}
+              />
+            </PaneSection>
+          )}
         </Show>
-      </div>
-    </div>
+
+        <Show when={props.coverage}>
+          {(cov) => (
+            <PaneSection title="MoonIr coverage" bodyPadding="padded">
+              <Grid minItemWidth="10rem" gap={2}>
+                <For each={coverageCards(cov())}>
+                  {(card) => (
+                    <StatCard
+                      label={card.label}
+                      value={`${String(card.hit)} of ${String(card.total)}`}
+                      meter={{ value: card.hit, max: Math.max(card.total, 1) }}
+                    />
+                  )}
+                </For>
+                <StatCard
+                  label="Asserts"
+                  value={`${String(cov().assertsPassed)} passed, ${String(cov().assertsReverted)} reverted`}
+                  description={`${String(cov().assertsTotal)} in the contract`}
+                />
+              </Grid>
+            </PaneSection>
+          )}
+        </Show>
+      </Show>
+    </Pane>
   );
 }

@@ -1,671 +1,517 @@
 import {
-  Badge,
   Button,
-  EmptyState,
+  CopyButton,
+  type DescriptionItem,
+  HashDisplay,
+  IconButton,
   InlineAlert,
-  Input,
-  ResponsiveTabs,
+  type InvokeArguments,
+  InvokeForm,
+  type InvokeMode,
+  type InvokeOutcome,
+  type SchemaValue,
+  Stack,
   Text,
   ValueInspector,
   toast,
 } from "@barqjs/arc";
 import { MonacoEditor } from "@barqjs/arc-monaco";
 import { place } from "@barqjs/arc/style";
-import { For, Show, createEffect, createSignal } from "@barqjs/core";
-import { Activity } from "@barqjs/lucide/icons/activity";
-import { Code2 } from "@barqjs/lucide/icons/code-2";
-import { Copy } from "@barqjs/lucide/icons/copy";
+import { Pane, type SymbolMember, SymbolPage, type SymbolSection } from "@barqjs/arc-workbench";
+import { For, Show, createEffect, createMemo, createSignal } from "@barqjs/core";
 import { Download } from "@barqjs/lucide/icons/download";
+import { FlaskConical } from "@barqjs/lucide/icons/flask-conical";
 import { Play } from "@barqjs/lucide/icons/play";
+import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
-import { ShieldAlert } from "@barqjs/lucide/icons/shield-alert";
+import { Save } from "@barqjs/lucide/icons/save";
+import { NativeSelect, NativeSelectOption } from "@barqjs/ui/native-select";
 
+import { accountSources, circuitSignature, engineArguments, writtenValue } from "../compact/calls.ts";
 import {
   CODEGEN_LANGUAGES,
-  type AuditResultBundle,
   type CallOutcome,
+  type CircuitSpec,
   type CodegenLangId,
-  type ContractProfileReport,
   type ContractSurface,
-  type CoverageSummary,
   type DeployedSummary,
+  type DevAccount,
   type GeneratedBinding,
 } from "../compact/protocol.ts";
 import { downloadBlob } from "../compact/projects.ts";
 import { inspectCompact, returnsNothing } from "../compact/values.ts";
-import { AuditProfileView } from "./AuditProfileView.tsx";
-import { shell } from "../shell.ts";
+import { AuditProfileView, type AuditProfileViewProps } from "./AuditProfileView.tsx";
+import { CallExtras, defaultAnswers } from "./CallExtras.tsx";
 
 export interface ContractPageProps {
   readonly contractName: string;
   readonly surface: ContractSurface | undefined;
   readonly deployed: DeployedSummary | undefined;
-  readonly activeAccount: string;
-  readonly isRemote?: boolean;
-  readonly hasLiveWallet?: boolean;
-  readonly networkLabel?: string;
+  /** The simulator's accounts, whose keys fill a key parameter. */
+  readonly accounts: readonly DevAccount[];
+  /** Who signs: a simulator account, or the connected wallet. */
+  readonly signer: string;
+  readonly isRemote: boolean;
+  readonly hasLiveWallet: boolean;
+  readonly networkLabel: string;
   readonly revision: number;
+  readonly section: string | undefined;
+  readonly onSectionChange: (section: string) => void;
+  readonly member: string | undefined;
+  readonly onMemberChange: (member: string) => void;
+  readonly analysis: Omit<AuditProfileViewProps, "contractName">;
   readonly onDeploy: (contractName: string) => Promise<void>;
   readonly onCallCircuit: (
     address: string,
     circuitName: string,
     args: readonly unknown[],
-    options: { witnesses?: Record<string, unknown>; privateState?: unknown; simulate: boolean },
+    options: { witnesses?: Record<string, unknown>; simulate: boolean },
   ) => Promise<CallOutcome>;
+  /** The run log entry a call made. */
+  readonly runOf: (outcome: CallOutcome) => string | undefined;
+  readonly onShowRun: (entry: string) => void;
   readonly onReadPrivateState: (address: string, account: string) => Promise<unknown>;
   readonly onSavePrivateState: (address: string, account: string, value: unknown) => Promise<void>;
   readonly onCodegen: (contractName: string, lang: CodegenLangId) => Promise<GeneratedBinding>;
-  readonly onAudit: (contractName: string) => Promise<AuditResultBundle>;
-  readonly onProfile: (contractName: string) => Promise<ContractProfileReport>;
-  readonly onCoverage: (address: string) => Promise<CoverageSummary>;
-  readonly onShowRun: (outcome: CallOutcome) => void;
 }
 
+function circuitHead(circuit: CircuitSpec): string {
+  return `(${circuit.arguments.map((a) => `${a.name}: ${a.typeLabel}`).join(", ")}): ${circuit.returnType}`;
+}
+
+/**
+ * A compiled contract on `SymbolPage`: its facts, a call form for each
+ * exported circuit, its ledger, the signer's private state, the typed SDK
+ * and the audit.
+ */
 export function ContractPage(props: ContractPageProps) {
-  const [tab, setTab] = createSignal<string>("circuits");
-  const [selectedCircuit, setSelectedCircuit] = createSignal<string>("");
-  const [argInputs, setArgInputs] = createSignal<Record<string, string>>({});
-  const [witnessInput, setWitnessInput] = createSignal("{}");
   const [lastOutcome, setLastOutcome] = createSignal<CallOutcome | undefined>();
-  const [busy, setBusy] = createSignal(false);
+  const exported = () => (props.surface?.circuits ?? []).filter((c) => c.exported);
 
-  // Private state tab
-  const [privText, setPrivText] = createSignal("null");
-
-  // 9-language SDK codegen tab
-  const [lang, setLang] = createSignal<CodegenLangId>("typescript");
-  const [generated, setGenerated] = createSignal<GeneratedBinding | undefined>();
-  const [codegenErr, setCodegenErr] = createSignal<string | undefined>();
-
-  // Contract-scoped Audit & Profile tab
-  const [audit, setAudit] = createSignal<AuditResultBundle | undefined>();
-  const [profile, setProfile] = createSignal<ContractProfileReport | undefined>();
-  const [coverage, setCoverage] = createSignal<CoverageSummary | undefined>();
-
-  const exportedCircuits = () =>
-    (props.surface?.circuits ?? []).filter((c) => c.exported);
-
-  createEffect(exportedCircuits, (circuits) => {
-    if (circuits.length > 0 && !circuits.some((c) => c.name === selectedCircuit())) {
-      setSelectedCircuit(circuits[0]!.name);
-    }
+  const facts = createMemo((): DescriptionItem[] => {
+    const surface = props.surface;
+    if (surface === undefined) return [];
+    const deployed = props.deployed;
+    return [
+      { id: "network", term: "Network", details: props.networkLabel },
+      ...(deployed === undefined
+        ? [{ id: "address", term: "Address", details: "Not deployed" }]
+        : [
+            {
+              id: "address",
+              term: "Address",
+              details: <HashDisplay value={deployed.address} chars={12} />,
+            },
+            { id: "deployer", term: "Deployed by", details: deployed.deployer },
+            ...(props.isRemote
+              ? []
+              : [{ id: "block", term: "Deployed in block", details: String(deployed.deployedAtBlock) }]),
+            { id: "calls", term: "Calls", details: String(deployed.callCount) },
+          ]),
+      { id: "language", term: "Language", details: `Compact ${surface.languageVersion}` },
+      { id: "compiler", term: "Compiler", details: surface.compilerVersion },
+      { id: "runtime", term: "Runtime", details: surface.runtimeVersion },
+      {
+        id: "shape",
+        term: "Surface",
+        details: `${String(exported().length)} circuits, ${String(surface.ledger.length)} ledger fields, ${String(surface.witnesses.length)} witnesses`,
+      },
+    ];
   });
 
-  const activeCircuitSpec = () =>
-    exportedCircuits().find((c) => c.name === selectedCircuit());
+  const modes = (): InvokeMode[] =>
+    props.isRemote
+      ? [{ id: "call", label: "Prove and submit", icon: <Play />, tone: "primary" }]
+      : [
+          { id: "call", label: `Call as ${props.signer}`, icon: <Play />, tone: "primary" },
+          { id: "simulate", label: "Simulate", icon: <FlaskConical /> },
+        ];
 
-  createEffect(activeCircuitSpec, (spec) => {
-    if (!spec) return;
-    const defaults: Record<string, string> = {};
-    for (const p of spec.arguments) {
-      defaults[p.name] =
-        typeof p.defaultValue === "string"
-          ? p.defaultValue
-          : JSON.stringify(p.defaultValue ?? 0);
-    }
-    setArgInputs(defaults);
-  });
+  function outcomeOf(out: CallOutcome): InvokeOutcome {
+    const entry = props.runOf(out);
+    return {
+      ok: out.ok,
+      title: out.simulated
+        ? out.ok
+          ? "Simulated"
+          : "Simulation"
+        : !out.ok
+          ? "Call"
+          : props.isRemote
+            ? `Submitted to ${props.networkLabel}`
+            : `Called in block ${String(out.blockHeight)}`,
+      ...(out.ok && !returnsNothing(out.result) ? { value: inspectCompact(out.result ?? null) } : {}),
+      ...(out.error === undefined ? {} : { error: out.error }),
+      ...(out.circuitProfile === undefined
+        ? {}
+        : {
+            cost: `k=${String(out.circuitProfile.k)}, ${out.circuitProfile.rows.toLocaleString()} rows`,
+          }),
+      facts: [
+        { id: "sender", term: "Sender", details: out.sender },
+        { id: "took", term: "Took", details: `${String(out.durationMs)} ms` },
+      ],
+      ...(entry === undefined ? {} : { entry }),
+      detail: (
+        <>
+          <Show when={out.dynamicLeaks.length > 0}>
+            <InlineAlert tone="danger" title="A witness reached the public transcript">
+              {out.dynamicLeaks.map((leak) => `[${leak.rule}] ${leak.message}`).join(" ")}
+            </InlineAlert>
+          </Show>
+          <Show when={out.ok && Object.keys(out.ledgerAfter).length > 0}>
+            <ValueInspector
+              aria-label="Ledger"
+              name="ledger"
+              value={inspectCompact(out.ledgerAfter)}
+              compare={inspectCompact(out.ledgerBefore)}
+            />
+          </Show>
+        </>
+      ),
+    };
+  }
 
-  createEffect(
-    () => props.surface,
-    (s) => {
-      if (!s) return;
-      if (s.witnesses.length > 0) {
-        const m: Record<string, unknown> = {};
-        for (const w of s.witnesses) m[w.name] = w.defaultReturn;
-        setWitnessInput(JSON.stringify(m, null, 2));
-      } else {
-        setWitnessInput("{}");
+  function callForm(circuit: CircuitSpec) {
+    const [answers, setAnswers] = createSignal<Record<string, SchemaValue>>(
+      defaultAnswers(props.surface?.witnesses ?? []),
+    );
+    async function invoke(mode: string, args: InvokeArguments): Promise<InvokeOutcome> {
+      const deployed = props.deployed;
+      if (deployed === undefined) {
+        return { ok: false, error: `Deploy ${props.contractName} to call its circuits.` };
       }
-    },
-  );
-
-  const refreshAnalysis = async () => {
-    setBusy(true);
-    try {
-      const [a, p] = await Promise.all([
-        props.onAudit(props.contractName),
-        props.onProfile(props.contractName),
-      ]);
-      setAudit(a);
-      setProfile(p);
-      if (props.deployed) {
-        setCoverage(await props.onCoverage(props.deployed.address));
+      if (props.isRemote && !props.hasLiveWallet) {
+        return { ok: false, error: `Connect a wallet to call circuits on ${props.networkLabel}.` };
       }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  createEffect(
-    () => [props.contractName, props.revision, tab()] as const,
-    ([, , t]) => {
-      if (t === "audit") {
-        void refreshAnalysis();
-      }
-    },
-  );
-
-  createEffect(
-    () => [lang(), props.contractName, tab()] as const,
-    ([l, name, t]) => {
-      if (t !== "codegen") return;
-      setCodegenErr(undefined);
-      void props
-        .onCodegen(name, l)
-        .then((res) => setGenerated(res))
-        .catch((err) => setCodegenErr(err instanceof Error ? err.message : String(err)));
-    },
-  );
-
-  createEffect(
-    () => [props.deployed, props.activeAccount, props.revision, tab()] as const,
-    ([d, acct, , t]) => {
-      if (!d || t !== "private") return;
-      void props.onReadPrivateState(d.address, acct).then((v) => {
-        setPrivText(JSON.stringify(v ?? null, null, 2));
-      });
-    },
-  );
-
-  const parseArg = (raw: string, schemaType?: unknown): unknown => {
-    const trimmed = raw.trim();
-    if (schemaType === "boolean") return trimmed === "true";
-    if (schemaType === "integer") {
-      const n = Number(trimmed);
-      return Number.isFinite(n) ? n : trimmed;
-    }
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      return trimmed;
-    }
-  };
-
-  const invoke = async (simulate: boolean) => {
-    const d = props.deployed;
-    const spec = activeCircuitSpec();
-    if (!d || !spec) {
-      toast.error("Deploy this contract first to call its circuits");
-      return;
-    }
-    let witnesses: Record<string, unknown> | undefined;
-    try {
-      const parsed = JSON.parse(witnessInput() || "{}") as Record<string, unknown>;
-      if (Object.keys(parsed).length > 0) witnesses = parsed;
-    } catch {
-      toast.error("Invalid JSON in Witness Overrides");
-      return;
-    }
-    const args = spec.arguments.map((p) => parseArg(argInputs()[p.name] ?? "", p.schema.type));
-    setBusy(true);
-    try {
-      const out = await props.onCallCircuit(d.address, spec.name, args, {
-        witnesses,
-        simulate,
-      });
+      const out = await props.onCallCircuit(
+        deployed.address,
+        circuit.name,
+        engineArguments(circuit.arguments, args),
+        {
+          ...(Object.keys(answers()).length === 0 ? {} : { witnesses: answers() }),
+          simulate: mode === "simulate",
+        },
+      );
       setLastOutcome(out);
-    } finally {
-      setBusy(false);
+      return outcomeOf(out);
     }
-  };
+    return (
+      <Stack gap={0}>
+        <Show when={props.deployed === undefined}>
+          <div class={place.padded}>
+            <InlineAlert tone="info" title="Not deployed" actions={deployButton()}>
+              {`Deploy ${props.contractName} to call its circuits.`}
+            </InlineAlert>
+          </div>
+        </Show>
+        <InvokeForm
+          signature={circuitSignature(props.contractName, circuit)}
+          modes={modes()}
+          invoke={invoke}
+          sources={(param) => accountSources(param, props.accounts)}
+          raw={{ label: "JSON" }}
+          history={`moonproof-playground:${props.contractName}`}
+          onShowEntry={props.onShowRun}
+          extras={
+            <CallExtras
+              witnesses={props.surface?.witnesses ?? []}
+              answers={answers()}
+              onAnswer={(name, value) => setAnswers({ ...answers(), [name]: value })}
+            />
+          }
+        />
+      </Stack>
+    );
+  }
+
+  function ledgerValue(name: string) {
+    return (
+      <Show
+        when={props.deployed}
+        fallback={
+          <Text size="xs" color="muted" class={place.padded}>
+            Deploy the contract to read its ledger.
+          </Text>
+        }
+      >
+        {(deployed) => (
+          <ValueInspector
+            aria-label={name}
+            name={name}
+            class={place.padded}
+            value={inspectCompact(deployed().ledger[name] ?? null)}
+            compare={
+              lastOutcome()?.ledgerBefore === undefined
+                ? undefined
+                : inspectCompact(lastOutcome()?.ledgerBefore[name] ?? null)
+            }
+          />
+        )}
+      </Show>
+    );
+  }
+
+  function deployButton() {
+    return (
+      <Show when={props.deployed === undefined && (!props.isRemote || props.hasLiveWallet)}>
+        <Button size="sm" onPress={() => void props.onDeploy(props.contractName)}>
+          <Rocket aria-hidden="true" />
+          {props.isRemote ? `Deploy to ${props.networkLabel}` : "Deploy"}
+        </Button>
+      </Show>
+    );
+  }
+
+  const sections = createMemo((): SymbolSection[] => [
+    {
+      id: "circuits",
+      label: "Circuits",
+      members: exported().map(
+        (circuit): SymbolMember => ({
+          id: circuit.name,
+          name: circuit.name,
+          signature: circuitHead(circuit),
+          ...(circuit.pure ? { badges: ["pure"] } : {}),
+          body: () => callForm(circuit),
+        }),
+      ),
+    },
+    {
+      id: "ledger",
+      label: "Ledger",
+      members: (props.surface?.ledger ?? []).map(
+        (field): SymbolMember => ({
+          id: field.name,
+          name: field.name,
+          signature: field.typeLabel,
+          detail: `slot ${String(field.index)}`,
+          badges: [field.kind],
+          body: () => ledgerValue(field.name),
+        }),
+      ),
+    },
+    {
+      id: "private",
+      label: "Private state",
+      content: () => (
+        <PrivateState
+          deployed={props.deployed}
+          account={props.signer}
+          revision={props.revision}
+          onRead={props.onReadPrivateState}
+          onSave={props.onSavePrivateState}
+        />
+      ),
+    },
+    {
+      id: "sdk",
+      label: "SDK",
+      content: () => <TypedSdk contractName={props.contractName} onCodegen={props.onCodegen} />,
+    },
+    {
+      id: "audit",
+      label: "Audit",
+      content: () => <AuditProfileView contractName={props.contractName} {...props.analysis} />,
+    },
+  ]);
 
   return (
-    <div class={shell.pane}>
-      <div class={shell.contractTabHeader}>
-        <div class={shell.rowBetween}>
-          <div class={shell.rowWrap}>
-            <strong style="font-size:14px;">{props.contractName}</strong>
-            <Show when={props.surface}>
-              {(s) => <Badge variant="secondary">Compact {s().languageVersion}</Badge>}
-            </Show>
-            <Show
-              when={props.deployed}
-              fallback={<Badge variant="outline">Compiled · Not Deployed</Badge>}
-            >
-              {(d) => (
-                <>
-                  <Badge variant="default">
-                    0x{d().address.slice(0, 10)}…{d().address.slice(-6)}
-                  </Badge>
-                  <span style="font-size:11px;color:var(--muted-foreground);font-family:var(--font-mono);">
-                    {d().callCount} call(s)
-                    {props.isRemote
-                      ? ` · ${props.networkLabel ?? "Remote"}`
-                      : ` · deployed #${d().deployedAtBlock}`}
-                  </span>
-                </>
-              )}
-            </Show>
-          </div>
-          <Show when={!props.deployed && (!props.isRemote || props.hasLiveWallet)}>
-            <Button size="sm" disabled={busy()} onPress={() => void props.onDeploy(props.contractName)}>
-              <Rocket size={12} />{" "}
-              {props.isRemote ? `Deploy to ${props.networkLabel ?? "Network"}` : "Deploy Now"}
-            </Button>
+    <SymbolPage
+      title={props.contractName}
+      badges={[
+        props.surface === undefined ? "Contract" : `Compact ${props.surface.languageVersion}`,
+        props.deployed === undefined ? "Not deployed" : props.networkLabel,
+      ]}
+      meta={props.deployed === undefined ? undefined : `${String(props.deployed.callCount)} calls`}
+      actions={
+        <>
+          {deployButton()}
+          <Show when={props.deployed}>
+            {(deployed) => (
+              <CopyButton
+                value={deployed().address}
+                label="Copy the contract's address"
+                size="icon-sm"
+                variant="ghost"
+              />
+            )}
           </Show>
-        </div>
-      </div>
+        </>
+      }
+      facts={facts()}
+      sections={sections()}
+      section={props.section}
+      onSectionChange={props.onSectionChange}
+      member={props.member}
+      onMemberChange={props.onMemberChange}
+      storageKey="moonproof-playground-contract"
+      empty={
+        props.surface === undefined
+          ? {
+              heading: "Not compiled",
+              description: `${props.contractName} has no compiled artifact in this workspace.`,
+            }
+          : undefined
+      }
+    />
+  );
+}
 
-      <ResponsiveTabs
-        aria-label="Contract sections"
-        fill
-        selectedKey={tab()}
-        onSelectionChange={(k) => setTab(String(k))}
-        items={[
-          { id: "circuits", label: `Circuits (${exportedCircuits().length})` },
-          { id: "ledger", label: `Ledger ADTs (${props.surface?.ledger.length ?? 0})` },
-          { id: "private", label: "Private State" },
-          { id: "codegen", label: "9-Lang SDK" },
-          { id: "audit", label: "Audit & Profile" },
-        ]}
+interface PrivateStateProps {
+  readonly deployed: DeployedSummary | undefined;
+  readonly account: string;
+  readonly revision: number;
+  readonly onRead: (address: string, account: string) => Promise<unknown>;
+  readonly onSave: (address: string, account: string, value: unknown) => Promise<void>;
+}
+
+/** The signer's private state of the contract, kept on this device and handed to its witnesses. */
+function PrivateState(props: PrivateStateProps) {
+  const [text, setText] = createSignal("null");
+  const read = (deployed: DeployedSummary) =>
+    void props.onRead(deployed.address, props.account).then((value) => {
+      setText(JSON.stringify(value ?? null, null, 2));
+    });
+  createEffect(
+    () => [props.deployed, props.account, props.revision] as const,
+    ([deployed]) => {
+      if (deployed !== undefined) read(deployed);
+    },
+  );
+  return (
+    <Pane
+      title={`Private state of ${props.account}`}
+      actions={
+        <Show when={props.deployed}>
+          {(deployed) => (
+            <>
+              <IconButton label="Read it again" size="sm" onPress={() => read(deployed())}>
+                <RefreshCw />
+              </IconButton>
+              <IconButton
+                label="Save the private state"
+                size="sm"
+                onPress={() => {
+                  const value = text().trim() === "" ? null : writtenValue(text());
+                  void props
+                    .onSave(deployed().address, props.account, value)
+                    .then(() => toast.success(`Saved the private state of ${props.account}`))
+                    .catch((error: unknown) => toast.error(String(error)));
+                }}
+              >
+                <Save />
+              </IconButton>
+            </>
+          )}
+        </Show>
+      }
+    >
+      <Show
+        when={props.deployed !== undefined}
+        fallback={
+          <Text size="xs" color="muted" class={place.padded}>
+            Deploy the contract to keep a private state for it.
+          </Text>
+        }
       >
-        {(activeTabObj) => {
-          const activeTab = activeTabObj.id;
-          if (activeTab === "circuits") {
-            return (
-              <div style="display:grid;grid-template-columns:220px 1fr;height:100%;min-height:0;">
-                <div style="border-right:1px solid var(--border);overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:4px;">
-                  <span class={shell.sectionHeading} style="padding:4px 6px;">
-                    Exported Circuits
-                  </span>
-                  <For each={exportedCircuits()}>
-                    {(c) => (
-                      <button
-                        type="button"
-                        class={`${shell.optionRow} ${
-                          selectedCircuit() === c.name ? shell.optionRowActive : ""
-                        }`}
-                        onClick={() => setSelectedCircuit(c.name)}
-                      >
-                        <div class={shell.optionText}>
-                          <span class={shell.optionTitle}>{c.name}()</span>
-                          <span class={shell.optionDesc}>
-                            {c.arguments.length} arg(s) → {c.returnType}
-                          </span>
-                        </div>
-                      </button>
-                    )}
-                  </For>
-                </div>
+        <MonacoEditor
+          label="Private state"
+          language="json"
+          value={text()}
+          onChange={setText}
+          class={place.fill}
+          flush
+          lineNumbers
+          minHeight="100%"
+          maxHeight="100%"
+        />
+      </Show>
+    </Pane>
+  );
+}
 
-                <div class={shell.scroll} style="padding:14px;display:flex;flex-direction:column;gap:12px;">
-                  <Show
-                    when={activeCircuitSpec()}
-                    fallback={
-                      <EmptyState
-                        placement="section"
-                        icon={<Play />}
-                        heading="Select a circuit"
-                        description="Choose an exported Compact circuit on the left to simulate or invoke it."
-                      />
-                    }
-                  >
-                    {(spec) => (
-                      <>
-                        <Show when={props.isRemote}>
-                          <InlineAlert
-                            tone={props.hasLiveWallet && props.deployed ? "success" : "info"}
-                            title={
-                              props.hasLiveWallet && props.deployed
-                                ? `Live on ${props.networkLabel ?? "Remote Network"} (@moonproof/node)`
-                                : `Connected to ${props.networkLabel ?? "Remote Network"}`
-                            }
-                          >
-                            {props.hasLiveWallet && props.deployed
-                              ? `Calling ${spec().name}() proves via the Proof Server, balances DUST via ${props.activeAccount}, submits to the Midnight node, and waits for Indexer confirmation.`
-                              : `Connect your In-App Moonproof Wallet or browser extension and deploy/join this contract to invoke real on-chain circuits on ${props.networkLabel ?? "this network"}.`}
-                          </InlineAlert>
-                        </Show>
-                        <div class={shell.rowBetween}>
-                          <div>
-                            <strong style="font-family:var(--font-mono);font-size:13px;">
-                              circuit {spec().name}(
-                              {spec()
-                                .arguments.map((a) => `${a.name}: ${a.typeLabel}`)
-                                .join(", ")}
-                              ): {spec().returnType}
-                            </strong>
-                          </div>
-                          <div class={shell.rowWrap}>
-                            <Show when={!props.isRemote}>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy() || !props.deployed}
-                                onPress={() => void invoke(true)}
-                              >
-                                Simulate
-                              </Button>
-                            </Show>
-                            <Button
-                              size="sm"
-                              disabled={
-                                busy() ||
-                                !props.deployed ||
-                                Boolean(props.isRemote && !props.hasLiveWallet)
-                              }
-                              onPress={() => void invoke(false)}
-                              data-testid={`call-circuit-${spec().name}`}
-                            >
-                              <Play size={12} />{" "}
-                              {busy()
-                                ? props.isRemote
-                                  ? "Proving & Submitting…"
-                                  : "Calling…"
-                                : `Call as ${props.activeAccount}`}
-                            </Button>
-                          </div>
-                        </div>
+interface TypedSdkProps {
+  readonly contractName: string;
+  readonly onCodegen: (contractName: string, lang: CodegenLangId) => Promise<GeneratedBinding>;
+}
 
-                        <Show when={spec().arguments.length > 0}>
-                          <div style="display:flex;flex-direction:column;gap:8px;">
-                            <span class={shell.sectionHeading}>Arguments</span>
-                            <For each={spec().arguments}>
-                              {(p) => (
-                                <div style="display:flex;flex-direction:column;gap:3px;">
-                                  <label style="font-size:11px;font-family:var(--font-mono);color:var(--muted-foreground);">
-                                    {p.name}: {p.typeLabel}
-                                  </label>
-                                  <Input
-                                    size="sm"
-                                    value={argInputs()[p.name] ?? ""}
-                                    onInput={(e) => {
-                                      const v = (e.currentTarget as HTMLInputElement).value;
-                                      setArgInputs((prev) => ({ ...prev, [p.name]: v }));
-                                    }}
-                                  />
-                                </div>
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-
-                        <Show when={(props.surface?.witnesses.length ?? 0) > 0}>
-                          <div style="display:flex;flex-direction:column;gap:4px;">
-                            <span class={shell.sectionHeading}>Witness Overrides (JSON)</span>
-                            <textarea
-                              class={shell.codeTextarea}
-                              style="min-height:4rem;"
-                              value={witnessInput()}
-                              onInput={(e) => setWitnessInput(e.currentTarget.value)}
-                            />
-                          </div>
-                        </Show>
-
-                        <Show when={lastOutcome()}>
-                          {(out) => (
-                            <div class={shell.card}>
-                              <div class={shell.rowBetween}>
-                                <div class={shell.rowWrap}>
-                                  <Badge variant={out().ok ? "secondary" : "destructive"}>
-                                    {out().ok
-                                      ? out().simulated
-                                        ? "SIMULATED OK"
-                                        : "EXECUTED OK"
-                                      : "REVERTED"}
-                                  </Badge>
-                                  <span style="font-size:12px;font-family:var(--font-mono);">
-                                    {out().circuit}() · block #{out().blockHeight}
-                                  </span>
-                                  <Show when={out().circuitProfile}>
-                                    {(p) => (
-                                      <Badge variant="outline">
-                                        k={p().k} · {p().rows} rows ({p().utilizationPct.toFixed(1)}%)
-                                      </Badge>
-                                    )}
-                                  </Show>
-                                </div>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onPress={() => props.onShowRun(out())}
-                                >
-                                  <Activity size={12} /> Show run and trace
-                                </Button>
-                              </div>
-
-                              <Show when={out().dynamicLeaks.length > 0}>
-                                <InlineAlert
-                                  tone="danger"
-                                  title="Dynamic Witness Leak Detected (MP001-DYNAMIC)"
-                                >
-                                  {out().dynamicLeaks.map((l) => l.message).join(" ")}
-                                </InlineAlert>
-                              </Show>
-
-                              <Show when={out().error}>
-                                {(err) => <InlineAlert tone="danger">{err()}</InlineAlert>}
-                              </Show>
-
-                              <Show when={out().ok}>
-                                <Show when={!returnsNothing(out().result)}>
-                                  <ValueInspector
-                                    aria-label="Return value"
-                                    name="return"
-                                    value={inspectCompact(out().result ?? null)}
-                                  />
-                                </Show>
-                                <ValueInspector
-                                  aria-label="Ledger"
-                                  name="ledger"
-                                  value={inspectCompact(out().ledgerAfter)}
-                                  compare={inspectCompact(out().ledgerBefore)}
-                                />
-                              </Show>
-                            </div>
-                          )}
-                        </Show>
-                      </>
-                    )}
-                  </Show>
-                </div>
-              </div>
-            );
-          }
-
-          if (activeTab === "ledger") {
-            return (
-              <div class={shell.scroll} style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-                <Show
-                  when={(props.surface?.ledger.length ?? 0) > 0}
-                  fallback={
-                    <EmptyState
-                      placement="section"
-                      icon={<ShieldAlert />}
-                      heading="No public ledger fields"
-                      description="This contract does not declare any on-chain ledger ADTs."
-                    />
+/** The contract's typed SDK in one of the codegen's languages. */
+function TypedSdk(props: TypedSdkProps) {
+  const [lang, setLang] = createSignal<CodegenLangId>("typescript");
+  const [generated, setGenerated] = createSignal<GeneratedBinding | undefined>();
+  const [failure, setFailure] = createSignal<string | undefined>();
+  createEffect(
+    () => [lang(), props.contractName] as const,
+    ([language, name]) => {
+      setFailure(undefined);
+      void props
+        .onCodegen(name, language)
+        .then(setGenerated)
+        .catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
+    },
+  );
+  return (
+    <Pane
+      title={generated()?.filename ?? "Typed SDK"}
+      actions={
+        <>
+          <NativeSelect
+            aria-label="Language"
+            size="sm"
+            value={lang()}
+            onChange={(event: Event) =>
+              setLang((event.currentTarget as HTMLSelectElement).value as CodegenLangId)
+            }
+          >
+            <For each={CODEGEN_LANGUAGES}>
+              {(item) => <NativeSelectOption value={item.id}>{item.label}</NativeSelectOption>}
+            </For>
+          </NativeSelect>
+          <Show when={generated()}>
+            {(gen) => (
+              <>
+                <CopyButton value={gen().source} label={`Copy ${gen().filename}`} size="icon-sm" variant="ghost" />
+                <IconButton
+                  label={`Download ${gen().filename}`}
+                  size="sm"
+                  onPress={() =>
+                    downloadBlob(new Blob([gen().source], { type: "text/plain" }), gen().filename)
                   }
                 >
-                  <For each={props.surface?.ledger ?? []}>
-                    {(f) => {
-                      const val = () => props.deployed?.ledger?.[f.name];
-                      const prev = () => {
-                        const before = lastOutcome()?.ledgerBefore;
-                        return before === undefined ? undefined : inspectCompact(before[f.name] ?? null);
-                      };
-                      return (
-                        <div class={shell.card}>
-                          <div class={shell.rowBetween}>
-                            <div class={shell.rowWrap}>
-                              <strong style="font-family:var(--font-mono);font-size:13px;">
-                                {f.name}
-                              </strong>
-                              <Badge variant="secondary">{f.typeLabel}</Badge>
-                            </div>
-                            <span style="font-size:11px;color:var(--muted-foreground);">
-                              slot #{f.index}
-                            </span>
-                          </div>
-                          <Show
-                            when={props.deployed}
-                            fallback={
-                              <Text size="xs" color="muted">
-                                Deploy the contract to read its ledger.
-                              </Text>
-                            }
-                          >
-                            <ValueInspector
-                              aria-label={f.name}
-                              name={f.name}
-                              value={inspectCompact(val() ?? null)}
-                              compare={prev()}
-                            />
-                          </Show>
-                        </div>
-                      );
-                    }}
-                  </For>
-                </Show>
-              </div>
-            );
-          }
-
-          if (activeTab === "private") {
-            return (
-              <div class={shell.scroll} style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-                <div class={shell.rowBetween}>
-                  <div>
-                    <strong style="font-size:13px;">
-                      Local Private State — account `{props.activeAccount}`
-                    </strong>
-                    <Text size="xs" color="muted">
-                      Private state stays strictly client-side and is threaded into Compact witness callbacks.
-                    </Text>
-                  </div>
-                  <Button
-                    size="sm"
-                    disabled={!props.deployed}
-                    onPress={async () => {
-                      if (!props.deployed) return;
-                      try {
-                        const parsed = JSON.parse(privText() || "null");
-                        await props.onSavePrivateState(
-                          props.deployed.address,
-                          props.activeAccount,
-                          parsed,
-                        );
-                        toast.success(`Saved private state for ${props.activeAccount}`);
-                      } catch {
-                        toast.error("Invalid JSON for private state");
-                      }
-                    }}
-                  >
-                    Save Private State
-                  </Button>
-                </div>
-                <textarea
-                  class={shell.codeTextarea}
-                  style="min-height:14rem;"
-                  value={privText()}
-                  onInput={(e) => setPrivText(e.currentTarget.value)}
-                />
-              </div>
-            );
-          }
-
-          if (activeTab === "codegen") {
-            return (
-              <div class={shell.pane}>
-                <div class={shell.panelToolbar} style="padding:6px 10px;flex-wrap:wrap;">
-                  <div class={shell.rowWrap}>
-                    <For each={CODEGEN_LANGUAGES}>
-                      {(item) => (
-                        <Button
-                          size="sm"
-                          variant={lang() === item.id ? "default" : "ghost"}
-                          onPress={() => setLang(item.id)}
-                          data-testid={`codegen-lang-${item.id}`}
-                        >
-                          {item.label}
-                        </Button>
-                      )}
-                    </For>
-                  </div>
-                  <Show when={generated()}>
-                    {(gen) => (
-                      <div class={shell.rowWrap}>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onPress={() => {
-                            void navigator.clipboard?.writeText(gen().source);
-                            toast.success(`Copied ${gen().filename}`);
-                          }}
-                        >
-                          <Copy size={12} /> Copy
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            downloadBlob(
-                              new Blob([gen().source], { type: "text/plain" }),
-                              gen().filename,
-                            );
-                          }}
-                        >
-                          <Download size={12} /> {gen().filename}
-                        </Button>
-                      </div>
-                    )}
-                  </Show>
-                </div>
-                <div style="flex:1;min-height:0;display:flex;flex-direction:column;">
-                  <Show when={codegenErr()}>
-                    {(err) => (
-                      <div style="padding:12px;">
-                        <InlineAlert tone="danger" title="Codegen Error">
-                          {err()}
-                        </InlineAlert>
-                      </div>
-                    )}
-                  </Show>
-                  <Show
-                    when={generated()}
-                    fallback={
-                      <EmptyState
-                        placement="section"
-                        icon={<Code2 />}
-                        heading="Generating typed SDK…"
-                        description="Running moonproof-codegen in browser WebAssembly."
-                      />
-                    }
-                  >
-                    {(gen) => (
-                      <MonacoEditor
-                        label={gen().filename}
-                        language={gen().monacoLanguage}
-                        value={gen().source}
-                        readOnly
-                        class={place.fill}
-                        flush
-                        lineNumbers
-                        folding
-                        minHeight="100%"
-                        maxHeight="100%"
-                      />
-                    )}
-                  </Show>
-                </div>
-              </div>
-            );
-          }
-
-          return (
-            <AuditProfileView
-              contractName={props.contractName}
-              audit={audit()}
-              profile={profile()}
-              coverage={coverage()}
-              dynamicLeaks={lastOutcome()?.dynamicLeaks ?? []}
-              busy={busy()}
-              onRefresh={() => void refreshAnalysis()}
-            />
-          );
-        }}
-      </ResponsiveTabs>
-    </div>
+                  <Download />
+                </IconButton>
+              </>
+            )}
+          </Show>
+        </>
+      }
+    >
+      <Show when={failure()}>
+        {(message) => (
+          <div class={place.padded}>
+            <InlineAlert tone="danger" title="The SDK could not be generated">
+              {message()}
+            </InlineAlert>
+          </div>
+        )}
+      </Show>
+      <Show when={generated()}>
+        {(gen) => (
+          <MonacoEditor
+            label={gen().filename}
+            language={gen().monacoLanguage}
+            value={gen().source}
+            readOnly
+            class={place.fill}
+            flush
+            lineNumbers
+            folding
+            minHeight="100%"
+            maxHeight="100%"
+          />
+        )}
+      </Show>
+    </Pane>
   );
 }
