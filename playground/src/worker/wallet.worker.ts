@@ -9,7 +9,7 @@ import { serveSession } from "@barqjs/primitives/worker";
 import type { CallOutcome, ContractSurface } from "../compact/protocol.ts";
 import type { RemoteNetworkTarget } from "../compact/remote.ts";
 
-interface OpenInApp {
+interface OpenDevWallet {
   profile: { id: string; name: string; kind: "seed" | "mnemonic"; secret: string };
   target: RemoteNetworkTarget;
   projectId: string;
@@ -140,7 +140,7 @@ function normalizeSdkValue(value: unknown): unknown {
 
 async function readSnapshot() {
   if (!walletHandle || !activeTarget) {
-    throw new Error("In-app wallet is not open in worker.");
+    throw new Error("No dev wallet key is open in the worker.");
   }
   const rawUnshielded = await walletHandle.getUnshieldedAddress();
   const unshieldedAddress =
@@ -184,7 +184,7 @@ async function readSnapshot() {
   }
 
   return {
-    source: "in-app" as const,
+    source: "dev-wallet" as const,
     walletId: activeWalletId,
     name: activeWalletName,
     networkId: activeTarget.networkId,
@@ -233,7 +233,7 @@ function wrapWitnesses(witnesses?: Record<string, unknown>) {
 }
 
 const api = {
-  async openInApp(params: OpenInApp) {
+  async openDevWallet(params: OpenDevWallet) {
     const sdk = await getSdk();
     const { target, profile } = params;
     activeOrigin = params.origin.replace(/\/$/, "");
@@ -427,7 +427,7 @@ const api = {
       const traceLines = [
         `[REMOTE ${activeTarget.label}] ${entry.contractName}.${circuitName}()`,
         `  Contract: 0x${addr}`,
-        `  Sender:   ${activeWalletName} (in-app worker)`,
+        `  Sender:   ${activeWalletName} (dev wallet)`,
         ...(txHash ? [`  Tx Hash:  ${txHash}`] : []),
         ...(blockHeight ? [`  Block:    #${blockHeight}`] : []),
         `  Prover:   ${activeProofServerUrl}`,

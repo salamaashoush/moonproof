@@ -1,5 +1,5 @@
 /**
- * Bridges the Playground's real In-App WASM Worker Wallet, Local Simulator
+ * Bridges the playground's dev wallet (its keys synced in a worker), Local Simulator
  * accounts, CAIP-372 `window.midnight` browser extensions, and Moonproof
  * Desktop loopback (`127.0.0.1:6301`) into a single standard
  * `MidnightWalletRegistry` (`@moonproof/sdk/wallet`).
@@ -18,7 +18,7 @@ import {
 
 import {
   cancelPendingWalletConnect,
-  type InAppWalletProfile,
+  type DevWalletKey,
   type LiveWalletSession,
   type LiveWalletSnapshot,
 } from "./live-sdk.ts";
@@ -34,11 +34,11 @@ export interface PlaygroundWalletHost {
   getActiveSimulatorAccount(): string;
   selectSimulatorAccount(name: string): void;
   createSimulatorAccount(): Promise<DevAccount>;
-  getVault(): readonly InAppWalletProfile[];
-  createVaultWallet(name?: string): Promise<InAppWalletProfile>;
+  getVault(): readonly DevWalletKey[];
+  createVaultWallet(name?: string): Promise<DevWalletKey>;
   getLiveSession(): LiveWalletSession | undefined;
   getLiveWallet(): LiveWalletSnapshot | undefined;
-  connectInAppWallet(profile: InAppWalletProfile): Promise<LiveWalletSession>;
+  connectDevWallet(profile: DevWalletKey): Promise<LiveWalletSession>;
   connectExtensionWallet(key: string): Promise<LiveWalletSession>;
   disconnectLiveWallet(): void;
 }
@@ -49,7 +49,7 @@ export function liveSessionToWalletTransport(session: LiveWalletSession): Wallet
     Promise.reject(new Error(`${method}() is not supported by ${session.name} in browser mode.`));
 
   return {
-    name: session.source === "in-app" ? "in-process" : "injected",
+    name: session.source === "dev-wallet" ? "in-process" : "injected",
     async getConfiguration() {
       return {
         indexerUri: session.target.indexerUrl,
@@ -99,7 +99,7 @@ export function liveSessionToWalletTransport(session: LiveWalletSession): Wallet
     async balanceUnsealedTransaction(tx: string, options?: { payFees?: boolean }) {
       const res = await session.walletHandle.balanceUnsealedTransaction(
         tx,
-        session.source === "in-app" ? true : (options ?? { payFees: true }),
+        session.source === "dev-wallet" ? true : (options ?? { payFees: true }),
       );
       return typeof res === "string" ? { tx: res } : (res as { tx: string });
     },
@@ -190,9 +190,9 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
   syncFromHost(): void;
   dispose(): void;
 } {
-  const inAppAdapter: MidnightWalletAdapter = {
-    id: "moonproof-in-app",
-    name: "Moonproof In-App Wallet",
+  const devWalletAdapter: MidnightWalletAdapter = {
+    id: "moonproof-dev-wallet",
+    name: "Playground Dev Wallet",
     kind: "embedded",
     rdns: "com.moonproof.playground",
     apiVersion: "4.1.0",
@@ -262,7 +262,7 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
         (options?.accountId ? vault.find((p) => p.id === options.accountId) : undefined) ??
         vault[0] ??
         (await host.createVaultWallet());
-      const sess = await host.connectInAppWallet(chosen);
+      const sess = await host.connectDevWallet(chosen);
       return liveSessionToWalletTransport(sess);
     },
     cancelConnect() {
@@ -299,20 +299,20 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
     };
   });
 
-  const registry = new MidnightWalletRegistry([inAppAdapter, ...ecosystemAdapters], {
+  const registry = new MidnightWalletRegistry([devWalletAdapter, ...ecosystemAdapters], {
     discover: true,
     includeBuiltins: false,
     storage: null,
   });
 
-  // Announce the Playground In-App Wallet on `window.midnight["moonproof-playground"]`
+  // Announce the playground's dev wallet on `window.midnight["moonproof-playground"]`
   // per CAIP-372 so standard Midnight dApps inspecting `window.midnight` also find it.
   const stopAnnounce = announceMidnightProvider("moonproof-playground", {
-    name: "Moonproof In-App Wallet",
+    name: "Playground Dev Wallet",
     rdns: "com.moonproof.playground",
     apiVersion: "4.1.0",
     connect: async (networkId: string) => {
-      const transport = await inAppAdapter.connect(networkId);
+      const transport = await devWalletAdapter.connect(networkId);
       return transport as unknown as Record<string, unknown>;
     },
   });
@@ -350,7 +350,7 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
       };
       registry.syncExternalConnection({
         connected: true,
-        walletId: "moonproof-in-app",
+        walletId: "moonproof-dev-wallet",
         transport,
         networkId: "simulator",
         configuration: {
@@ -383,7 +383,7 @@ export function createPlaygroundWalletRegistry(host: PlaygroundWalletHost): {
     const transport = getLiveTransport(sess);
     registry.syncExternalConnection({
       connected: true,
-      walletId: sess.source === "in-app" ? "moonproof-in-app" : sess.walletId,
+      walletId: sess.source === "dev-wallet" ? "moonproof-dev-wallet" : sess.walletId,
       transport,
       networkId: sess.target.networkId,
       configuration: {

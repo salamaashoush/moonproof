@@ -20,7 +20,7 @@ import {
   probeProofServer,
   randomSeedHex,
   remoteInstanceToSummary,
-  type InAppWalletProfile,
+  type DevWalletKey,
   type LiveWalletSnapshot,
   type ProofServerProbeResult,
   type RemoteDeployedInstance,
@@ -90,7 +90,7 @@ export function moonproofDomain(
   const [remoteStatus, setRemoteStatus] = createSignal<RemoteNetworkStatus | undefined>();
   const [discoveredWallets, setDiscoveredWallets] = createSignal<DiscoveredMidnightWallet[]>([]);
   const [walletPickerOpen, setWalletPickerOpen] = createSignal(false);
-  const [vault, setVault] = persisted<readonly InAppWalletProfile[]>(
+  const [vault, setVault] = persisted<readonly DevWalletKey[]>(
     WALLET_VAULT_KEY,
     initialWalletVault(),
   );
@@ -292,18 +292,18 @@ export function moonproofDomain(
     }
   };
 
-  const connectInAppWallet = async (profile: InAppWalletProfile): Promise<LiveWalletSession> => {
+  const connectDevWallet = async (profile: DevWalletKey): Promise<LiveWalletSession> => {
     const t = target();
     if (t.kind !== "remote") {
       throw new Error(
-        "Switch to a remote Midnight network (Local Dev Harness, Preview, etc.) to sync an in-app wallet.",
+        "Switch to a remote Midnight network (Local Dev Harness, Preview, etc.) to sync a dev wallet key.",
       );
     }
     disconnectLiveWallet();
     setWalletBusy(true);
     try {
-      log("info", `Opening In-App Moonproof Wallet "${profile.name}" on ${t.label} (syncing in Web Worker)…`);
-      const sess = await LiveWalletSession.openInApp(
+      log("info", `Opening Playground Dev Wallet "${profile.name}" on ${t.label} (syncing in Web Worker)…`);
+      const sess = await LiveWalletSession.openDevWallet(
         profile,
         t,
         blockfrostKey(t.networkId),
@@ -320,7 +320,7 @@ export function moonproofDomain(
       return sess;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      log("error", `In-app wallet sync failed: ${msg}`);
+      log("error", `Dev wallet sync failed: ${msg}`);
       toast.error(msg);
       throw err;
     } finally {
@@ -328,18 +328,18 @@ export function moonproofDomain(
     }
   };
 
-  const createInAppWallet = async (
+  const createDevWalletKey = async (
     name: string,
     kind: "seed" | "mnemonic",
     secret?: string,
     autoConnect = true,
-  ): Promise<InAppWalletProfile> => {
+  ): Promise<DevWalletKey> => {
     let resolvedSecret = secret?.trim();
     if (!resolvedSecret) {
       resolvedSecret =
         kind === "mnemonic" ? await session.call("generateMnemonic", [24]) : randomSeedHex();
     }
-    const profile: InAppWalletProfile = {
+    const profile: DevWalletKey = {
       id: `wallet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       kind,
@@ -347,14 +347,14 @@ export function moonproofDomain(
       createdAt: Date.now(),
     };
     setVault([...vault(), profile]);
-    toast.success(`Saved in-app wallet "${name}"`);
+    toast.success(`Saved dev wallet key "${name}"`);
     if (autoConnect && target().kind === "remote") {
-      await connectInAppWallet(profile).catch(() => {});
+      await connectDevWallet(profile).catch(() => {});
     }
     return profile;
   };
 
-  const deleteInAppWallet = (id: string) => {
+  const deleteDevWalletKey = (id: string) => {
     if (liveWallet()?.walletId === id) {
       disconnectLiveWallet();
     }
@@ -395,7 +395,7 @@ export function moonproofDomain(
     }
   };
 
-  // Unified Midnight Wallet Registry (`@moonproof/sdk/wallet`) bridging In-App Worker Wallet,
+  // Unified Midnight Wallet Registry (`@moonproof/sdk/wallet`) bridging the dev wallet,
   // Local Simulator, CAIP-372 browser extensions (`window.midnight`), and Moonproof Desktop.
   const playgroundWallet = createPlaygroundWalletRegistry({
     getTarget: () => untrack(target),
@@ -412,10 +412,10 @@ export function moonproofDomain(
     },
     getVault: () => untrack(vault),
     createVaultWallet: (label) =>
-      createInAppWallet(label ?? `Wallet ${untrack(vault).length + 1}`, "seed", undefined, false),
+      createDevWalletKey(label ?? `Wallet ${untrack(vault).length + 1}`, "seed", undefined, false),
     getLiveSession: () => untrack(liveSession),
     getLiveWallet: () => untrack(liveWallet),
-    connectInAppWallet: (profile) => connectInAppWallet(profile),
+    connectDevWallet: (profile) => connectDevWallet(profile),
     connectExtensionWallet: (key) => connectExtensionWallet(key),
     disconnectLiveWallet,
   });
@@ -496,7 +496,7 @@ export function moonproofDomain(
     const sess = liveSession();
     const surf = compiled().find((c) => c.name === contractName);
     if (!sess) {
-      throw new Error("Connect your In-App Moonproof Wallet or browser extension first.");
+      throw new Error("Connect your Playground Dev Wallet or browser extension first.");
     }
     if (!surf) {
       throw new Error(`Contract "${contractName}" is not compiled.`);
@@ -967,7 +967,7 @@ export function moonproofDomain(
       return found.ledger;
     },
     wallet: async (networkId) => {
-      const wallet = playgroundWallet.registry.get("moonproof-in-app");
+      const wallet = playgroundWallet.registry.get("moonproof-dev-wallet");
       if (wallet === undefined) throw new Error("The playground has no wallet.");
       return wallet.connect(networkId);
     },
@@ -1075,7 +1075,7 @@ export function moonproofDomain(
 
   const chooseAccountOption = (choice: AccountChoice) => {
     if (choice.kind === "account") setActiveAccount(choice.name);
-    else if (choice.kind === "vault") void connectInAppWallet(choice.profile).catch(() => {});
+    else if (choice.kind === "vault") void connectDevWallet(choice.profile).catch(() => {});
     else void connectExtensionWallet(choice.key).catch(() => {});
   };
 
@@ -1099,7 +1099,7 @@ export function moonproofDomain(
   async function chooseAccount(): Promise<void> {
     const choices = accountChoices();
     const id = await quickPick({
-      title: choices.target.kind === "local" ? "Choose account" : "Connect a wallet",
+      title: choices.target.kind === "local" ? "Choose account" : "Choose a dev wallet key",
       value: accountValue(choices),
       groups: accountGroups(choices),
     });
@@ -1317,9 +1317,9 @@ export function moonproofDomain(
     selectNetworkTarget,
     probeActiveRemote,
     probeActiveProofServer,
-    connectInAppWallet,
-    createInAppWallet,
-    deleteInAppWallet,
+    connectDevWallet,
+    createDevWalletKey,
+    deleteDevWalletKey,
     connectExtensionWallet,
     disconnectLiveWallet,
     syncLiveWallet,

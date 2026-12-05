@@ -17,7 +17,7 @@ import { Wallet } from "@barqjs/lucide/icons/wallet";
 import { dustText, nightText } from "@moonproof/wallet";
 
 import {
-  type InAppWalletProfile,
+  type DevWalletKey,
   type LiveWalletSnapshot,
 } from "../compact/live-sdk.ts";
 import type { DevAccount } from "../compact/protocol.ts";
@@ -27,7 +27,7 @@ export interface AccountChoices {
   readonly target: NetworkTarget;
   readonly accounts: readonly DevAccount[];
   readonly activeAccount: string;
-  readonly vault: readonly InAppWalletProfile[];
+  readonly vault: readonly DevWalletKey[];
   readonly discoveredWallets: readonly DiscoveredMidnightWallet[];
   readonly liveWallet: LiveWalletSnapshot | undefined;
   readonly walletBusy: boolean;
@@ -36,7 +36,7 @@ export interface AccountChoices {
 /** What a choice of the account picker or its quick pick does. */
 export type AccountChoice =
   | { readonly kind: "account"; readonly name: string }
-  | { readonly kind: "vault"; readonly profile: InAppWalletProfile }
+  | { readonly kind: "vault"; readonly profile: DevWalletKey }
   | { readonly kind: "extension"; readonly key: string };
 
 /** The simulator's accounts, or on a Midnight network the wallets that can connect to it. */
@@ -61,7 +61,7 @@ export function accountGroups(choices: AccountChoices): ContextGroup[] {
   const groups: ContextGroup[] = [
     {
       id: "vault",
-      label: "In-app wallets",
+      label: "Dev wallet keys",
       options: choices.vault.map((profile) => ({
         id: `vault:${profile.id}`,
         label: profile.name,
@@ -94,7 +94,7 @@ export function accountValue(choices: AccountChoices): string | undefined {
   if (choices.target.kind === "local") return `account:${choices.activeAccount}`;
   const live = choices.liveWallet;
   if (live === undefined) return undefined;
-  return live.source === "in-app" ? `vault:${live.walletId}` : `extension:${live.walletId}`;
+  return live.source === "dev-wallet" ? `vault:${live.walletId}` : `extension:${live.walletId}`;
 }
 
 /** What an option id chooses. */
@@ -142,7 +142,7 @@ export function AccountPicker(props: AccountPickerProps) {
     }
     const live = props.liveWallet;
     return {
-      label: live?.name ?? (props.walletBusy ? "Syncing wallet…" : "Connect a wallet"),
+      label: live?.name ?? (props.walletBusy ? "Syncing wallet…" : "Dev wallet"),
       icon:
         live === undefined ? (
           <Wallet aria-hidden="true" />
@@ -169,7 +169,7 @@ export function AccountPicker(props: AccountPickerProps) {
             name={props.liveWallet.name}
             address={props.liveWallet.unshieldedAddress}
             copyLabel="Copy the unshielded address"
-            status={props.liveWallet.source === "in-app" ? "In-app wallet" : "Browser extension"}
+            status={props.liveWallet.source === "dev-wallet" ? "Dev wallet" : "Browser extension"}
             balance={nightText(props.liveWallet.nightBalance)}
             unit="NIGHT"
             detail={<Amount value={dustText(props.liveWallet.dustBalance)} unit="DUST" />}
@@ -204,7 +204,7 @@ export function AccountPicker(props: AccountPickerProps) {
           </Show>
           <Button size="xs" variant="ghost" onPress={props.onManage}>
             <Settings2 aria-hidden="true" />
-            Manage wallets
+            Manage
           </Button>
         </Inline>
       }

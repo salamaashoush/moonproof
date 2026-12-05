@@ -29,7 +29,7 @@ export interface PreviewHost {
   ledgerLive(address: string): Promise<Record<string, unknown>>;
   /** The playground's own wallet, connected on `networkId`. */
   wallet(networkId: string): Promise<WalletTransport>;
-  /** The name the reader knows the signing wallet by: an account, an in-app wallet. */
+  /** The name the reader knows the signing wallet by: an account, a dev wallet key. */
   walletName(): string;
   /** Where the preview runs, as a request names its page. */
   readonly origin: string;

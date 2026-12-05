@@ -14,7 +14,7 @@ export interface ReviewContext {
   /** The preview's origin, which the dApp runs on. */
   readonly origin: string;
   readonly network: string;
-  /** The playground's wallet that signs: `alice`, an in-app wallet's name. */
+  /** The playground's wallet that signs: `alice`, a dev wallet key's name. */
   readonly wallet: string;
 }
 

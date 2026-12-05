@@ -242,7 +242,7 @@ function Playground() {
           onOpenWallet={() => mp.setWalletPickerOpen(true)}
           onQuickConnectGenesis={async () => {
             const genesis = mp.vault().find((p) => p.isGenesis) ?? mp.vault()[0];
-            if (genesis) await mp.connectInAppWallet(genesis);
+            if (genesis) await mp.connectDevWallet(genesis);
           }}
           onDeploy={(name, args, priv, wit) => mp.deployOn(name, args, priv, wit)}
           onJoinRemote={async (name, addr, priv, wit) => {
@@ -302,9 +302,9 @@ function Playground() {
             mp.setActiveAccount(acct.name);
           }}
           onGenerateMnemonic={() => mp.session.call("generateMnemonic", [24])}
-          onConnectInAppWallet={(p) => mp.connectInAppWallet(p).then(() => {}, () => {})}
-          onCreateInAppWallet={(n, k, s, a) => mp.createInAppWallet(n, k, s, a).then(() => {})}
-          onDeleteInAppWallet={mp.deleteInAppWallet}
+          onConnectDevWallet={(p) => mp.connectDevWallet(p).then(() => {}, () => {})}
+          onCreateDevWalletKey={(n, k, s, a) => mp.createDevWalletKey(n, k, s, a).then(() => {})}
+          onDeleteDevWalletKey={mp.deleteDevWalletKey}
           onSyncLiveWallet={mp.syncLiveWallet}
           onSendLiveTransfer={mp.sendLiveTransfer}
           onConnectExtensionWallet={(k) => mp.connectExtensionWallet(k).then(() => {}, () => {})}

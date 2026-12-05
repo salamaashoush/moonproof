@@ -31,7 +31,7 @@ import { Unlink } from "@barqjs/lucide/icons/unlink";
 import { dustText, nightText } from "@moonproof/wallet";
 
 import {
-  type InAppWalletProfile,
+  type DevWalletKey,
   type LiveWalletSnapshot,
 } from "../compact/live-sdk.ts";
 import type { DevAccount } from "../compact/protocol.ts";
@@ -41,7 +41,7 @@ export interface WalletViewProps {
   readonly target: NetworkTarget;
   readonly accounts: readonly DevAccount[];
   readonly activeAccount: string;
-  readonly vault: readonly InAppWalletProfile[];
+  readonly vault: readonly DevWalletKey[];
   readonly liveWallet: LiveWalletSnapshot | undefined;
   readonly walletBusy: boolean;
   readonly discoveredWallets: readonly DiscoveredMidnightWallet[];
@@ -51,14 +51,14 @@ export interface WalletViewProps {
   readonly onTransfer: (from: string, to: string, amount: number) => Promise<void>;
   readonly onCreateAccount: (name: string, mnemonic?: string) => Promise<void>;
   readonly onGenerateMnemonic: () => Promise<string>;
-  readonly onConnectInAppWallet: (profile: InAppWalletProfile) => Promise<void>;
-  readonly onCreateInAppWallet: (
+  readonly onConnectDevWallet: (profile: DevWalletKey) => Promise<void>;
+  readonly onCreateDevWalletKey: (
     name: string,
     kind: "seed" | "mnemonic",
     secret?: string,
     autoConnect?: boolean,
   ) => Promise<void>;
-  readonly onDeleteInAppWallet: (id: string) => void;
+  readonly onDeleteDevWalletKey: (id: string) => void;
   readonly onSyncLiveWallet: () => Promise<void>;
   readonly onSendLiveTransfer: (
     kind: "unshielded" | "shielded",
@@ -86,7 +86,7 @@ function keyFacts(items: readonly { id: string; term: string; value: string }[])
 
 /**
  * The Midnight Wallet view: the simulator's accounts, or on a Midnight
- * network the wallet connected to it, the in-app wallets and the browser's
+ * network the wallet connected to it, the dev wallet's keys and the browser's
  * extensions. Transfers and new accounts are forms that say why they failed.
  */
 export function WalletView(props: WalletViewProps) {
@@ -137,7 +137,7 @@ export function WalletView(props: WalletViewProps) {
           }
           await props.onCreateAccount(name, secret);
         } else {
-          await props.onCreateInAppWallet(
+          await props.onCreateDevWalletKey(
             name === "" ? `Wallet ${String(props.vault.length + 1)}` : name,
             value.kind === "seed" ? "seed" : "mnemonic",
             secret,
@@ -169,7 +169,7 @@ export function WalletView(props: WalletViewProps) {
         name={wallet.name}
         address={wallet.unshieldedAddress}
         copyLabel="Copy the unshielded address"
-        status={wallet.source === "in-app" ? "In-app wallet" : "Browser extension"}
+        status={wallet.source === "dev-wallet" ? "Dev wallet" : "Browser extension"}
         balance={nightText(wallet.nightBalance)}
         unit="NIGHT"
         detail={
@@ -218,7 +218,7 @@ export function WalletView(props: WalletViewProps) {
           when={props.walletBusy}
           fallback={
             <InlineAlert tone="info" title={`No wallet on ${props.target.label}`}>
-              Connect an in-app wallet below, which syncs in a worker, or a browser extension.
+              Open one of the dev wallet's keys below, which syncs in a worker, or connect a browser extension.
             </InlineAlert>
           }
         >
@@ -244,7 +244,7 @@ export function WalletView(props: WalletViewProps) {
         title="Wallet"
         actions={
           <IconButton
-            label={local() ? "New simulator account" : "New in-app wallet"}
+            label={local() ? "New simulator account" : "New dev wallet key"}
             size="xs"
             variant="ghost"
             onPress={() => {
@@ -302,11 +302,11 @@ export function WalletView(props: WalletViewProps) {
           when={local()}
           fallback={
             <>
-              <PaneSection title="In-app wallets" count={props.vault.length}>
+              <PaneSection title="Dev wallet keys" count={props.vault.length}>
                 <For each={props.vault}>
                   {(profile) => {
                     const connected = () =>
-                      props.liveWallet?.source === "in-app" && props.liveWallet.walletId === profile.id;
+                      props.liveWallet?.source === "dev-wallet" && props.liveWallet.walletId === profile.id;
                     return (
                       <PaneRow
                         icon={<AccountAvatar seed={profile.id} size="sm" />}
@@ -327,7 +327,7 @@ export function WalletView(props: WalletViewProps) {
                                 size="xs"
                                 variant="ghost"
                                 isDisabled={props.walletBusy}
-                                onPress={() => void props.onConnectInAppWallet(profile)}
+                                onPress={() => void props.onConnectDevWallet(profile)}
                               >
                                 <Plug aria-hidden="true" />
                                 Connect
@@ -357,7 +357,7 @@ export function WalletView(props: WalletViewProps) {
                                           description:
                                             "Its secret leaves this browser. Copy it first to keep the wallet.",
                                         },
-                                        onAction: () => props.onDeleteInAppWallet(profile.id),
+                                        onAction: () => props.onDeleteDevWalletKey(profile.id),
                                       },
                                     ]),
                               ]}
@@ -543,7 +543,7 @@ export function WalletView(props: WalletViewProps) {
 
       <FormDialog
         form={createForm}
-        heading={local() ? "New simulator account" : "New in-app wallet"}
+        heading={local() ? "New simulator account" : "New dev wallet key"}
         description={
           local()
             ? "An HD account at m/44'/2400'/0', from a recovery phrase or a new one."

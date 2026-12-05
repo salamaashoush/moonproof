@@ -1,6 +1,6 @@
 /**
  * Real `@moonproof/node/browser` SDK integration for the Moonproof Playground:
- * - Runs the built-in **In-App Moonproof Wallet** (`ConnectedWallet`, chain sync,
+ * - Runs the built-in **Playground Dev Wallet** (`ConnectedWallet`, chain sync,
  *   proving, deploys, and circuit calls) inside a dedicated Web Worker
  *   (`wallet.worker.ts`) so syncing 360k+ Midnight Preview blocks NEVER freezes
  *   the browser UI and can be cancelled instantaneously.
@@ -94,7 +94,7 @@ export async function probeProofServer(
   }
 }
 
-export interface InAppWalletProfile {
+export interface DevWalletKey {
   readonly id: string;
   readonly name: string;
   readonly kind: "seed" | "mnemonic";
@@ -109,7 +109,7 @@ export interface WalletTxHistoryEntry {
 }
 
 export interface LiveWalletSnapshot {
-  readonly source: "in-app" | "extension";
+  readonly source: "dev-wallet" | "extension";
   readonly walletId: string;
   readonly name: string;
   readonly networkId: string;
@@ -142,7 +142,7 @@ export interface RemoteDeployedInstance {
   readonly handle?: any;
 }
 
-/** Where the in-app wallets are kept. */
+/** Where the dev wallet's keys are kept. */
 export const WALLET_VAULT_KEY = "moonproof.playground.walletVault.v1";
 
 /** Default localdev genesis mint wallet seed (canonical Midnight dev-stack seed). */
@@ -150,7 +150,7 @@ export const LOCALDEV_GENESIS_SEED =
   "0000000000000000000000000000000000000000000000000000000000000001";
 
 /** The vault before any wallet was added: the localdev genesis wallet. */
-export function initialWalletVault(): InAppWalletProfile[] {
+export function initialWalletVault(): DevWalletKey[] {
   return [
     {
       id: "localdev-genesis",
@@ -242,7 +242,7 @@ function startWalletWorker(): WalletWorker {
   );
 }
 
-/** Active in-flight in-app wallet worker (allows instant cancellation while syncing!). */
+/** The dev wallet's worker while a key syncs, so a switch can cancel it. */
 let activeConnectingWorker: WalletWorker | undefined;
 
 export function cancelPendingWalletConnect(): void {
@@ -254,11 +254,11 @@ export function cancelPendingWalletConnect(): void {
 
 /**
  * Live Midnight wallet + `@moonproof/node/browser` network chain session.
- * - In-App Moonproof Wallet runs inside `wallet.worker.ts` (zero UI blocking!).
+ * - Playground Dev Wallet runs inside `wallet.worker.ts` (zero UI blocking!).
  * - External browser extensions (`window.midnight`) run directly on `window`.
  */
 export class LiveWalletSession {
-  readonly source: "in-app" | "extension";
+  readonly source: "dev-wallet" | "extension";
   readonly walletId: string;
   readonly name: string;
   readonly target: RemoteNetworkTarget;
@@ -274,7 +274,7 @@ export class LiveWalletSession {
   private chainPromise?: Promise<any>;
 
   private constructor(params: {
-    source: "in-app" | "extension";
+    source: "dev-wallet" | "extension";
     walletId: string;
     name: string;
     target: RemoteNetworkTarget;
@@ -299,11 +299,11 @@ export class LiveWalletSession {
   }
 
   /**
-   * Open the built-in In-App Moonproof Wallet inside a dedicated Web Worker
+   * Open the built-in Playground Dev Wallet inside a dedicated Web Worker
    * so syncing 360k+ Midnight Preview blocks NEVER freezes the main UI thread!
    */
-  static async openInApp(
-    profile: InAppWalletProfile,
+  static async openDevWallet(
+    profile: DevWalletKey,
     target: RemoteNetworkTarget,
     blockfrostKey: string,
     proofServerUrlOverride?: string,
@@ -319,7 +319,7 @@ export class LiveWalletSession {
     const projectId = target.requiresProjectId ? blockfrostKey : "";
 
     try {
-      const snap = await client.call("openInApp", [{
+      const snap = await client.call("openDevWallet", [{
         profile,
         target,
         projectId,
@@ -372,7 +372,7 @@ export class LiveWalletSession {
       };
 
       return new LiveWalletSession({
-        source: "in-app",
+        source: "dev-wallet",
         walletId: profile.id,
         name: profile.name,
         target,
@@ -440,7 +440,7 @@ export class LiveWalletSession {
     });
   }
 
-  /** Fold latest chain blocks from the Indexer (non-blocking inside Web Worker for in-app wallet). */
+  /** Fold latest chain blocks from the Indexer (inside the dev wallet's worker). */
   async sync(): Promise<LiveWalletSnapshot> {
     if (this.workerClient) {
       const snap = await this.workerClient.call("sync", []);
@@ -582,7 +582,7 @@ export class LiveWalletSession {
     return this.chainPromise;
   }
 
-  /** Deploy a real Midnight contract onto the active remote network (off main thread for in-app!). */
+  /** Deploy a real Midnight contract onto the active remote network (off the main thread for the dev wallet). */
   async deployContract(
     surface: ContractSurface,
     options: {
@@ -703,7 +703,7 @@ export class LiveWalletSession {
     };
   }
 
-  /** Invoke a real proven circuit call on-chain (off main thread for in-app wallet!). */
+  /** Invoke a real proven circuit call on-chain (off the main thread for the dev wallet). */
   async callCircuit(
     inst: RemoteDeployedInstance,
     circuitName: string,
