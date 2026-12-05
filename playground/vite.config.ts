@@ -166,10 +166,6 @@ export default defineConfig({
       allow: [REPO_ROOT],
     },
   },
-  optimizeDeps: {
-    // Keep wasm loaders unbundled so `new URL("./*.wasm", import.meta.url)` resolves cleanly.
-    exclude: ["esbuild-wasm"],
-  },
   resolve: {
     alias: {
       "@moonproof/wasm": path.join(REPO_ROOT, "packages/wasm/dist/index.js"),

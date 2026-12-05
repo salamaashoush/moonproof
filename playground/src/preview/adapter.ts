@@ -78,6 +78,106 @@ function networkModule(network: PreviewNetwork): string {
   return `export const network: { id: string; label: string } = ${JSON.stringify(network)};\n`;
 }
 
+/** The tests' service answering what the state provider gives a page: `PlaygroundState`. */
+export const TEST_STATE = "moonproof.testState";
+
+/**
+ * `@moonproof/node/test` as a test in the preview imports it, on the
+ * preview's runner: each test gets the playground's simulator as `chain`,
+ * taken back to where it was once the test is over, `deploy` from it, the
+ * development accounts `alice` to `eve`, and the Midnight matchers.
+ * `@moonproof/test` is that module again, as the published package is.
+ *
+ * The state `@moonproof/wasm` reads is asked for as each test starts rather
+ * than imported from the state provider: that module changes with every
+ * deploy, and a worker that loaded it starts over instead of taking the change.
+ */
+const TEST_MODULE = `import { NIGHT, simulator } from "@moonproof/wasm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test as base } from "vitest";
+
+interface Bridge { call(service: string, args?: unknown): Promise<unknown> }
+
+const scope = globalThis as unknown as Record<symbol, unknown>;
+const bridge = scope[Symbol.for(${JSON.stringify(PREVIEW_BRIDGE_KEY)})] as Bridge;
+
+interface Receipt {
+  exposes?: (secret: unknown) => boolean | Promise<boolean>;
+  emitted?: (kind: string | number) => boolean;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+expect.extend({
+  async toRevert(received: unknown, reason?: string | RegExp) {
+    let thrown: unknown;
+    let reverted = false;
+    try {
+      await (typeof received === "function" ? (received as () => unknown)() : received);
+    } catch (error) {
+      reverted = true;
+      thrown = error;
+    }
+    const said = reverted ? messageOf(thrown) : "";
+    const matched =
+      reason === undefined || (typeof reason === "string" ? said.includes(reason) : reason.test(said));
+    return {
+      pass: reverted && matched,
+      message: () =>
+        !reverted
+          ? \`expected the call to revert\${reason === undefined ? "" : \` with \${String(reason)}\`}, but it succeeded\`
+          : \`expected the call \${this.isNot ? "not " : ""}to revert with \${String(reason)}, but it reverted with "\${said}"\`,
+    };
+  },
+  async toExpose(received: unknown, secret: unknown) {
+    const target = (await received) as Receipt | undefined;
+    if (typeof target?.exposes !== "function") {
+      return { pass: false, message: () => "toExpose() takes a receipt or a contract" };
+    }
+    const exposed = await target.exposes(secret);
+    return {
+      pass: exposed,
+      message: () => \`expected the public state or output \${this.isNot ? "not " : ""}to expose \${String(secret)}\`,
+    };
+  },
+  async toEmit(received: unknown, kind: string | number) {
+    const target = (await received) as Receipt | undefined;
+    if (typeof target?.emitted !== "function") {
+      return { pass: false, message: () => "toEmit() takes a receipt" };
+    }
+    return {
+      pass: target.emitted(kind),
+      message: () => \`expected the receipt \${this.isNot ? "not " : ""}to emit \${String(kind)}\`,
+    };
+  },
+});
+
+type Use = (value: unknown) => Promise<void>;
+type Chain = ReturnType<typeof simulator>;
+
+export const test = base.extend({
+  chain: async (_context: unknown, use: Use) => {
+    scope[Symbol.for(${JSON.stringify(PLAYGROUND_STATE_KEY)})] = await bridge.call(${JSON.stringify(TEST_STATE)});
+    const chain = simulator();
+    const snapshot = await chain.snapshot();
+    try {
+      await use(chain);
+    } finally {
+      await chain.revert(snapshot);
+    }
+  },
+  deploy: async ({ chain }: { chain: Chain }, use: Use) => use(chain.deploy),
+  alice: async ({ chain }: { chain: Chain }, use: Use) => use(chain.account("alice")),
+  bob: async ({ chain }: { chain: Chain }, use: Use) => use(chain.account("bob")),
+  carol: async ({ chain }: { chain: Chain }, use: Use) => use(chain.account("carol")),
+  dave: async ({ chain }: { chain: Chain }, use: Use) => use(chain.account("dave")),
+  eve: async ({ chain }: { chain: Chain }, use: Use) => use(chain.account("eve")),
+});
+export const it = test;
+export { NIGHT, afterAll, afterEach, beforeAll, beforeEach, describe, expect };
+`;
+
 /**
  * The Moonproof playground's bridges into its dApp preview. The dApp's
  * `@moonproof/wasm` (a host package) deploys and calls through `moonproof.*`
@@ -87,12 +187,12 @@ function networkModule(network: PreviewNetwork): string {
  * wallet on `window.midnight`; and `/contracts/` is the playground's own
  * compiled artifacts.
  */
-export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
-  const sim = host.simulator;
+export function moonproofPreviewAdapter(given: () => PreviewHost): PreviewAdapter {
   let transport: WalletTransport | undefined;
   let connectedOn: string | undefined;
 
   function context() {
+    const host = given();
     return { origin: host.origin, network: host.network().label, wallet: host.walletName() };
   }
 
@@ -104,17 +204,19 @@ export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
   return {
     providers: ["virtual:moonproof/state", "virtual:moonproof/wallet"],
     env: () => ({
-      "virtual:moonproof/state": stateProvider(host.state()),
+      "virtual:moonproof/state": stateProvider(given().state()),
       "virtual:moonproof/wallet": WALLET_PROVIDER,
-      "virtual:moonproof/network": networkModule(host.network()),
+      "virtual:moonproof/network": networkModule(given().network()),
+      "@moonproof/node/test": TEST_MODULE,
+      "@moonproof/test": 'export * from "@moonproof/node/test";\n',
     }),
-    routes: [{ prefix: "/contracts/", handle: (request) => host.artifact(new URL(request.url).pathname) }],
+    routes: [{ prefix: "/contracts/", handle: (request) => given().artifact(new URL(request.url).pathname) }],
     services: {
       "moonproof.deploy": (args) => {
         const request = args as DeployRequest;
         return request.live
-          ? host.deployLive(request)
-          : sim.deploy(
+          ? given().deployLive(request)
+          : given().simulator.deploy(
               request.contractName,
               request.sender,
               request.args,
@@ -124,8 +226,8 @@ export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
       },
       "moonproof.call": (args) => {
         const request = args as CallRequest;
-        if (request.live) return host.callLive(request);
-        return sim.callCircuit(request.address, request.circuitName, request.sender, request.args, {
+        if (request.live) return given().callLive(request);
+        return given().simulator.callCircuit(request.address, request.circuitName, request.sender, request.args, {
           ...(request.witnesses === undefined ? {} : { witnesses: request.witnesses }),
           ...(request.privateState === undefined ? {} : { privateState: request.privateState }),
           ...(request.simulate === undefined ? {} : { simulate: request.simulate }),
@@ -133,25 +235,25 @@ export function moonproofPreviewAdapter(host: PreviewHost): PreviewAdapter {
       },
       "moonproof.ledger": (args) => {
         const { live, address } = args as { live: boolean; address: string };
-        return live ? host.ledgerLive(address) : sim.readLedger(address);
+        return live ? given().ledgerLive(address) : given().simulator.readLedger(address);
       },
       "moonproof.privateState": (args) => {
         const { address, account } = args as { address: string; account: string };
-        return sim.readPrivateState(address, account);
+        return given().simulator.readPrivateState(address, account);
       },
       "moonproof.fund": (args) => {
         const { name, night, dust } = args as { name: string; night: number; dust: number };
-        return sim.fundAccount(name, night, dust);
+        return given().simulator.fundAccount(name, night, dust);
       },
-      "moonproof.warp": (args) => sim.warp(args as number),
-      "moonproof.snapshot": (args) => sim.snapshot(args as string | undefined),
-      "moonproof.revert": (args) => sim.revertSnapshot(args as number),
+      "moonproof.warp": (args) => given().simulator.warp(args as number),
+      "moonproof.snapshot": (args) => given().simulator.snapshot(args as string | undefined),
+      "moonproof.revert": (args) => given().simulator.revertSnapshot(args as number),
       "wallet.connect": async (args) => {
         const networkId = String(args);
         if (connectedOn !== networkId && !(await approveConnection(context()))) {
           throw new Error("The connection was refused.");
         }
-        transport = await host.wallet(networkId);
+        transport = await given().wallet(networkId);
         connectedOn = networkId;
         const methods: string[] = [];
         for (const [name, value] of Object.entries(transport)) {

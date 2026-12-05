@@ -38,7 +38,7 @@ import {
   type DevAccount,
   type GeneratedBinding,
 } from "../compact/protocol.ts";
-import { downloadBlob } from "../compact/projects.ts";
+import { downloadBlob } from "../compact/download.ts";
 import { inspectCompact, returnsNothing } from "../compact/values.ts";
 import { AuditProfileView, type AuditProfileViewProps } from "./AuditProfileView.tsx";
 import { CallExtras, defaultAnswers } from "./CallExtras.tsx";

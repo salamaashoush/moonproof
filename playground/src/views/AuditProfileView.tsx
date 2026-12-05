@@ -23,7 +23,7 @@ import type {
   CoverageSummary,
   DynamicLeakFinding,
 } from "../compact/protocol.ts";
-import { downloadBlob } from "../compact/projects.ts";
+import { downloadBlob } from "../compact/download.ts";
 
 function utilisationTone(c: CircuitProfile): "danger" | "warning" | "info" {
   if (c.nearCliff) return "danger";

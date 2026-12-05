@@ -27,7 +27,6 @@
     "@barqjs/server": "link:../../barq/packages/server",
     "@barqjs/ui": "link:../../barq/packages/ui",
     "@barqjs/web": "link:../../barq/packages/web",
-    "esbuild-wasm": "^0.28.2",
     "monaco-editor": "^0.58.0",
     "unkernel": "0.3.0-261202-b033dc7"
   },

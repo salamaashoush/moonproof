@@ -1,7 +1,6 @@
 import { render } from "@barqjs/web";
 
 import { App } from "./App.tsx";
-import { disposePreviewBundler } from "./preview/bundler.ts";
 
 declare global {
   interface Window {
@@ -10,7 +9,7 @@ declare global {
 }
 
 // Always tear down any previous mount before mounting again (HMR or re-entry)
-// so Web Workers and WASM linear memories (simulator, LSP, esbuild-wasm) never accumulate.
+// so Web Workers and WASM linear memories (simulator, LSP, preview) never accumulate.
 window.__MOONPROOF_PLAYGROUND_DISPOSE__?.();
 window.__MOONPROOF_PLAYGROUND_DISPOSE__ = undefined;
 
@@ -31,11 +30,6 @@ function teardown(): void {
     disposeApp();
   } catch {
     // Ensure remaining teardown steps still run.
-  }
-  try {
-    disposePreviewBundler();
-  } catch {
-    // Ignore bundler cleanup errors.
   }
   root?.replaceChildren();
 }

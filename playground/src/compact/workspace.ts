@@ -1,8 +1,4 @@
-import type { VirtualFsTree } from "@barqjs/arc-workbench";
-import type { Files } from "./protocol.ts";
-
 export const ROOT_URI = "file:///workspace/";
-export const SHARE_KEY = "moonproof";
 export const CONTRACT_TAB_PREFIX = "contract://";
 
 export function uriOf(path: string): string {
@@ -16,10 +12,6 @@ export function pathOf(uri: string): string {
 
 export function isCompact(path: string): boolean {
   return path.endsWith(".compact");
-}
-
-export function isTsTest(path: string): boolean {
-  return /\.test\.(ts|tsx|js)$/.test(path);
 }
 
 export function isContractTab(uri: string): boolean {
@@ -43,25 +35,6 @@ export function parseContractTab(uri: string): { contractName: string; address?:
 /** Whether a workspace is a dApp the preview runs: its page is `index.html`, as on a dev server. */
 export function hasApp(paths: readonly string[]): boolean {
   return paths.includes("index.html");
-}
-
-export function filesToTree(files: Files): VirtualFsTree {
-  const root: VirtualFsTree = {};
-  for (const filePath of Object.keys(files).sort()) {
-    const parts = filePath.replace(/^\/+/, "").split("/").filter(Boolean);
-    if (parts.length === 0) continue;
-    let cursor = root;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const seg = parts[i]!;
-      const existing = cursor[seg];
-      if (typeof existing !== "object" || existing === null) {
-        cursor[seg] = {};
-      }
-      cursor = cursor[seg] as VirtualFsTree;
-    }
-    cursor[parts[parts.length - 1]!] = files[filePath] ?? "";
-  }
-  return root;
 }
 
 /** Infer primary contract name for a `.compact` file path (`contracts/counter.compact` -> `counter`). */

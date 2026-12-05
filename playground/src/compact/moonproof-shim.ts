@@ -5,7 +5,6 @@ import type {
   DevAccount,
   NetworkStateInfo,
 } from "./protocol.ts";
-import type { Transaction } from "./transactions.ts";
 
 /** NIGHT, the native Midnight unshielded token (64 zero hex digits). */
 export const NIGHT = "0".repeat(64);
@@ -15,8 +14,6 @@ export interface MoonproofBridgeHost {
   getAccounts(): readonly DevAccount[];
   getNetwork(): NetworkStateInfo | undefined;
   getCompiled(): readonly ContractSurface[];
-  getDeployed(): readonly DeployedSummary[];
-  getTransactions(): readonly Transaction[];
   deploy(
     contractName: string,
     sender: string,
@@ -38,9 +35,6 @@ export interface MoonproofBridgeHost {
   snapshot(label?: string): Promise<{ id: number }>;
   revertSnapshot(id: number): Promise<NetworkStateInfo>;
 }
-
-/** What the simulator module needs of the playground: everything but its run history. */
-export type MoonproofNodeHost = Omit<MoonproofBridgeHost, "getDeployed" | "getTransactions">;
 
 export interface MoonproofAccount {
   readonly name: string;
@@ -178,7 +172,7 @@ export class Artifact {}
  * Create the live browser `@moonproof/node` module bound to the active Playground
  * WASM simulator session.
  */
-export function createMoonproofNodeModule(host: MoonproofNodeHost) {
+export function createMoonproofNodeModule(host: MoonproofBridgeHost) {
   function accountOf(name: string): MoonproofAccount {
     const found = host.getAccounts().find((a) => a.name === name);
     if (found) {
@@ -471,117 +465,5 @@ export function createMoonproofNodeModule(host: MoonproofNodeHost) {
     load,
     simulator: makeChain,
     connect: async () => makeChain(),
-  };
-}
-
-/**
- * Create the live browser `@moonproof/sdk` + `@moonproof/midnight-js-provider`
- * wallet connector mirroring `@midnight-ntwrk/dapp-connector-api` v4.1.
- */
-export function createMoonproofSdkModule(host: MoonproofBridgeHost) {
-  function activeDevAccount(): DevAccount {
-    const name = host.getActiveAccount();
-    return (
-      host.getAccounts().find((a) => a.name === name) ??
-      host.getAccounts()[0] ?? {
-        name: "alice",
-        label: "Genesis Account",
-        coinPublicKey: "0x" + "00".repeat(32),
-        encryptionPublicKey: "0x" + "00".repeat(32),
-        shieldedAddress: "mn_shield-addr_undeployed1alice",
-        unshieldedAddress: "mn_addr_undeployed1alice",
-        nightBalance: 1_000_000,
-        dustBalance: 50_000,
-      }
-    );
-  }
-
-  function makeConnectedApi() {
-    return {
-      async getConfiguration() {
-        return {
-          networkId: "undeployed",
-          indexerUri: "https://localhost/indexer/graphql",
-          indexerWsUri: "wss://localhost/indexer/graphql",
-          proverServerUri: "http://127.0.0.1:6300",
-          substrateNodeUri: "ws://127.0.0.1:9944",
-        };
-      },
-      async getConnectionStatus() {
-        return {
-          status: "connected" as const,
-          networkId: "undeployed",
-        };
-      },
-      async getUnshieldedAddress() {
-        return { unshieldedAddress: activeDevAccount().unshieldedAddress };
-      },
-      async getShieldedAddresses() {
-        const acct = activeDevAccount();
-        return {
-          shieldedAddress: acct.shieldedAddress,
-          shieldedCoinPublicKey: acct.coinPublicKey.replace(/^0x/, ""),
-          shieldedEncryptionPublicKey: acct.encryptionPublicKey.replace(/^0x/, ""),
-        };
-      },
-      async getUnshieldedBalances() {
-        return { [NIGHT]: BigInt(activeDevAccount().nightBalance) };
-      },
-      async getShieldedBalances() {
-        return {};
-      },
-      async getDustBalance() {
-        const dust = BigInt(activeDevAccount().dustBalance);
-        return { cap: dust * 2n, balance: dust };
-      },
-      async getDustAddress() {
-        return { dustAddress: activeDevAccount().unshieldedAddress };
-      },
-      async getTxHistory(pageNumber = 0, pageSize = 20) {
-        const start = pageNumber * pageSize;
-        return host
-          .getTransactions()
-          .slice(start, start + pageSize)
-          .map((tx) => ({
-            txHash: tx.id,
-            txStatus: {
-              status: "finalized" as const,
-              executionStatus: {
-                0: tx.status === "passed" ? ("Success" as const) : ("Failure" as const),
-              },
-            },
-          }));
-      },
-      async hintUsage() {
-        return undefined;
-      },
-      async signData(data: string) {
-        const acct = activeDevAccount();
-        const bytes = new TextEncoder().encode(`${acct.name}:${data}`);
-        let sig = "";
-        for (let i = 0; i < 64; i++) {
-          sig += ((bytes[i % bytes.length]! + i * 31) & 0xff).toString(16).padStart(2, "0");
-        }
-        return {
-          data,
-          signature: sig,
-          verifyingKey: acct.coinPublicKey.replace(/^0x/, ""),
-          scheme: "schnorr_bip340" as const,
-        };
-      },
-    };
-  }
-
-  const initialApi = {
-    rdns: "io.github.salamaashoush.moonproof",
-    name: "Moonproof Dev Wallet",
-    apiVersion: "4.1.0",
-    connect: async () => makeConnectedApi(),
-  };
-
-  return {
-    connectWallet: async () => makeConnectedApi(),
-    moonproofMidnightProvider: async () => initialApi,
-    initialApi,
   };
 }

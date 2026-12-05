@@ -11,7 +11,7 @@
  */
 import type { PreviewBridge } from "@barqjs/arc-playground";
 
-import { type MoonproofNodeHost, createMoonproofNodeModule } from "./moonproof-shim.ts";
+import { type MoonproofBridgeHost, createMoonproofNodeModule } from "./moonproof-shim.ts";
 import type {
   CallOutcome,
   ContractSurface,
@@ -73,7 +73,7 @@ function call<T>(service: string, args?: unknown): Promise<T> {
   return bridge.call(service, args) as Promise<T>;
 }
 
-function hostOf(live: boolean): MoonproofNodeHost {
+function hostOf(live: boolean): MoonproofBridgeHost {
   return {
     getActiveAccount: () => state().activeAccount,
     getAccounts: () => state().accounts,

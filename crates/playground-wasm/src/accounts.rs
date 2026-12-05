@@ -67,14 +67,16 @@ impl DevAccount {
     }
 }
 
-/// Built-in funded simulator accounts (mirroring `moonproof test` defaults).
+/// Built-in funded simulator accounts, named as `@moonproof/test`'s
+/// fixtures are, so a test's `carol` is the playground's carol.
 #[must_use]
 pub fn default_dev_accounts() -> Vec<DevAccount> {
     [
         ("alice", "moonproof-playground-dev-alice-v1"),
         ("bob", "moonproof-playground-dev-bob-v1"),
-        ("charlie", "moonproof-playground-dev-charlie-v1"),
-        ("deployer", "moonproof-playground-dev-deployer-v1"),
+        ("carol", "moonproof-playground-dev-carol-v1"),
+        ("dave", "moonproof-playground-dev-dave-v1"),
+        ("eve", "moonproof-playground-dev-eve-v1"),
     ]
     .into_iter()
     .map(|(name, seed)| DevAccount::derive(name, seed, true, None))
