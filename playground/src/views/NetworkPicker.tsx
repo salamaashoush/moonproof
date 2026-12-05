@@ -1,15 +1,4 @@
-import {
-  Button,
-  type ContextGroup,
-  type ContextOption,
-  ContextPicker,
-  type DescriptionItem,
-  DescriptionList,
-  InlineAlert,
-  Inline,
-  Stack,
-  type Tone,
-} from "@barqjs/arc";
+import { Button, type ContextGroup, type ContextOption, ContextPicker, Inline, type Tone } from "@barqjs/arc";
 import { Show } from "@barqjs/core";
 import { Clock } from "@barqjs/lucide/icons/clock";
 import { KeyRound } from "@barqjs/lucide/icons/key-round";
@@ -49,20 +38,24 @@ export function networkTone(choices: NetworkChoices): Tone {
   return state === "connected" ? "success" : "danger";
 }
 
-/** What the chosen network is at: a block, its latency, or why there is none. */
-export function networkMeta(choices: NetworkChoices): string {
+/** How the chosen network is doing, in a sentence: its block and ledger, or why it has none. */
+export function networkStatusText(choices: NetworkChoices): string {
   if (choices.target.kind === "local") {
-    return choices.localInfo
-      ? `#${String(choices.localInfo.blockHeight)} · ${choices.localInfo.ledgerEra}`
-      : "starting";
+    const info = choices.localInfo;
+    return info === undefined
+      ? "starting"
+      : `block ${String(info.blockHeight)}, ${info.ledgerEra}, ${new Date(info.blockTimeSecs * 1000)
+          .toISOString()
+          .slice(0, 16)
+          .replace("T", " ")}`;
   }
   const status = choices.remoteStatus;
   if (status === undefined || status.state === "connecting") return "connecting";
-  if (status.state === "needs-key") return "API key needed";
+  if (status.state === "needs-key") return "needs a Blockfrost key";
   if (status.state === "connected") {
-    return `#${(status.blockHeight ?? 0).toLocaleString()} · ${String(status.latencyMs ?? 0)}ms`;
+    return `block ${(status.blockHeight ?? 0).toLocaleString()}, ${String(status.latencyMs ?? 0)} ms`;
   }
-  return "unreachable";
+  return status.error ?? "unreachable";
 }
 
 /** The networks to deploy and call on, grouped where they run. */
@@ -73,7 +66,6 @@ export function networkGroups(target: NetworkTarget): ContextGroup[] {
     description:
       network.kind === "local" ? "In the browser, MoonVM over WebAssembly" : network.indexerUrl,
     tone: presetTone(network),
-    tags: network.kind === "local" ? ["WASM"] : network.requiresProjectId ? ["Blockfrost"] : [],
     keywords: [network.networkId],
   });
   const all = networks(target);
@@ -96,36 +88,6 @@ export function networkOf(id: string, target: NetworkTarget): NetworkTarget | un
   return networks(target).find((n) => n.id === id);
 }
 
-function facts(choices: NetworkChoices): DescriptionItem[] {
-  if (choices.target.kind === "local") {
-    const info = choices.localInfo;
-    if (info === undefined) return [];
-    return [
-      { id: "block", term: "Block", details: `#${String(info.blockHeight)}` },
-      {
-        id: "time",
-        term: "Block time",
-        details: new Date(info.blockTimeSecs * 1000).toISOString().slice(0, 16).replace("T", " "),
-      },
-      { id: "ledger", term: "Ledger", details: info.ledgerEra },
-      {
-        id: "contracts",
-        term: "Contracts",
-        details: `${String(info.deployedCount)} deployed, ${String(info.compiledContracts.length)} compiled`,
-      },
-    ];
-  }
-  const status = choices.remoteStatus;
-  if (status === undefined || status.state !== "connected") return [];
-  return [
-    { id: "block", term: "Block", details: `#${(status.blockHeight ?? 0).toLocaleString()}` },
-    ...(status.blockHash === undefined
-      ? []
-      : [{ id: "hash", term: "Hash", details: `${status.blockHash.slice(0, 20)}…` }]),
-    { id: "latency", term: "Latency", details: `${String(status.latencyMs ?? 0)} ms` },
-  ];
-}
-
 export interface NetworkPickerProps extends NetworkChoices {
   readonly onSelect: (target: NetworkTarget) => void;
   readonly onProbe: () => void;
@@ -138,38 +100,16 @@ export interface NetworkPickerProps extends NetworkChoices {
 /** The title bar's network: the simulator in the browser or a Midnight network. */
 export function NetworkPicker(props: NetworkPickerProps) {
   const remote = () => (props.target.kind === "remote" ? props.target : undefined);
-  const problem = () => (remote() === undefined ? undefined : props.remoteStatus?.error);
   return (
     <ContextPicker
       label="Network"
       value={props.target.id}
       groups={networkGroups(props.target)}
-      trigger={{ label: props.target.label, tone: networkTone(props), meta: networkMeta(props) }}
+      trigger={{ label: props.target.label, tone: networkTone(props) }}
       onSelect={(id) => {
         const next = networkOf(id, props.target);
         if (next !== undefined) props.onSelect(next);
       }}
-      header={
-        facts(props).length === 0 && problem() === undefined ? undefined : (
-          <Stack gap={1}>
-            <DescriptionList
-              aria-label={`${props.target.label} status`}
-              density="compact"
-              layout="stacked"
-              columns={2}
-              divided={false}
-              items={facts(props)}
-            />
-            <Show when={problem()}>
-              {(error) => (
-                <InlineAlert tone={props.remoteStatus?.state === "needs-key" ? "warning" : "danger"}>
-                  {error()}
-                </InlineAlert>
-              )}
-            </Show>
-          </Stack>
-        )
-      }
       footer={
         <Inline gap={1} wrap>
           <Show
@@ -186,7 +126,7 @@ export function NetworkPicker(props: NetworkPickerProps) {
                 </Button>
                 <Button size="xs" variant="ghost" onPress={props.onReset}>
                   <RotateCw aria-hidden="true" />
-                  Reset simulator
+                  Reset
                 </Button>
               </>
             }
@@ -195,7 +135,7 @@ export function NetworkPicker(props: NetworkPickerProps) {
               <>
                 <Button size="xs" variant="ghost" onPress={props.onProbe}>
                   <RefreshCw aria-hidden="true" />
-                  Probe again
+                  Probe
                 </Button>
                 <Show when={network().requiresProjectId}>
                   <Button size="xs" variant="ghost" onPress={props.onBlockfrostKey}>

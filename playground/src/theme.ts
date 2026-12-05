@@ -4,6 +4,5 @@ import { indigoTheme, neutralTheme } from "@barqjs/arc";
 export const THEME = {
   base: neutralTheme,
   accent: indigoTheme,
-  radius: "0.375rem",
   scale: "ide",
 } as const;

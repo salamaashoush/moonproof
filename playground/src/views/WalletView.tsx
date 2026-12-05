@@ -2,7 +2,6 @@ import {
   AccountAvatar,
   AccountCard,
   ActionMenu,
-  Badge,
   Button,
   type DescriptionItem,
   DescriptionList,
@@ -19,6 +18,7 @@ import {
 import { place } from "@barqjs/arc/style";
 import { Pane, PaneRow, PaneSection } from "@barqjs/arc-workbench";
 import { For, Show, createSignal } from "@barqjs/core";
+import { Copy } from "@barqjs/lucide/icons/copy";
 import { Droplets } from "@barqjs/lucide/icons/droplets";
 import { ExternalLink } from "@barqjs/lucide/icons/external-link";
 import { KeyRound } from "@barqjs/lucide/icons/key-round";
@@ -27,12 +27,11 @@ import { Plus } from "@barqjs/lucide/icons/plus";
 import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Send } from "@barqjs/lucide/icons/send";
 import { Unlink } from "@barqjs/lucide/icons/unlink";
+import { dustText, nightText } from "@moonproof/wallet";
 
 import {
   type InAppWalletProfile,
   type LiveWalletSnapshot,
-  dustText,
-  nightText,
 } from "../compact/live-sdk.ts";
 import type { DevAccount } from "../compact/protocol.ts";
 import type { DiscoveredMidnightWallet, NetworkTarget } from "../compact/remote.ts";
@@ -68,8 +67,6 @@ export interface WalletViewProps {
   readonly onConnectExtensionWallet: (key: string) => Promise<void>;
   readonly onDisconnectLiveWallet: () => void;
 }
-
-const FUND_NIGHT = "100,000";
 
 function failureOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -170,7 +167,7 @@ export function WalletView(props: WalletViewProps) {
         name={wallet.name}
         address={wallet.unshieldedAddress}
         copyLabel="Copy the unshielded address"
-        status={<Badge variant="outline">{wallet.source === "in-app" ? "In-app" : "Extension"}</Badge>}
+        status={wallet.source === "in-app" ? "In-app wallet" : "Browser extension"}
         balance={nightText(wallet.nightBalance)}
         unit="NIGHT"
         detail={
@@ -181,13 +178,13 @@ export function WalletView(props: WalletViewProps) {
         }
         actions={
           <>
-            <Button size="xs" variant="outline" onPress={openSend}>
+            <Button size="xs" variant="ghost" onPress={openSend}>
               <Send aria-hidden="true" />
               Send
             </Button>
             <Button
               size="xs"
-              variant="outline"
+              variant="ghost"
               isPending={props.walletBusy}
               onPress={() => void props.onSyncLiveWallet()}
             >
@@ -196,9 +193,9 @@ export function WalletView(props: WalletViewProps) {
             </Button>
             <Show when={faucet()}>
               {(url) => (
-                <Button size="xs" variant="outline" href={url()} target="_blank" rel="noopener noreferrer">
+                <Button size="xs" variant="ghost" href={url()} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden="true" />
-                  Faucet
+                  Fund
                 </Button>
               )}
             </Show>
@@ -242,7 +239,7 @@ export function WalletView(props: WalletViewProps) {
   return (
     <>
       <Pane
-        title="Midnight Wallet"
+        title="Wallet"
         actions={
           <IconButton
             label={local() ? "New simulator account" : "New in-app wallet"}
@@ -272,7 +269,7 @@ export function WalletView(props: WalletViewProps) {
                   name={account().name}
                   address={account().unshieldedAddress}
                   copyLabel="Copy the unshielded address"
-                  status={<Badge variant="outline">Simulator</Badge>}
+                  status="Simulator account"
                   balance={String(account().nightBalance)}
                   unit="NIGHT"
                   detail={
@@ -283,18 +280,13 @@ export function WalletView(props: WalletViewProps) {
                   }
                   actions={
                     <>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        isDisabled={props.accounts.length < 2}
-                        onPress={openSend}
-                      >
+                      <Button size="xs" variant="ghost" isDisabled={props.accounts.length < 2} onPress={openSend}>
                         <Send aria-hidden="true" />
                         Send
                       </Button>
-                      <Button size="xs" variant="outline" onPress={() => void props.onFaucet(account().name)}>
+                      <Button size="xs" variant="ghost" onPress={() => void props.onFaucet(account().name)}>
                         <Droplets aria-hidden="true" />
-                        {`+${FUND_NIGHT} NIGHT`}
+                        Fund
                       </Button>
                     </>
                   }
@@ -308,21 +300,6 @@ export function WalletView(props: WalletViewProps) {
           when={local()}
           fallback={
             <>
-              <Show when={props.liveWallet}>
-                {(wallet) => (
-                  <PaneSection title="Addresses" bodyPadding="padded" defaultOpen={false}>
-                    <DescriptionList
-                      aria-label="Addresses"
-                      layout="stacked"
-                      density="compact"
-                      items={keyFacts([
-                        { id: "shielded", term: "Shielded address", value: wallet().shieldedAddress },
-                        { id: "dust", term: "DUST address", value: wallet().dustAddress },
-                      ])}
-                    />
-                  </PaneSection>
-                )}
-              </Show>
               <PaneSection title="In-app wallets" count={props.vault.length} bodyPadding="list">
                 <For each={props.vault}>
                   {(profile) => {
@@ -340,13 +317,13 @@ export function WalletView(props: WalletViewProps) {
                               : "HD seed"
                         }
                         active={connected()}
-                        meta={connected() ? <Badge variant="secondary">Connected</Badge> : undefined}
+                        meta={connected() ? "Connected" : undefined}
                         actions={
                           <>
                             <Show when={!connected()}>
                               <Button
                                 size="xs"
-                                variant="outline"
+                                variant="ghost"
                                 isDisabled={props.walletBusy}
                                 onPress={() => void props.onConnectInAppWallet(profile)}
                               >
@@ -408,7 +385,7 @@ export function WalletView(props: WalletViewProps) {
                         actions={
                           <Button
                             size="xs"
-                            variant="outline"
+                            variant="ghost"
                             isDisabled={props.walletBusy}
                             onPress={() => void props.onConnectExtensionWallet(wallet.key)}
                           >
@@ -427,15 +404,70 @@ export function WalletView(props: WalletViewProps) {
                     {(tx) => (
                       <PaneRow
                         title={<HashDisplay value={tx.txHash} chars={10} />}
-                        meta={<Badge variant="outline">{tx.status}</Badge>}
+                        meta={tx.status}
                       />
                     )}
                   </For>
                 </PaneSection>
               </Show>
+              <Show when={props.liveWallet}>
+                {(wallet) => (
+                  <PaneSection title="Keys" bodyPadding="padded" defaultOpen={false}>
+                    <DescriptionList
+                      aria-label="Addresses"
+                      layout="stacked"
+                      density="compact"
+                      items={keyFacts([
+                        { id: "shielded", term: "Shielded address", value: wallet().shieldedAddress },
+                        { id: "dust", term: "DUST address", value: wallet().dustAddress },
+                      ])}
+                    />
+                  </PaneSection>
+                )}
+              </Show>
             </>
           }
         >
+          <PaneSection title="Accounts" count={props.accounts.length} bodyPadding="list">
+            <For each={props.accounts}>
+              {(account) => (
+                <PaneRow
+                  density="single"
+                  icon={<AccountAvatar seed={account.unshieldedAddress} size="sm" />}
+                  title={account.name}
+                  titleText={`${account.name}: ${account.nightBalance.toLocaleString()} NIGHT, ${account.dustBalance.toLocaleString()} DUST`}
+                  meta={
+                    <>
+                      <FormattedNumber
+                        value={account.nightBalance}
+                        options={{ notation: "compact", maximumFractionDigits: 2 }}
+                      />
+                      {" NIGHT"}
+                    </>
+                  }
+                  active={account.name === props.activeAccount}
+                  onPress={() => props.onSelectAccount(account.name)}
+                  actions={
+                    <>
+                      <IconButton label={`Fund ${account.name}`} size="xs" onPress={() => void props.onFaucet(account.name)}>
+                        <Droplets />
+                      </IconButton>
+                      <IconButton
+                        label={`Copy the address of ${account.name}`}
+                        size="xs"
+                        onPress={() => {
+                          void navigator.clipboard?.writeText(account.unshieldedAddress);
+                          toast.success(`Copied the address of ${account.name}`);
+                        }}
+                      >
+                        <Copy />
+                      </IconButton>
+                    </>
+                  }
+                />
+              )}
+            </For>
+          </PaneSection>
           <Show when={active()}>
             {(account) => (
               <PaneSection title="Keys" bodyPadding="padded" defaultOpen={false}>
@@ -452,19 +484,7 @@ export function WalletView(props: WalletViewProps) {
               </PaneSection>
             )}
           </Show>
-          <PaneSection title="Accounts" count={props.accounts.length} bodyPadding="list">
-            <For each={props.accounts}>
-              {(account) => (
-                <PaneRow
-                  icon={<AccountAvatar seed={account.unshieldedAddress} size="sm" />}
-                  title={account.name}
-                  secondary={`${account.nightBalance.toLocaleString()} NIGHT, ${account.dustBalance.toLocaleString()} DUST`}
-                  active={account.name === props.activeAccount}
-                  onPress={() => props.onSelectAccount(account.name)}
-                />
-              )}
-            </For>
-          </PaneSection>
+
         </Show>
       </Pane>
 

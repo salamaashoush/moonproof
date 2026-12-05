@@ -1,7 +1,6 @@
 import {
   AccountAvatar,
   AccountCard,
-  Badge,
   Button,
   type ContextGroup,
   ContextPicker,
@@ -15,12 +14,11 @@ import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Settings2 } from "@barqjs/lucide/icons/settings-2";
 import { Unlink } from "@barqjs/lucide/icons/unlink";
 import { Wallet } from "@barqjs/lucide/icons/wallet";
+import { dustText, nightText } from "@moonproof/wallet";
 
 import {
   type InAppWalletProfile,
   type LiveWalletSnapshot,
-  dustText,
-  nightText,
 } from "../compact/live-sdk.ts";
 import type { DevAccount } from "../compact/protocol.ts";
 import type { DiscoveredMidnightWallet, NetworkTarget } from "../compact/remote.ts";
@@ -84,7 +82,6 @@ export function accountGroups(choices: AccountChoices): ContextGroup[] {
         id: `extension:${wallet.key}`,
         label: wallet.name,
         description: `DApp connector ${wallet.apiVersion}`,
-        tags: ["Extension"],
         disabled: busy,
       })),
     });
@@ -172,11 +169,7 @@ export function AccountPicker(props: AccountPickerProps) {
             name={props.liveWallet.name}
             address={props.liveWallet.unshieldedAddress}
             copyLabel="Copy the unshielded address"
-            status={
-              <Badge variant="outline">
-                {props.liveWallet.source === "in-app" ? "In-app" : "Extension"}
-              </Badge>
-            }
+            status={props.liveWallet.source === "in-app" ? "In-app wallet" : "Browser extension"}
             balance={nightText(props.liveWallet.nightBalance)}
             unit="NIGHT"
             detail={<Amount value={dustText(props.liveWallet.dustBalance)} unit="DUST" />}
@@ -188,7 +181,7 @@ export function AccountPicker(props: AccountPickerProps) {
           <Show when={local()}>
             <Button size="xs" variant="ghost" onPress={() => props.onFund(props.activeAccount)}>
               <Droplets aria-hidden="true" />
-              Fund 100,000 NIGHT
+              Fund
             </Button>
           </Show>
           <Show when={!local() && props.liveWallet !== undefined}>

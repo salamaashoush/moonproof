@@ -1,9 +1,12 @@
 import {
+  ActionMenu,
   Button,
   CopyButton,
   type DescriptionItem,
+  DescriptionList,
   HashDisplay,
   IconButton,
+  Inline,
   InlineAlert,
   type InvokeArguments,
   InvokeForm,
@@ -16,17 +19,29 @@ import {
   toast,
 } from "@barqjs/arc";
 import { MonacoEditor } from "@barqjs/arc-monaco";
-import { place } from "@barqjs/arc/style";
-import { Pane, type SymbolMember, SymbolPage, type SymbolSection } from "@barqjs/arc-workbench";
+import { place, type } from "@barqjs/arc/style";
+import { CodeText, Pane, type SymbolMember, SymbolPage, type SymbolSection } from "@barqjs/arc-workbench";
 import { For, Show, createEffect, createMemo, createSignal } from "@barqjs/core";
+import { Box } from "@barqjs/lucide/icons/box";
+import { Copy } from "@barqjs/lucide/icons/copy";
 import { Download } from "@barqjs/lucide/icons/download";
+import { FileCode } from "@barqjs/lucide/icons/file-code";
+import { Shield } from "@barqjs/lucide/icons/shield";
 import { FlaskConical } from "@barqjs/lucide/icons/flask-conical";
 import { Play } from "@barqjs/lucide/icons/play";
 import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
+import { downloadFile } from "@barqjs/arc-playground/projects";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { Save } from "@barqjs/lucide/icons/save";
 import { NativeSelect, NativeSelectOption } from "@barqjs/ui/native-select";
 
+import {
+  type ContractAnalysis,
+  circuitFindings,
+  countsText,
+  largestCircuit,
+  plural,
+} from "../compact/analysis.ts";
 import { accountSources, circuitSignature, engineArguments, writtenValue } from "../compact/calls.ts";
 import {
   CODEGEN_LANGUAGES,
@@ -38,15 +53,21 @@ import {
   type DevAccount,
   type GeneratedBinding,
 } from "../compact/protocol.ts";
-import { downloadBlob } from "../compact/download.ts";
+import type { Transaction } from "../compact/transactions.ts";
 import { inspectCompact, returnsNothing } from "../compact/values.ts";
-import { AuditProfileView, type AuditProfileViewProps } from "./AuditProfileView.tsx";
 import { CallExtras, defaultAnswers } from "./CallExtras.tsx";
 
 export interface ContractPageProps {
   readonly contractName: string;
   readonly surface: ContractSurface | undefined;
   readonly deployed: DeployedSummary | undefined;
+  /** Its privacy audit, circuit sizes and coverage, once built. */
+  readonly analysis: ContractAnalysis | undefined;
+  /** Its last runs, newest first. */
+  readonly runs: readonly Transaction[];
+  /** Its Compact source, and where the workspace keeps it. */
+  readonly source: string | undefined;
+  readonly sourcePath: string | undefined;
   /** The simulator's accounts, whose keys fill a key parameter. */
   readonly accounts: readonly DevAccount[];
   /** Who signs: a simulator account, or the connected wallet. */
@@ -59,8 +80,10 @@ export interface ContractPageProps {
   readonly onSectionChange: (section: string) => void;
   readonly member: string | undefined;
   readonly onMemberChange: (member: string) => void;
-  readonly analysis: Omit<AuditProfileViewProps, "contractName">;
   readonly onDeploy: (contractName: string) => Promise<void>;
+  readonly onShowAnalysis: () => void;
+  readonly onOpenReport: () => void;
+  readonly onOpenSource: (path: string) => void;
   readonly onCallCircuit: (
     address: string,
     circuitName: string,
@@ -75,14 +98,20 @@ export interface ContractPageProps {
   readonly onCodegen: (contractName: string, lang: CodegenLangId) => Promise<GeneratedBinding>;
 }
 
+/** "1 high, 1 low finding; largest circuit k=7". */
+function analysisSummary(analysis: ContractAnalysis): string {
+  const largest = largestCircuit(analysis.profile);
+  return `${countsText(analysis.audit)}${largest === undefined ? "" : `; largest circuit k=${String(largest.k)}`}`;
+}
+
 function circuitHead(circuit: CircuitSpec): string {
   return `(${circuit.arguments.map((a) => `${a.name}: ${a.typeLabel}`).join(", ")}): ${circuit.returnType}`;
 }
 
 /**
- * A compiled contract on `SymbolPage`: its facts, a call form for each
- * exported circuit, its ledger, the signer's private state, the typed SDK
- * and the audit.
+ * A compiled contract on `SymbolPage` in its details form: its facts with
+ * its analysis and last runs beside them, its source, a call form for each
+ * exported circuit, its ledger, the signer's private state and the typed SDK.
  */
 export function ContractPage(props: ContractPageProps) {
   const [lastOutcome, setLastOutcome] = createSignal<CallOutcome | undefined>();
@@ -114,8 +143,26 @@ export function ContractPage(props: ContractPageProps) {
       {
         id: "shape",
         term: "Surface",
-        details: `${String(exported().length)} circuits, ${String(surface.ledger.length)} ledger fields, ${String(surface.witnesses.length)} witnesses`,
+        details: [
+          plural(exported().length, "circuit"),
+          plural(surface.ledger.length, "ledger field"),
+          plural(surface.witnesses.length, "witness", "witnesses"),
+        ].join(", "),
       },
+      ...(props.analysis === undefined
+        ? []
+        : [
+            {
+              id: "analysis",
+              term: "Analysis",
+              details: analysisSummary(props.analysis),
+              action: (
+                <Button size="xs" variant="ghost" onPress={props.onShowAnalysis}>
+                  Show
+                </Button>
+              ),
+            },
+          ]),
     ];
   });
 
@@ -129,35 +176,35 @@ export function ContractPage(props: ContractPageProps) {
 
   function outcomeOf(out: CallOutcome): InvokeOutcome {
     const entry = props.runOf(out);
+    const where = props.isRemote ? `on ${props.networkLabel}` : `in block ${String(out.blockHeight)}`;
     return {
       ok: out.ok,
-      title: out.simulated
-        ? out.ok
-          ? "Simulated"
-          : "Simulation"
-        : !out.ok
-          ? "Call"
-          : props.isRemote
-            ? `Submitted to ${props.networkLabel}`
-            : `Called in block ${String(out.blockHeight)}`,
+      title: out.ok ? `${out.simulated ? "Simulated" : "Succeeded"} ${where}` : `Failed ${where}`,
       ...(out.ok && !returnsNothing(out.result) ? { value: inspectCompact(out.result ?? null) } : {}),
       ...(out.error === undefined ? {} : { error: out.error }),
-      ...(out.circuitProfile === undefined
-        ? {}
-        : {
-            cost: `k=${String(out.circuitProfile.k)}, ${out.circuitProfile.rows.toLocaleString()} rows`,
-          }),
-      facts: [
-        { id: "sender", term: "Sender", details: out.sender },
-        { id: "took", term: "Took", details: `${String(out.durationMs)} ms` },
-      ],
+      cost: [
+        ...(out.circuitProfile === undefined ? [] : [`${out.circuitProfile.rows.toLocaleString()} rows`]),
+        `${String(out.durationMs)} ms`,
+      ].join(" · "),
       ...(entry === undefined ? {} : { entry }),
       detail: (
         <>
           <Show when={out.dynamicLeaks.length > 0}>
-            <InlineAlert tone="danger" title="A witness reached the public transcript">
-              {out.dynamicLeaks.map((leak) => `[${leak.rule}] ${leak.message}`).join(" ")}
-            </InlineAlert>
+            <Stack gap={1}>
+              <span class={type.overline}>Findings</span>
+              <For each={out.dynamicLeaks}>
+                {(leak) => (
+                  <Text size="sm">
+                    <CodeText text={leak.message} />
+                  </Text>
+                )}
+              </For>
+              <Inline>
+                <Button size="xs" variant="ghost" onPress={props.onShowAnalysis}>
+                  Show in Analysis
+                </Button>
+              </Inline>
+            </Stack>
           </Show>
           <Show when={out.ok && Object.keys(out.ledgerAfter).length > 0}>
             <ValueInspector
@@ -255,7 +302,7 @@ export function ContractPage(props: ContractPageProps) {
   function deployButton() {
     return (
       <Show when={props.deployed === undefined && (!props.isRemote || props.hasLiveWallet)}>
-        <Button size="sm" onPress={() => void props.onDeploy(props.contractName)}>
+        <Button size="xs" onPress={() => void props.onDeploy(props.contractName)}>
           <Rocket aria-hidden="true" />
           {props.isRemote ? `Deploy to ${props.networkLabel}` : "Deploy"}
         </Button>
@@ -263,7 +310,49 @@ export function ContractPage(props: ContractPageProps) {
     );
   }
 
+  /** "k=7, 2 findings". */
+  function circuitDescription(name: string): string | undefined {
+    const analysis = props.analysis;
+    if (analysis === undefined) return undefined;
+    const profile = analysis.profile.circuits.find((one) => one.circuit === name);
+    const findings = circuitFindings(analysis.audit, name);
+    const parts = [
+      ...(profile === undefined ? [] : [`k=${String(profile.k)}`]),
+      ...(findings === 0 ? [] : [plural(findings, "finding")]),
+    ];
+    return parts.length === 0 ? undefined : parts.join(", ");
+  }
+
   const sections = createMemo((): SymbolSection[] => [
+    {
+      id: "code",
+      label: "Code",
+      content: () => (
+        <Show
+          when={props.source}
+          fallback={
+            <Text size="sm" color="muted" class={place.padded}>
+              The workspace has no source for this contract.
+            </Text>
+          }
+        >
+          {(text) => (
+            <MonacoEditor
+              label={`${props.contractName} source`}
+              language="compact"
+              value={text()}
+              readOnly
+              class={place.fill}
+              flush
+              lineNumbers
+              folding
+              minHeight="100%"
+              maxHeight="100%"
+            />
+          )}
+        </Show>
+      ),
+    },
     {
       id: "circuits",
       label: "Circuits",
@@ -272,7 +361,7 @@ export function ContractPage(props: ContractPageProps) {
           id: circuit.name,
           name: circuit.name,
           signature: circuitHead(circuit),
-          ...(circuit.pure ? { description: "pure" } : {}),
+          ...(circuitDescription(circuit.name) === undefined ? {} : { description: circuitDescription(circuit.name) }),
           body: () => callForm(circuit),
         }),
       ),
@@ -309,39 +398,99 @@ export function ContractPage(props: ContractPageProps) {
       label: "SDK",
       content: () => <TypedSdk contractName={props.contractName} onCodegen={props.onCodegen} />,
     },
-    {
-      id: "audit",
-      label: "Audit",
-      content: () => <AuditProfileView contractName={props.contractName} {...props.analysis} />,
-    },
   ]);
+
+  function aside(section: string) {
+    if (section !== "overview") return undefined;
+    return (
+      <Stack gap={4}>
+        <Show when={props.analysis}>
+          {(analysis) => (
+            <Stack gap={1}>
+              <span class={type.overline}>Analysis</span>
+              <Text size="sm">{analysisSummary(analysis())}</Text>
+              <Inline gap={1}>
+                <Button size="xs" variant="ghost" onPress={props.onShowAnalysis}>
+                  Show
+                </Button>
+                <Button size="xs" variant="ghost" onPress={props.onOpenReport}>
+                  Open report
+                </Button>
+              </Inline>
+            </Stack>
+          )}
+        </Show>
+        <Show when={props.runs.length > 0}>
+          <Stack gap={1}>
+            <span class={type.overline}>Recent runs</span>
+            <DescriptionList
+              layout="inline"
+              density="compact"
+              divided={false}
+              items={props.runs.map((run) => ({
+                id: run.id,
+                term: run.status === "passed" ? "Succeeded" : "Failed",
+                details: run.title,
+                action: (
+                  <Button size="xs" variant="ghost" onPress={() => props.onShowRun(run.id)}>
+                    Show
+                  </Button>
+                ),
+              }))}
+            />
+          </Stack>
+        </Show>
+      </Stack>
+    );
+  }
 
   return (
     <SymbolPage
       title={props.contractName}
+      icon={<Box />}
       meta={[
         props.surface === undefined ? "Contract" : `Compact ${props.surface.languageVersion}`,
         props.deployed === undefined ? "Not deployed" : props.networkLabel,
         ...(props.deployed === undefined
           ? []
-          : [`${String(props.deployed.callCount)} ${props.deployed.callCount === 1 ? "call" : "calls"}`]),
+          : [
+              <HashDisplay value={`0x${props.deployed.address}`} copyLabel="Copy the contract's address" />,
+              plural(props.deployed.callCount, "call"),
+            ]),
       ]}
       actions={
         <>
           {deployButton()}
-          <Show when={props.deployed}>
-            {(deployed) => (
-              <CopyButton
-                value={deployed().address}
-                label="Copy the contract's address"
-                size="icon-sm"
-                variant="ghost"
-              />
-            )}
-          </Show>
+          <ActionMenu
+            size="xs"
+            actions={[
+              ...(props.deployed === undefined
+                ? []
+                : [
+                    {
+                      id: "copy",
+                      label: "Copy address",
+                      icon: <Copy />,
+                      onAction: () => navigator.clipboard.writeText(props.deployed?.address ?? ""),
+                    },
+                  ]),
+              ...(props.sourcePath === undefined
+                ? []
+                : [
+                    {
+                      id: "source",
+                      label: "Open source",
+                      icon: <FileCode />,
+                      onAction: () => props.onOpenSource(props.sourcePath ?? ""),
+                    },
+                  ]),
+              { id: "report", label: "Open analysis report", icon: <Shield />, onAction: props.onOpenReport },
+            ]}
+          />
         </>
       }
       facts={facts()}
+      aside={aside}
       sections={sections()}
       section={props.section}
       onSectionChange={props.onSectionChange}
@@ -478,7 +627,7 @@ function TypedSdk(props: TypedSdkProps) {
                   label={`Download ${gen().filename}`}
                   size="sm"
                   onPress={() =>
-                    downloadBlob(new Blob([gen().source], { type: "text/plain" }), gen().filename)
+                    downloadFile(new Blob([gen().source], { type: "text/plain" }), gen().filename)
                   }
                 >
                   <Download />

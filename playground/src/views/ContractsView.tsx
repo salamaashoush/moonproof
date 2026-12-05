@@ -1,8 +1,7 @@
-import { IconButton } from "@barqjs/arc";
+import { IconButton, shortenHash } from "@barqjs/arc";
 import { type CatalogNode, CatalogView, type OpenOptions } from "@barqjs/arc-workbench";
 import { Box } from "@barqjs/lucide/icons/box";
 import { FileBox } from "@barqjs/lucide/icons/file-box";
-import { Folder } from "@barqjs/lucide/icons/folder";
 import { Play } from "@barqjs/lucide/icons/play";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 
@@ -12,7 +11,6 @@ export interface ContractsViewProps {
   readonly compiled: readonly ContractSurface[];
   /** What is deployed on the chosen network. */
   readonly deployed: readonly DeployedSummary[];
-  readonly networkLabel: string;
   /** Changes whenever the contracts may have: a deploy, a call, another network. */
   readonly revision: string;
   readonly onOpen: (
@@ -55,8 +53,7 @@ export function ContractsView(props: ContractsViewProps) {
         id,
         label: inst.contractName,
         icon: <Box />,
-        description: `0x${inst.address.slice(0, 8)}…${inst.address.slice(-4)}`,
-        end: `${String(inst.callCount)} calls`,
+        description: shortenHash(`0x${inst.address}`),
         keywords: [inst.address],
         children: circuitNodes(id, inst.surface.circuits),
       };
@@ -67,15 +64,13 @@ export function ContractsView(props: ContractsViewProps) {
         id,
         label: surface.name,
         icon: <FileBox />,
-        description: `Compact ${surface.languageVersion}`,
         children: circuitNodes(id, surface.circuits),
       };
     });
     return [
       {
         id: "group:deployed",
-        label: `Deployed on ${props.networkLabel}`,
-        icon: <Folder />,
+        label: "Deployed",
         end: String(deployed.length),
         group: true,
         children: deployed,
@@ -83,7 +78,6 @@ export function ContractsView(props: ContractsViewProps) {
       {
         id: "group:compiled",
         label: "Compiled",
-        icon: <Folder />,
         end: String(compiled.length),
         group: true,
         children: compiled,
