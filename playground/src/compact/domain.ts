@@ -691,7 +691,7 @@ export function moonproofDomain(
           `Loaded ${contract.name} contract.mpir + ${Object.keys(contract.zkir).length} ZKIR circuit(s)`,
         );
       }
-      if (autoDeploy) {
+      if (autoDeploy && result.contracts.some((one) => one.name === autoDeploy.contract)) {
         const dep = await session.call("deploy", [
           autoDeploy.contract,
           untrack(activeAccount),
