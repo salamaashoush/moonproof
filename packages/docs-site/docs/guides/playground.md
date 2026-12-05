@@ -53,7 +53,7 @@ flowchart LR
 
 ## Built-in Example Workspaces
 
-Nine pre-compiled example workspaces are bundled in `playground/src/examples/index.ts` and ready to run on load:
+Nine example workspaces are bundled in `playground/src/examples/index.ts`; each compiles when it opens:
 
 | Example Workspace | Category | Contracts & Files | Highlights |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Nine pre-compiled example workspaces are bundled in `playground/src/examples/ind
 | **Search** | `⇧⌘F` | Full-text search across all virtual workspace files with click-to-jump into Monaco. |
 
 :::tip
-The Playground does not compile Compact: compactc is a native binary and cannot run in the browser, so the bundled examples are compiled ahead of time and editing a `.compact` file does not rebuild its contract. To run your own contract, compile it locally with `moonproof build` and drop either its `contract.mpir` (with optional `.zkir`/`.bzkir` files) or its `contract/index.js` + `compiler/contract-info.json` + `compiler/typed-ir.sexp` (+ `.zkir`/`.bzkir`) onto the **Import / Lift Artifact (WASM)** dropzone in **Deploy & Network**.
+The Playground compiles Compact with the real toolchain. A Linux machine ([unkernel](https://unkernel.dev/): Linux compiled to WebAssembly) boots in the page on the first build and runs the `moonproof` CLI and the official compactc, so a build is `moonproof build --skip-zk` on the workspace's files. compactc's errors land in **Problems**, and the built `contract.mpir` and ZKIR load into the simulator. New projects come from `moonproof init`'s templates. Proving keys are not generated in the page, because key generation in the emulated machine takes minutes. The first build downloads about 40 MiB of the machine's disks, read on demand.
 :::
 
 ### Five-Tab Contract Inspector
@@ -174,10 +174,15 @@ bun install
 # 1. Build crates/playground-wasm into playground/src/wasm-pkg (requires wasm-pack + llvm-tools)
 bun run wasm
 
-# 2. Bundle the 9 built-in example artifacts (when updating bundled examples)
+# 2. Build the Linux machine's disks into public/linux/ (needs cargo-zigbuild
+#    and e2fsprogs' mke2fs); rerun after changing the CLI
+bun run linux:image
+bun run linux:smoke   # scaffold, build, diagnostics and the LSP in the machine
+
+# 3. Bundle the example contracts' sources (when updating the fixtures)
 bun run bundle:examples
 
-# 3. Start the Vite dev server
+# 4. Start the Vite dev server
 bun run dev
 
 # Typecheck, production build, and preview

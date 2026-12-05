@@ -7,7 +7,10 @@
  * - `toolchain-<hash>.img`, a read-only ext4 disk labelled `moonproof`
  *   that the guest mounts at `/opt/moonproof`: `bin/moonproof` (static
  *   aarch64 musl) and the official compactc release laid out as a
- *   `COMPACT_DIR` (`compact/versions/<version>/<triple>/`, `active-version`);
+ *   `COMPACT_DIR` (`compact/versions/<version>/<triple>/`, `active-version`),
+ *   less `zkir-v3`: it only generates proving keys, which take minutes in the
+ *   emulated machine, so the playground builds with `--skip-zk`, and leaving
+ *   it out keeps the disk under the 100 MB a static host serves in one file;
  * - `manifest.json`, naming both files with their sizes, SHA-256 digests and
  *   the versions inside.
  *
@@ -120,6 +123,7 @@ async function main(): Promise<void> {
   const versionDir = path.join(stage, "compact/versions", compactc, TRIPLE);
   mkdirSync(versionDir, { recursive: true });
   run("unzip", ["-q", "-o", await compactcRelease(compactc), "-d", versionDir]);
+  rmSync(path.join(versionDir, "zkir-v3"));
   writeFileSync(path.join(stage, "compact/active-version"), compactc);
   writeFileSync(
     path.join(stage, "image.json"),

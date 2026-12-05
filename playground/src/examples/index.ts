@@ -1,4 +1,4 @@
-import { BUNDLED_CONTRACTS } from "./bundled-artifacts.ts";
+import { EXAMPLE_SOURCES } from "./example-sources.ts";
 
 export interface ExampleWorkspace {
   readonly id: string;
@@ -702,11 +702,9 @@ export const EXAMPLES: readonly ExampleWorkspace[] = [
     contracts: ["counter"],
     autoDeploy: { contract: "counter" },
     files: {
-      "contracts/counter.compact": BUNDLED_CONTRACTS.counter!.compactSource,
+      "contracts/counter.compact": EXAMPLE_SOURCES.counter!,
       "moonproof.toml": `[project]
 name = "counter"
-compact_version = "0.28"
-ledger_era = "ledger9"
 
 [contracts.counter]
 source = "contracts/counter.compact"
@@ -732,10 +730,9 @@ source = "contracts/counter.compact"
       witnesses: { localCount: 987654 },
     },
     files: {
-      "contracts/registry.compact": BUNDLED_CONTRACTS.registry!.compactSource,
+      "contracts/registry.compact": EXAMPLE_SOURCES.registry!,
       "moonproof.toml": `[project]
 name = "privacy-audit-lab"
-ledger_era = "ledger9"
 
 [audit]
 fail_on = "medium"
@@ -760,10 +757,9 @@ source = "contracts/registry.compact"
       witnesses: { nextNonce: 42 },
     },
     files: {
-      "contracts/timelock.compact": BUNDLED_CONTRACTS.timelock!.compactSource,
+      "contracts/timelock.compact": EXAMPLE_SOURCES.timelock!,
       "moonproof.toml": `[project]
 name = "timelock"
-ledger_era = "ledger9"
 
 [contracts.timelock]
 source = "contracts/timelock.compact"
@@ -780,10 +776,9 @@ source = "contracts/timelock.compact"
     entry: "contracts/predicate_registry.compact",
     contracts: ["predicate_registry"],
     files: {
-      "contracts/predicate_registry.compact": BUNDLED_CONTRACTS.predicate_registry!.compactSource,
+      "contracts/predicate_registry.compact": EXAMPLE_SOURCES.predicate_registry!,
       "moonproof.toml": `[project]
 name = "predicate-registry"
-ledger_era = "ledger9"
 
 [contracts.predicate_registry]
 source = "contracts/predicate_registry.compact"
@@ -801,10 +796,9 @@ source = "contracts/predicate_registry.compact"
     contracts: ["members"],
     autoDeploy: { contract: "members" },
     files: {
-      "contracts/members.compact": BUNDLED_CONTRACTS.members!.compactSource,
+      "contracts/members.compact": EXAMPLE_SOURCES.members!,
       "moonproof.toml": `[project]
 name = "members"
-ledger_era = "ledger9"
 
 [contracts.members]
 source = "contracts/members.compact"
@@ -822,10 +816,9 @@ source = "contracts/members.compact"
     contracts: ["mint"],
     autoDeploy: { contract: "mint" },
     files: {
-      "contracts/mint.compact": BUNDLED_CONTRACTS.mint!.compactSource,
+      "contracts/mint.compact": EXAMPLE_SOURCES.mint!,
       "moonproof.toml": `[project]
 name = "shielded-mint"
-ledger_era = "ledger9"
 
 [contracts.mint]
 source = "contracts/mint.compact"
@@ -842,10 +835,9 @@ source = "contracts/mint.compact"
     contracts: ["vault"],
     autoDeploy: { contract: "vault" },
     files: {
-      "contracts/vault.compact": BUNDLED_CONTRACTS.vault!.compactSource,
+      "contracts/vault.compact": EXAMPLE_SOURCES.vault!,
       "moonproof.toml": `[project]
 name = "shielded-vault"
-ledger_era = "ledger9"
 
 [contracts.vault]
 source = "contracts/vault.compact"
@@ -862,11 +854,10 @@ source = "contracts/vault.compact"
     contracts: ["adder", "adder_caller"],
     autoDeploy: { contract: "adder" },
     files: {
-      "contracts/adder_caller.compact": BUNDLED_CONTRACTS.adder_caller!.compactSource,
-      "contracts/adder.compact": BUNDLED_CONTRACTS.adder!.compactSource,
+      "contracts/adder_caller.compact": EXAMPLE_SOURCES.adder_caller!,
+      "contracts/adder.compact": EXAMPLE_SOURCES.adder!,
       "moonproof.toml": `[project]
 name = "composition"
-ledger_era = "ledger9"
 
 [contracts.adder]
 source = "contracts/adder.compact"
@@ -885,10 +876,9 @@ source = "contracts/adder_caller.compact"
     entry: "contracts/schnorr_gate.compact",
     contracts: ["schnorr_gate"],
     files: {
-      "contracts/schnorr_gate.compact": BUNDLED_CONTRACTS.schnorr_gate!.compactSource,
+      "contracts/schnorr_gate.compact": EXAMPLE_SOURCES.schnorr_gate!,
       "moonproof.toml": `[project]
 name = "schnorr-gate"
-ledger_era = "ledger9"
 
 [contracts.schnorr_gate]
 source = "contracts/schnorr_gate.compact"

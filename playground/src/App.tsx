@@ -31,7 +31,7 @@ import { type MoonproofDomain, PREVIEW_ORIGIN, moonproofDomain } from "./compact
 import { COMPACT } from "./compact/language.ts";
 import type { DeployedSummary } from "./compact/protocol.ts";
 import { SETTINGS, serverSettings } from "./compact/settings.ts";
-import { bundledToolchain, playgroundTemplates } from "./compact/toolchain.ts";
+import { playgroundTemplates } from "./compact/toolchain.ts";
 import { TRANSACTION_KINDS } from "./compact/transactions.ts";
 import {
   ROOT_URI,
@@ -46,6 +46,8 @@ import { moonproofPackages } from "./preview/packages.ts";
 import { THEME } from "./theme.ts";
 import { AccountPicker } from "./views/AccountPicker.tsx";
 import { AuditProfileView } from "./views/AuditProfileView.tsx";
+import { httpImages } from "./linux/machine.ts";
+import { linuxToolchain } from "./linux/toolchain.ts";
 import { ContractPage } from "./views/ContractPage.tsx";
 import { ContractsView } from "./views/ContractsView.tsx";
 import { DeployView } from "./views/DeployView.tsx";
@@ -73,7 +75,7 @@ function fileIcon(entry: VirtualFsEntry, expanded: boolean): Child {
 function Playground() {
   defineMonacoLanguage(monaco, COMPACT);
   const settings = defineSettings("moonproof-playground", SETTINGS);
-  const toolchain = bundledToolchain();
+  const toolchain = linuxToolchain(() => httpImages(new URL(`${import.meta.env.BASE_URL}linux/`, location.href)));
   // Assigned once the playground exists; the playground calls into it only after.
   let mp: MoonproofDomain;
   const playground = createPlayground({
