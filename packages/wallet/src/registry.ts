@@ -93,6 +93,23 @@ function resolveNightBalance(
   );
 }
 
+function decimalText(units: bigint, places: number): string {
+  const sign = units < 0n ? "-" : "";
+  const digits = (units < 0n ? -units : units).toString().padStart(places + 1, "0");
+  const fraction = digits.slice(-places).replace(/0+$/, "");
+  return `${sign}${digits.slice(0, -places)}${fraction === "" ? "" : `.${fraction}`}`;
+}
+
+/** STARs as NIGHT's decimal text, exactly: 1 NIGHT is 10^6 STARs. */
+export function nightText(stars: bigint): string {
+  return decimalText(stars, 6);
+}
+
+/** SPECKs as DUST's decimal text, exactly: 1 DUST is 10^15 SPECKs. */
+export function dustText(specks: bigint): string {
+  return decimalText(specks, 15);
+}
+
 /** Format raw Midnight NIGHT balance into a compact human-readable label. */
 export function formatNightAmount(raw: bigint, networkId?: string | null): string {
   if (networkId === "simulator") return `${raw.toLocaleString()} NIGHT`;

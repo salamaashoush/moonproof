@@ -3,8 +3,10 @@ import {
   MidnightWalletRegistry,
   builtinMidnightWallets,
   createUniversalPairingSession,
+  dustText,
   formatDustAmount,
   formatNightAmount,
+  nightText,
   type MidnightWalletAdapter,
   type WalletTransport,
 } from "../src/index.js";
@@ -234,5 +236,21 @@ describe("MidnightWalletRegistry", () => {
     const third = await registry.detect();
     expect(loopbackProbes).toBe(2);
     expect(third.find((w) => w.wallet.id === "moonproof-desktop")?.available).toBe(true);
+  });
+});
+
+describe("exact amount text", () => {
+  test("NIGHT from STARs keeps every digit and drops trailing zeros", () => {
+    expect(nightText(0n)).toBe("0");
+    expect(nightText(1n)).toBe("0.000001");
+    expect(nightText(1_500_000n)).toBe("1.5");
+    expect(nightText(123_456_789_000_001n)).toBe("123456789.000001");
+    expect(nightText(-2_000_000n)).toBe("-2");
+  });
+
+  test("DUST from SPECKs past the range of a double", () => {
+    expect(dustText(10n ** 15n)).toBe("1");
+    expect(dustText(12_345_678_901_234_567_890_123n)).toBe("12345678.901234567890123");
+    expect(dustText(1n)).toBe("0.000000000000001");
   });
 });

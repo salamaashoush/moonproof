@@ -72,8 +72,10 @@ export {
 } from "./discovery.js";
 export {
   MidnightWalletRegistry,
+  dustText,
   formatDustAmount,
   formatNightAmount,
+  nightText,
   type DetectMidnightWalletsOptions,
   type MidnightConnectionState,
   type MidnightWalletAddresses,
