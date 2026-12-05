@@ -174,6 +174,9 @@ export function serveTypeScript(fs: VirtualFs): () => void {
   }
 
   ts.typescriptDefaults.setEagerModelSync(true);
+  // Only what an editor shows is checked: a read-only view's model can be
+  // gone before the worker answers for it.
+  ts.typescriptDefaults.setDiagnosticsOptions({ onlyVisible: true });
   sync();
   const stop = fs.onChange(schedule);
   // A file that opens or closes moves between its model and the extra libraries.

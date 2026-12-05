@@ -147,6 +147,7 @@ function typeLibs(): PluginOption {
     ["@moonproof/wallet", ours("wallet"), ["dist"]],
     ["@moonproof/wallet-ui", ours("wallet-ui"), ["dist"]],
     ["@moonproof/node", ours("node"), ["."]],
+    ["@moonproof/vm", ours("vm"), ["."]],
     ["@moonproof/test", ours("test"), ["."]],
     ["@types/react", installed("@types/react"), [".", "ts5.0"]],
     ["@types/react-dom", installed("@types/react-dom"), ["."]],

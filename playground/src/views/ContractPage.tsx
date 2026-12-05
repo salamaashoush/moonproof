@@ -652,6 +652,9 @@ function TypedSdk(props: TypedSdkProps) {
           <MonacoEditor
             label={gen().filename}
             language={gen().monacoLanguage}
+            // One model per contract's file, updated in place when it is
+            // generated again rather than replaced under the checker.
+            uri={`moonproof-sdk:///${props.contractName}/${gen().filename}`}
             value={gen().source}
             readOnly
             class={place.fill}
