@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "wasm": "bash scripts/build-wasm.sh",
-    "bundle:examples": "bun run scripts/bundle-examples.ts",
+    "bundle:examples": "bun --preload ./scripts/bun-barq.ts scripts/bundle-examples.ts",
     "linux:image": "bun run scripts/build-linux-image.ts",
     "linux:smoke": "bun --preload ./scripts/bun-barq.ts scripts/linux-smoke.ts",
     "dev": "vite",

@@ -17,7 +17,11 @@ export interface PreviewHost {
   readonly simulator: MoonproofBridgeHost;
   /** Reactive: what the preview reads without asking. */
   state(): PlaygroundState;
-  /** Reactive: the network the dApp should connect to, as `virtual:moonproof/network` gives it. */
+  /**
+   * Reactive: the network the dApp should connect to, as
+   * `import.meta.env.VITE_MIDNIGHT_NETWORK`: a dApp `moonproof init` made
+   * reads it there, from its `.env` under Vite.
+   */
   network(): PreviewNetwork;
   /** A contract deployed on the live network through the playground's wallet session. */
   deployLive(request: DeployRequest): Promise<DeployedSummary>;
@@ -74,9 +78,6 @@ import.meta.hot?.accept();
 `;
 }
 
-function networkModule(network: PreviewNetwork): string {
-  return `export const network: { id: string; label: string } = ${JSON.stringify(network)};\n`;
-}
 
 /** The tests' service answering what the state provider gives a page: `PlaygroundState`. */
 export const TEST_STATE = "moonproof.testState";
@@ -206,10 +207,12 @@ export function moonproofPreviewAdapter(given: () => PreviewHost): PreviewAdapte
     env: () => ({
       "virtual:moonproof/state": stateProvider(given().state()),
       "virtual:moonproof/wallet": WALLET_PROVIDER,
-      "virtual:moonproof/network": networkModule(given().network()),
       "@moonproof/node/test": TEST_MODULE,
       "@moonproof/test": 'export * from "@moonproof/node/test";\n',
+      // The specifier `moonproof test` binds for a project's tests.
+      "moonproof/test": 'export * from "@moonproof/node/test";\n',
     }),
+    importMetaEnv: () => ({ VITE_MIDNIGHT_NETWORK: given().network().id }),
     routes: [{ prefix: "/contracts/", handle: (request) => given().artifact(new URL(request.url).pathname) }],
     services: {
       "moonproof.deploy": (args) => {

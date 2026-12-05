@@ -9,25 +9,15 @@
  *
  *   bun run linux:smoke
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { virtualFs } from "@barqjs/arc-workbench";
 
 import { EXAMPLE_SOURCES } from "../src/examples/example-sources.ts";
 import { LspConnection } from "../src/linux/lsp.ts";
 import { MoonproofMachine } from "../src/linux/machine.ts";
-import type { LinuxManifest, MachineImages } from "../src/linux/machine.ts";
 import { linuxToolchain } from "../src/linux/toolchain.ts";
+import { fileImages } from "./linux-images.ts";
 
-const DIR = fileURLToPath(new URL("../public/linux/", import.meta.url));
-const manifest = JSON.parse(readFileSync(path.join(DIR, "manifest.json"), "utf8")) as LinuxManifest;
-const images: MachineImages = {
-  distro: path.join(DIR, manifest.distro.file),
-  toolchain: { kind: "file", path: path.join(DIR, manifest.toolchain.file), readOnly: true },
-  manifest,
-};
+const images = fileImages();
 
 const since = (t: number) => `${(performance.now() - t).toFixed(0)} ms`;
 let failed = false;
