@@ -8,22 +8,13 @@ import {
   ValueInspector,
   toast,
 } from "@barqjs/arc";
-import { type TraceKind, type TraceStep, TraceView } from "@barqjs/arc-workbench";
+import { type TraceStep, TraceView } from "@barqjs/arc-workbench";
 import { Show } from "@barqjs/core";
 import { Copy } from "@barqjs/lucide/icons/copy";
 
 import type { TraceNode } from "../compact/protocol.ts";
 import type { Transaction } from "../compact/transactions.ts";
 import { inspectCompact, returnsNothing } from "../compact/values.ts";
-
-const TRACE_KINDS: Readonly<Record<TraceNode["kind"], TraceKind>> = {
-  call: { tone: "info" },
-  return: { tone: "neutral" },
-  witness: { tone: "warning" },
-  ledger: { tone: "success" },
-  emit: { tone: "info" },
-  revert: { tone: "danger" },
-};
 
 function traceSteps(nodes: readonly TraceNode[], parent = "trace"): TraceStep[] {
   return nodes.map((node, at) => {
@@ -119,7 +110,6 @@ export function TransactionDetail(props: TransactionDetailProps) {
         <TraceView
           aria-label="Trace"
           steps={traceSteps(props.transaction.trace ?? [])}
-          kinds={TRACE_KINDS}
         />
         <Show when={props.transaction.traceText}>
           {(text) => (

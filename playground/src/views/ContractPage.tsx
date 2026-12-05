@@ -272,7 +272,7 @@ export function ContractPage(props: ContractPageProps) {
           id: circuit.name,
           name: circuit.name,
           signature: circuitHead(circuit),
-          ...(circuit.pure ? { badges: ["pure"] } : {}),
+          ...(circuit.pure ? { description: "pure" } : {}),
           body: () => callForm(circuit),
         }),
       ),
@@ -286,7 +286,7 @@ export function ContractPage(props: ContractPageProps) {
           name: field.name,
           signature: field.typeLabel,
           detail: `slot ${String(field.index)}`,
-          badges: [field.kind],
+          description: field.kind,
           body: () => ledgerValue(field.name),
         }),
       ),
@@ -319,11 +319,13 @@ export function ContractPage(props: ContractPageProps) {
   return (
     <SymbolPage
       title={props.contractName}
-      badges={[
+      meta={[
         props.surface === undefined ? "Contract" : `Compact ${props.surface.languageVersion}`,
         props.deployed === undefined ? "Not deployed" : props.networkLabel,
+        ...(props.deployed === undefined
+          ? []
+          : [`${String(props.deployed.callCount)} ${props.deployed.callCount === 1 ? "call" : "calls"}`]),
       ]}
-      meta={props.deployed === undefined ? undefined : `${String(props.deployed.callCount)} calls`}
       actions={
         <>
           {deployButton()}
