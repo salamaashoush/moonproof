@@ -5,16 +5,16 @@ export {
   mountAccountPicker,
   mountConnectDialog,
 } from "./mount.tsx";
-export { walletStyles } from "./styles.ts";
 export {
   WALLET_THEME_PRESETS,
-  buildWalletThemeCss,
   createWalletTheme,
   type ResolvedWalletTheme,
+  type WalletAccent,
+  type WalletBase,
   type WalletRadiusPreset,
   type WalletThemeMode,
   type WalletThemePresetName,
   type WalletUiBranding,
   type WalletUiTheme,
 } from "./theme.ts";
-export { MidnightAvatar, WalletBrandIcon } from "./wallet-icons.tsx";
+export { WalletBrandIcon } from "./wallet-icons.tsx";

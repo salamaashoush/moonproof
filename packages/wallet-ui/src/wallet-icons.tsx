@@ -1,9 +1,9 @@
-import type { Child } from "@barqjs/core";
+import type { JSXElement } from "@barqjs/core";
 
 /**
  * Crisp 36x36 squircle brand icons for Midnight ecosystem wallets.
  */
-export function WalletBrandIcon(props: { readonly id: string; readonly size?: number }): Child {
+export function WalletBrandIcon(props: { readonly id: string; readonly size?: number }): JSXElement {
   const size = props.size ?? 36;
   const key = props.id.toLowerCase();
 
@@ -171,64 +171,5 @@ export function WalletBrandIcon(props: { readonly id: string; readonly size?: nu
       <rect x="9.5" y="11.5" width="17" height="13" rx="3" stroke="#fff" stroke-width="2" />
       <circle cx="22" cy="18" r="1.5" fill="#fff" />
     </svg>
-  );
-}
-
-const AVATAR_PALETTE: readonly [string, string][] = [
-  ["#6366f1", "#9333ea"],
-  ["#3b82f6", "#6366f1"],
-  ["#10b981", "#06b6d4"],
-  ["#ec4899", "#8b5cf6"],
-  ["#f59e0b", "#ef4444"],
-  ["#14b8a6", "#3b82f6"],
-];
-
-/** Deterministic gradient avatar circle derived from a Midnight Bech32m address. */
-export function MidnightAvatar(props: {
-  readonly seed: string;
-  readonly label?: string;
-  readonly size?: number;
-}): Child {
-  const size = () => props.size ?? 22;
-
-  const paletteIndex = () => {
-    let hash = 0;
-    const s = props.seed || "midnight";
-    for (let i = 0; i < s.length; i++) {
-      hash = (hash * 31 + s.charCodeAt(i)) | 0;
-    }
-    return Math.abs(hash) % AVATAR_PALETTE.length;
-  };
-
-  const initial = () => {
-    const raw = (props.label ?? props.seed).replace(/^mn_[a-z-]+_/, "").trim();
-    return (raw[0] ?? "M").toUpperCase();
-  };
-
-  const bg = () => {
-    const [from, to] = AVATAR_PALETTE[paletteIndex()]!;
-    return `linear-gradient(135deg, ${from}, ${to})`;
-  };
-
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        display: "inline-flex",
-        "align-items": "center",
-        "justify-content": "center",
-        width: `${size()}px`,
-        height: `${size()}px`,
-        "border-radius": "9999px",
-        background: bg(),
-        color: "#ffffff",
-        "font-size": `${Math.max(10, Math.round(size() * 0.48))}px`,
-        "font-weight": "700",
-        "flex-shrink": "0",
-        "user-select": "none",
-      }}
-    >
-      {initial()}
-    </span>
   );
 }

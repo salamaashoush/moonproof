@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@barqjs/web",
+    "paths": {
+      "@barqjs/arc": ["../../playground/node_modules/@barqjs/arc/src/index.ts"],
+      "@barqjs/aria": ["../../playground/node_modules/@barqjs/aria/src/index.ts"],
+      "@barqjs/aria/overlays": ["../../playground/node_modules/@barqjs/aria/src/overlays.ts"],
+      "@barqjs/core": ["../../playground/node_modules/@barqjs/core/dist/index.d.ts"],
+      "@barqjs/css": ["../../playground/node_modules/@barqjs/css/dist/index.d.ts"],
+      "@barqjs/web": ["../../playground/node_modules/@barqjs/web/dist/index.d.ts"],
+      "@barqjs/web/jsx-runtime": ["../../playground/node_modules/@barqjs/web/dist/jsx-runtime.d.ts"],
+      "@barqjs/lucide/icons/*": ["../../playground/node_modules/@barqjs/lucide/src/icons/*.tsx"],
+      "@moonproof/wallet": ["../wallet/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*"]
+}

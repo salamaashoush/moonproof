@@ -66,12 +66,15 @@ await build({
   },
 });
 
+// The compiled stylesheet becomes the `__MOONPROOF_WALLET_UI_CSS__` constant
+// `island.ts` reads, so the bundle styles its own shadow roots. Declared once
+// rather than substituted: each substitution would carry the whole sheet again.
 const compiledCss = readFileSync(join(dist, "styles.css"), "utf8");
 const elementsPath = join(dist, "elements.js");
 const elementsJs = readFileSync(elementsPath, "utf8");
 writeFileSync(
   elementsPath,
-  `globalThis.__MOONPROOF_WALLET_UI_CSS__ = ${JSON.stringify(compiledCss)};\n${elementsJs}`,
+  `const __MOONPROOF_WALLET_UI_CSS__ = ${JSON.stringify(compiledCss)};\n${elementsJs}`,
 );
 
 const dts = `import type { MidnightWalletRegistry } from "@moonproof/wallet";
@@ -83,15 +86,16 @@ export type MountHandle<P> = (() => void) & {
 export type WalletThemePresetName = "midnight" | "default" | "violet" | "emerald" | "minimal";
 export type WalletThemeMode = "auto" | "light" | "dark";
 export type WalletRadiusPreset = "none" | "sm" | "md" | "lg" | "full" | (string & {});
+export type WalletBase = "neutral" | "zinc";
+export type WalletAccent = "indigo" | "violet" | "emerald" | "neutral";
 
 export interface WalletUiTheme {
   readonly preset?: WalletThemePresetName;
   readonly mode?: WalletThemeMode;
-  readonly base?: string;
-  readonly accent?: string;
+  readonly base?: WalletBase;
+  readonly accent?: WalletAccent;
   readonly accentColor?: string;
   readonly accentForeground?: string;
-  readonly surface?: "solid" | "glass";
   readonly radius?: WalletRadiusPreset;
   readonly density?: "compact" | "comfortable";
   readonly fontFamily?: string;
@@ -102,6 +106,9 @@ export interface WalletUiTheme {
   };
 }
 
+export type ResolvedWalletTheme = WalletUiTheme &
+  Required<Pick<WalletUiTheme, "preset" | "mode" | "base" | "accent" | "radius" | "density">>;
+
 export interface WalletUiBranding {
   readonly appName?: string;
   readonly appIcon?: string;
@@ -110,9 +117,7 @@ export interface WalletUiBranding {
   readonly connectLabel?: string;
   readonly disclaimer?: string;
   readonly learnMoreUrl?: string;
-  readonly triggerVariant?: "pill" | "rounded" | "minimal";
   readonly showBalance?: boolean;
-  readonly showAvatar?: boolean;
   readonly showNetwork?: boolean;
   readonly walletDescriptions?: Readonly<Record<string, string>>;
   readonly walletIcons?: Readonly<Record<string, string>>;
@@ -138,8 +143,7 @@ export interface AccountPickerProps {
 }
 
 export declare const WALLET_THEME_PRESETS: Readonly<Record<WalletThemePresetName, WalletUiTheme>>;
-export declare function createWalletTheme(input?: WalletUiTheme | WalletThemePresetName): unknown;
-export declare function buildWalletThemeCss(theme: unknown, rootSelector?: string): string;
+export declare function createWalletTheme(input?: WalletUiTheme | WalletThemePresetName): ResolvedWalletTheme;
 export declare function mountConnectDialog(
   container: HTMLElement | undefined,
   props: ConnectDialogProps,
