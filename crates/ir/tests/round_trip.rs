@@ -430,15 +430,23 @@ fn fast_cbor_round_trips_every_fixture_idempotently() {
     );
 }
 
-/// Verify that schema v1/v2 fixtures emit zero schema-v3 optional keys on
-/// JSON/CBOR serialization (guaranteeing byte-for-byte backward compatibility
-/// and `ir_sha256` stability).
+/// A lifted Compact contract carries where its circuits are in the source
+/// (read from compactc's source map) and none of the metadata only other
+/// frontends produce.
 #[test]
-fn v1_v2_fixtures_omit_all_v3_optional_fields() {
+fn lifted_fixtures_carry_debug_info_and_nothing_a_lift_does_not_know() {
     for name in ALL_FIXTURES {
         let ir = load(name);
+        let debug = ir
+            .debug_info
+            .as_ref()
+            .unwrap_or_else(|| panic!("{name} carries no debug info"));
+        assert!(!debug.sources.is_empty(), "{name} names no source file");
+        assert!(
+            !debug.circuit_spans.is_empty(),
+            "{name} places none of its circuits"
+        );
         assert_eq!(ir.frontend, None);
-        assert_eq!(ir.debug_info, None);
         assert_eq!(ir.capabilities, None);
         assert_eq!(ir.workflows, Vec::<ir::WorkflowMeta>::new());
         assert_eq!(ir.privacy, None);
@@ -449,31 +457,30 @@ fn v1_v2_fixtures_omit_all_v3_optional_fields() {
 
         let json = serde_json::to_value(&ir).expect("serialize to json");
         let obj = json.as_object().expect("top-level object");
-        for v3_key in [
+        for key in [
             "frontend",
-            "debug-info",
             "capabilities",
             "workflows",
             "privacy",
             "type-roles",
         ] {
             assert!(
-                !obj.contains_key(v3_key),
-                "v1/v2 fixture {name} unexpectedly emitted v3 key '{v3_key}'"
+                !obj.contains_key(key),
+                "lifted fixture {name} carries '{key}'"
             );
         }
-        // Top-level CBOR map header for 13 entries is major-5 + ai-13 = 0xad.
+        // Top-level CBOR map header for 14 entries is major-5 + ai-14 = 0xae.
         let encoded = ir::to_cbor_vec(&ir);
         assert_eq!(
-            encoded[0], 0xad,
-            "v1/v2 fixture {name} must encode top-level map with exactly 13 entries"
+            encoded[0], 0xae,
+            "lifted fixture {name} must encode a top-level map of 14 entries"
         );
     }
 }
 
 #[test]
 #[allow(clippy::too_many_lines)]
-fn v3_metadata_round_trips_cbor_and_json_identically() {
+fn metadata_round_trips_cbor_and_json_identically() {
     use indexmap::IndexMap;
     use ir::{
         Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody, CircuitBoundsMeta,
@@ -554,6 +561,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
             sources: vec!["coin.pact".to_owned()],
             circuit_spans,
             field_spans,
+            return_spans: IndexMap::new(),
         })
         .with_capabilities(CapabilitiesMeta {
             governance: Some(GovernanceSpec::Capability {
@@ -658,21 +666,21 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
 
     // CBOR round-trip
     let cbor1 = ir::to_cbor_vec(&ir);
-    let decoded = ir::from_cbor_slice(&cbor1).expect("decode v3 cbor");
+    let decoded = ir::from_cbor_slice(&cbor1).expect("decode cbor");
     let cbor2 = ir::to_cbor_vec(&decoded);
-    assert_eq!(cbor1, cbor2, "v3 CBOR round-trip must be idempotent");
+    assert_eq!(cbor1, cbor2, "CBOR round-trip must be idempotent");
 
     // Serde JSON agreement
     let json1 = serde_json::to_value(&ir).expect("json 1");
     let json2 = serde_json::to_value(&decoded).expect("json 2");
     assert_eq!(
         json1, json2,
-        "cbor_fast and serde must agree on all v3 shapes"
+        "cbor_fast and serde must agree on every metadata shape"
     );
 
     // Also test JSON string -> MoonIr -> CBOR round-trip (preserving IndexMap order)
-    let json_str = serde_json::to_string(&ir).expect("serialize v3 json string");
-    let from_json: MoonIr = serde_json::from_str(&json_str).expect("deserialize v3 json");
+    let json_str = serde_json::to_string(&ir).expect("serialize json string");
+    let from_json: MoonIr = serde_json::from_str(&json_str).expect("deserialize json");
     assert_eq!(ir::to_cbor_vec(&from_json), cbor1);
 
     // Also exercise FrontendLanguage::Compact, FrontendLanguage::Custom,

@@ -62,6 +62,7 @@ fn lifting_from_sources_matches_lifting_the_directory() {
         &read("contract/index.js"),
         &read("compiler/contract-info.json"),
         &read(moonproof_compact_lift::TYPED_IR_FILE),
+        Some(&read(moonproof_compact_lift::SOURCE_MAP_FILE)),
     )
     .unwrap();
     let from_dir = moonproof_compact_lift::lift_index_js(&dir).unwrap();

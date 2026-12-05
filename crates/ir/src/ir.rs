@@ -228,27 +228,27 @@ pub struct MoonIr {
     #[serde(rename = "pure-circuits", default)]
     pub pure_circuits: Vec<RuntimeValue>,
 
-    /// Source frontend identification (schema v3, optional).
+    /// Source frontend identification.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frontend: Option<FrontendMeta>,
-    /// Source file & span mapping for diagnostics and debugging (schema v3, optional).
+    /// Source file & span mapping for diagnostics and debugging.
     #[serde(
         rename = "debug-info",
         default,
         skip_serializing_if = "Option::is_none"
     )]
     pub debug_info: Option<DebugInfo>,
-    /// Governance and capability-model declarations (schema v3, optional).
+    /// Governance and capability-model declarations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<CapabilitiesMeta>,
-    /// Multi-step workflow declarations such as Pact `defpact` (schema v3, optional).
+    /// Multi-step workflow declarations such as Pact `defpact`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workflows: Vec<WorkflowMeta>,
-    /// Static privacy classification and circuit resource bounds (schema v3, optional).
+    /// Static privacy classification and circuit resource bounds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy: Option<PrivacyMeta>,
     /// Semantic roles attached to descriptor keys for frontend-rich types
-    /// lowered onto core IR primitives (schema v3, optional).
+    /// lowered onto core IR primitives.
     #[serde(
         rename = "type-roles",
         default,
@@ -377,7 +377,7 @@ impl MoonIr {
 }
 
 // ===========================================================================
-// Schema v3 language-agnostic contract metadata
+// Language-agnostic contract metadata
 // ===========================================================================
 
 /// Source frontend language that produced a [`MoonIr`].
@@ -411,7 +411,10 @@ pub struct FrontendMeta {
     pub metadata: IndexMap<String, String>,
 }
 
-/// Source-code span for diagnostics, coverage, and debugging.
+/// Source-code span for diagnostics, coverage, and debugging. Lines and
+/// columns are 1-based; a span taken from compactc's source map is the
+/// point where its statement starts (`end` equal to `start`), which a
+/// consumer widens to the token there, as it does a compiler diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceSpan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -443,6 +446,13 @@ pub struct DebugInfo {
         skip_serializing_if = "IndexMap::is_empty"
     )]
     pub field_spans: IndexMap<String, SourceSpan>,
+    /// Each circuit's `return` statement, by circuit name.
+    #[serde(
+        rename = "return-spans",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub return_spans: IndexMap<String, SourceSpan>,
 }
 
 /// Contract upgrade / administration governance declaration.
@@ -1017,7 +1027,7 @@ pub struct Native {
     pub internal_uniq: Option<u64>,
     #[serde(rename = "host-symbol")]
     pub host_symbol: String,
-    /// Language-agnostic intrinsic name (schema v3, optional). When
+    /// Language-agnostic intrinsic name. When
     /// absent, [`Self::resolve_intrinsic`] falls back to stripping any
     /// `"__compactRuntime."` prefix from [`Self::host_symbol`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1441,6 +1451,9 @@ pub enum Expression {
         payload: Box<Expression>,
         #[serde(rename = "vm-ops", default)]
         vm_ops: Vec<VmInstr>,
+        /// Where the `emit` is in the Compact source.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<Box<SourceSpan>>,
     },
     #[serde(rename = "cast-from-bytes")]
     CastFromBytes {
@@ -1536,6 +1549,9 @@ pub struct AdtOpInvocation {
     pub result_type: TypeDescriptor,
     #[serde(rename = "vm-ops")]
     pub vm_ops: Vec<VmInstr>,
+    /// Where the statement performing it is in the Compact source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Box<SourceSpan>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -21,12 +21,13 @@ mod lift_ctx;
 mod natives;
 mod parse;
 mod sexp;
+mod source_map;
 mod typed;
 mod types;
 mod value_encode;
 mod vmops;
 
-pub use contract::{TYPED_IR_FILE, lift_from_sources, lift_index_js};
+pub use contract::{SOURCE_MAP_FILE, TYPED_IR_FILE, lift_from_sources, lift_index_js};
 pub use descriptors::Descriptors;
 pub use error::{LiftError, Result};
 

@@ -252,6 +252,7 @@ pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtO
         arguments: Vec::new(),
         result_type: TypeDescriptor::Tuple { types: Vec::new() },
         vm_ops,
+        span: None,
     })
 }
 
@@ -314,6 +315,7 @@ pub fn reconstruct_with_coin_check(
         arguments: vec![coin, recipient],
         result_type: TypeDescriptor::Tuple { types: Vec::new() },
         vm_ops,
+        span: None,
     })
 }
 
@@ -379,6 +381,7 @@ pub fn reconstruct_emit(vm_ops: Vec<VmInstr>) -> Result<Expression> {
         payload_length,
         payload: Box::new(payload),
         vm_ops,
+        span: None,
     })
 }
 
@@ -414,6 +417,7 @@ pub fn reconstruct(
             arguments,
             result_type: k.result_type,
             vm_ops,
+            span: None,
         });
     }
 
@@ -434,6 +438,7 @@ pub fn reconstruct(
         arguments,
         result_type,
         vm_ops,
+        span: None,
     })
 }
 

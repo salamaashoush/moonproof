@@ -18,6 +18,7 @@ oxc_ast = { workspace = true }
 oxc_ast_visit = { workspace = true }
 oxc_allocator = { workspace = true }
 oxc_span = { workspace = true }
+oxc_sourcemap = { workspace = true }
 
 ethnum = { workspace = true }
 indexmap = { workspace = true }
@@ -27,6 +28,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+moonproof-privacy-audit = { workspace = true }
 moonproof-vm = { workspace = true }
 moonproof-ledger = { workspace = true, features = ["test-utilities"] }
 tokio = { workspace = true, features = ["rt", "macros"] }

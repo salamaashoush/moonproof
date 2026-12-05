@@ -874,11 +874,13 @@ fn decode_debug_info(d: &mut CborSlice<'_>) -> Result<DebugInfo> {
     let mut sources = Vec::new();
     let mut circuit_spans = IndexMap::new();
     let mut field_spans = IndexMap::new();
+    let mut return_spans = IndexMap::new();
     d.visit_map(|k, d| {
         match k {
             "sources" => sources = d.read_vec(CborSlice::read_string)?,
             "circuit-spans" => circuit_spans = decode_span_map(d)?,
             "field-spans" => field_spans = decode_span_map(d)?,
+            "return-spans" => return_spans = decode_span_map(d)?,
             _ => d.skip_value()?,
         }
         Ok(())
@@ -887,6 +889,7 @@ fn decode_debug_info(d: &mut CborSlice<'_>) -> Result<DebugInfo> {
         sources,
         circuit_spans,
         field_spans,
+        return_spans,
     })
 }
 
@@ -2322,6 +2325,7 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
             let mut payload_length = None;
             let mut payload = None;
             let mut vm_ops = Vec::new();
+            let mut span = None;
             d.visit_map_entries(len, |k, d| {
                 match k {
                     "event-version" => event_version = Some(d.read_u32()?),
@@ -2329,6 +2333,7 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
                     "payload-length" => payload_length = Some(d.read_u32()?),
                     "payload" => payload = Some(Box::new(decode_expression(d)?)),
                     "vm-ops" => vm_ops = d.read_vec(decode_vm_instr)?,
+                    "span" => span = Some(Box::new(decode_source_span(d)?)),
                     _ => d.skip_value()?,
                 }
                 Ok(())
@@ -2342,6 +2347,7 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
                     .map_or_else(|| missing("Expression::Emit", "payload-length"), Ok)?,
                 payload: payload.map_or_else(|| missing("Expression::Emit", "payload"), Ok)?,
                 vm_ops,
+                span,
             })
         }
         "cast-from-bytes" => {
@@ -2507,6 +2513,7 @@ fn decode_adt_op_entries(d: &mut CborSlice<'_>, len: Len) -> Result<AdtOpInvocat
     let mut arguments = Vec::new();
     let mut result_type = None;
     let mut vm_ops = None;
+    let mut span = None;
 
     d.visit_map_entries(len, |k, d| {
         match k {
@@ -2522,6 +2529,7 @@ fn decode_adt_op_entries(d: &mut CborSlice<'_>, len: Len) -> Result<AdtOpInvocat
             "arguments" => arguments = d.read_vec(decode_expression)?,
             "result-type" => result_type = Some(decode_type_descriptor(d)?),
             "vm-ops" => vm_ops = Some(d.read_vec(decode_vm_instr)?),
+            "span" => span = Some(Box::new(decode_source_span(d)?)),
             _ => d.skip_value()?,
         }
         Ok(())
@@ -2538,6 +2546,7 @@ fn decode_adt_op_entries(d: &mut CborSlice<'_>, len: Len) -> Result<AdtOpInvocat
         arguments,
         result_type: result_type.map_or_else(|| missing("AdtOpInvocation", "result-type"), Ok)?,
         vm_ops: vm_ops.map_or_else(|| missing("AdtOpInvocation", "vm-ops"), Ok)?,
+        span,
     })
 }
 
@@ -3042,7 +3051,8 @@ impl CborEncoder<'_> {
     fn write_debug_info(&mut self, di: &DebugInfo) {
         let len = usize::from(!di.sources.is_empty())
             + usize::from(!di.circuit_spans.is_empty())
-            + usize::from(!di.field_spans.is_empty());
+            + usize::from(!di.field_spans.is_empty())
+            + usize::from(!di.return_spans.is_empty());
         self.write_map_len(len);
         if !di.sources.is_empty() {
             self.write_str("sources");
@@ -3060,6 +3070,14 @@ impl CborEncoder<'_> {
             self.write_str("field-spans");
             self.write_map_len(di.field_spans.len());
             for (k, span) in &di.field_spans {
+                self.write_str(k);
+                self.write_source_span(span);
+            }
+        }
+        if !di.return_spans.is_empty() {
+            self.write_str("return-spans");
+            self.write_map_len(di.return_spans.len());
+            for (k, span) in &di.return_spans {
                 self.write_str(k);
                 self.write_source_span(span);
             }
@@ -4061,8 +4079,9 @@ impl CborEncoder<'_> {
                 payload_length,
                 payload,
                 vm_ops,
+                span,
             } => {
-                self.write_map_len(6);
+                self.write_map_len(6 + usize::from(span.is_some()));
                 self.write_str("expr");
                 self.write_str("emit");
                 self.write_str("event-version");
@@ -4075,6 +4094,10 @@ impl CborEncoder<'_> {
                 self.write_expression(payload);
                 self.write_str("vm-ops");
                 self.write_slice(vm_ops, Self::write_vm_instr);
+                if let Some(span) = span {
+                    self.write_str("span");
+                    self.write_source_span(span);
+                }
             }
             Expression::CastFromBytes { to, length, value } => {
                 self.write_map_len(4);
@@ -4170,9 +4193,10 @@ impl CborEncoder<'_> {
                 self.write_slice(arguments, Self::write_runtime_value);
             }
             Expression::AdtOp(inv) => {
-                // Definite map of 11 entries (tag + 10 AdtOpInvocation fields)
-                // matches serde's `TaggedSerializer::serialize_struct` (len + 1).
-                self.write_map_len(11);
+                // Definite map of the tag and every AdtOpInvocation field
+                // serde writes (`span` only when set), as serde's
+                // `TaggedSerializer::serialize_struct` does (len + 1).
+                self.write_map_len(11 + usize::from(inv.span.is_some()));
                 self.write_str("expr");
                 self.write_str("adt-op");
                 self.write_str("adt");
@@ -4197,6 +4221,10 @@ impl CborEncoder<'_> {
                 self.write_type_descriptor(&inv.result_type);
                 self.write_str("vm-ops");
                 self.write_slice(&inv.vm_ops, Self::write_vm_instr);
+                if let Some(span) = &inv.span {
+                    self.write_str("span");
+                    self.write_source_span(span);
+                }
             }
             Expression::ContractCall {
                 circuit,

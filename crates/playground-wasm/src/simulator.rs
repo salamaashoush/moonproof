@@ -419,10 +419,16 @@ impl PlaygroundEngine {
         index_js: &str,
         contract_info_json: &str,
         typed_ir: &str,
+        source_map: Option<&str>,
         zkir_files: BTreeMap<String, Vec<u8>>,
     ) -> Result<ContractSurface, String> {
-        let ir = moonproof_compact_lift::lift_from_sources(index_js, contract_info_json, typed_ir)
-            .map_err(|e| format!("lift stock compactc artifact for `{name}`: {e}"))?;
+        let ir = moonproof_compact_lift::lift_from_sources(
+            index_js,
+            contract_info_json,
+            typed_ir,
+            source_map,
+        )
+        .map_err(|e| format!("lift stock compactc artifact for `{name}`: {e}"))?;
         let cbor = moonproof_ir::to_cbor_vec(&ir);
         let surface = introspect_ir(name, &ir);
         self.compiled.insert(

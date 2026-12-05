@@ -177,7 +177,8 @@ impl Playground {
 
     /// Register a stock `compactc` contract by lifting `contract/index.js`,
     /// `compiler/contract-info.json` and `compiler/typed-ir.sexp` directly in
-    /// browser WASM.
+    /// browser WASM; `contract/index.js.map`, when given, places what the
+    /// audit finds in the Compact source.
     #[wasm_bindgen(js_name = "registerLifted")]
     pub fn register_lifted(
         &mut self,
@@ -185,11 +186,19 @@ impl Playground {
         index_js: &str,
         contract_info_json: &str,
         typed_ir: &str,
+        source_map: Option<String>,
         zkir_json_map: &str,
     ) -> Result<String, JsValue> {
         let zkir = decode_zkir_map(zkir_json_map).map_err(js_err)?;
         self.engine
-            .register_lifted(name, index_js, contract_info_json, typed_ir, zkir)
+            .register_lifted(
+                name,
+                index_js,
+                contract_info_json,
+                typed_ir,
+                source_map.as_deref(),
+                zkir,
+            )
             .map(|s| to_json(&s))
             .map_err(js_err)
     }
@@ -534,7 +543,14 @@ mod tests {
                 .expect("typed-ir.sexp");
         let mut engine = simulator::PlaygroundEngine::new();
         let surface = engine
-            .register_lifted("counter_lifted", &js, &info, &typed_ir, BTreeMap::new())
+            .register_lifted(
+                "counter_lifted",
+                &js,
+                &info,
+                &typed_ir,
+                None,
+                BTreeMap::new(),
+            )
             .expect("lift stock index.js");
         assert!(surface.circuits.iter().any(|c| c.name == "increment"));
     }

@@ -22,8 +22,9 @@ use std::collections::VecDeque;
 
 use moonproof_ir::RuntimeValue;
 use moonproof_ir::ir::{
-    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Constructor, Expression, FieldType,
-    IntLit, MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Constructor, DebugInfo, Expression,
+    FieldType, IntLit, MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr,
+    Witness,
 };
 use rustc_hash::FxHashMap;
 
@@ -1360,6 +1361,7 @@ impl<'p> Body<'p> {
             event_tag,
             payload_length,
             vm_ops,
+            span,
             ..
         } = harvested
         else {
@@ -1373,6 +1375,7 @@ impl<'p> Body<'p> {
                 payload_length,
                 payload: Box::new(payload),
                 vm_ops: read_payload_from_local(vm_ops),
+                span,
             },
             unit_type(),
         ))
@@ -1470,7 +1473,12 @@ pub(crate) fn assemble(
         natives,
         exported_methods,
         ctor,
+        sources,
     } = parts;
+    let mut debug_info = DebugInfo {
+        sources,
+        ..DebugInfo::default()
+    };
 
     // Pair every typed function with its JS method, in order.
     let mut js = methods.into_iter().peekable();
@@ -1559,6 +1567,7 @@ pub(crate) fn assemble(
                 harvest,
                 pure,
             } => {
+                let spans = (harvest.decl_span.clone(), harvest.return_span.clone());
                 let mut body = Body::new(&ctx, format!("circuit {}", m.name), harvest);
                 let mut arguments = Vec::with_capacity(args.len());
                 for (aid, ty) in &args {
@@ -1583,6 +1592,12 @@ pub(crate) fn assemble(
                     check_signature(&name, sig, &arguments, &result)?;
                 }
                 let proof = is_exported && exported.get(name.as_str()).map_or(!pure, |c| c.proof);
+                if let Some(span) = spans.0 {
+                    debug_info.circuit_spans.insert(name.clone(), span);
+                }
+                if let Some(span) = spans.1 {
+                    debug_info.return_spans.insert(name.clone(), span);
+                }
                 circuits.push(CircuitBody {
                     internal_name: m.name,
                     name,
@@ -1631,7 +1646,7 @@ pub(crate) fn assemble(
         external_contracts: Vec::new(),
         pure_circuits: Vec::new(),
         frontend: None,
-        debug_info: None,
+        debug_info: (debug_info != DebugInfo::default()).then_some(debug_info),
         capabilities: None,
         workflows: Vec::new(),
         privacy: None,

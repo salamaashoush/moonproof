@@ -8,7 +8,7 @@
 //!   manifest, ZKIR and verifier keys. The counter, mint, registry,
 //!   schnorr and vault `.mpir` files are copies of the test-fixtures IR.
 //! - `crates/compact-lift/tests/fixtures/foreign_curves`: the stock
-//!   emit of `extracted_foreign_curves.compact`.
+//!   emit of `extracted_foreign_curves.compact`, with its source map.
 
 use std::path::{Path, PathBuf};
 
@@ -78,6 +78,7 @@ fn main() -> Result<()> {
                 "contract/index.js",
                 "compiler/contract-info.json",
                 moonproof_compact_lift::TYPED_IR_FILE,
+                moonproof_compact_lift::SOURCE_MAP_FILE,
             ] {
                 std::fs::create_dir_all(stock.join(rel).parent().context("parent")?)?;
                 std::fs::copy(out.join(rel), stock.join(rel))?;

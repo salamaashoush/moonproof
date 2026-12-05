@@ -520,6 +520,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             vm_ops,
             event_version,
             event_tag,
+            ..
         } => eval_emit(
             state,
             expr,
@@ -4547,6 +4548,7 @@ mod tests {
             arguments: Vec::new(),
             result_type,
             vm_ops,
+            span: None,
         })
     }
 

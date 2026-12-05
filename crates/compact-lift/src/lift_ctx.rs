@@ -5,6 +5,7 @@
 use moonproof_ir::ir::{LedgerField, Storage, TypeDescriptor};
 
 use crate::descriptors::Descriptors;
+use crate::source_map::Locator;
 
 pub struct LiftCtx<'a> {
     pub descriptors: &'a Descriptors,
@@ -12,6 +13,9 @@ pub struct LiftCtx<'a> {
     /// Lifting an emit's op-array, whose payload operand is an expression
     /// the emit evaluates itself into [`moonproof_ir::EMIT_PAYLOAD_VAR`].
     pub emit: bool,
+    /// Where emitted JS came from in the Compact source, when compactc's
+    /// source map is at hand.
+    pub locator: Option<&'a Locator<'a>>,
 }
 
 impl<'a> LiftCtx<'a> {
@@ -21,7 +25,14 @@ impl<'a> LiftCtx<'a> {
             descriptors,
             ledger,
             emit: false,
+            locator: None,
         }
+    }
+
+    /// This context, placing what it lifts with `locator`.
+    #[must_use]
+    pub(crate) fn with_locator(self, locator: Option<&'a Locator<'a>>) -> Self {
+        Self { locator, ..self }
     }
 
     /// This context, lifting an emit's op-array.
@@ -31,6 +42,7 @@ impl<'a> LiftCtx<'a> {
             descriptors: self.descriptors,
             ledger: self.ledger,
             emit: true,
+            locator: self.locator,
         }
     }
 

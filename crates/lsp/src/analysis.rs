@@ -335,15 +335,23 @@ fn append_privacy_diagnostics(
             .strip_prefix("witness:")
             .or_else(|| finding.source.strip_prefix("arg:"))
             .unwrap_or(&finding.source);
-        let range = find_privacy_sink_range(
-            text,
-            index,
-            tree,
-            symbols,
-            &finding.circuit,
-            &finding.rule_id,
-            witness_name,
-        );
+        // The lift's own place for the sink when it is in this file;
+        // otherwise the syntax tree's best guess inside the circuit.
+        let here = finding.span.as_ref().filter(|span| {
+            span.file.as_deref().and_then(|f| Path::new(f).file_name()) == source_path.file_name()
+        });
+        let range = match here {
+            Some(span) => snap_compiler_range(text, index, tree, span.start_line, span.start_col),
+            None => find_privacy_sink_range(
+                text,
+                index,
+                tree,
+                symbols,
+                &finding.circuit,
+                &finding.rule_id,
+                witness_name,
+            ),
+        };
         let related = flat
             .iter()
             .find(|s| s.kind == CompactSymbolKind::Witness && s.name == witness_name)

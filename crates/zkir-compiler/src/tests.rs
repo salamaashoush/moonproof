@@ -512,6 +512,7 @@ fn build_stateful_adt_ir() -> MoonIr {
                         arguments: vec![],
                         result_type: TypeDescriptor::Tuple { types: vec![] },
                         vm_ops: counter_increment_vm_ops(),
+                        span: None,
                     }),
                 },
                 Statement::Expr {
@@ -526,6 +527,7 @@ fn build_stateful_adt_ir() -> MoonIr {
                         arguments: vec![],
                         result_type: u64_ty,
                         vm_ops: map_lookup_vm_ops(),
+                        span: None,
                     }),
                 },
             ],
@@ -789,6 +791,7 @@ fn build_push_leaf_hash_ir() -> MoonIr {
                 arguments: vec![],
                 result_type: TypeDescriptor::Tuple { types: vec![] },
                 vm_ops: vec![push_leaf_hash_op],
+                span: None,
             }),
         },
     });
@@ -1032,6 +1035,7 @@ fn popeq_enforces_type_range_constraints_on_public_input() {
                     ("op", RuntimeValue::String("popeq".to_owned())),
                     ("cached", RuntimeValue::Bool(false)),
                 ])],
+                span: None,
             }),
         },
     });
@@ -1100,6 +1104,7 @@ fn build_vm_ops_ir(instrs: Vec<VmInstr>) -> MoonIr {
                 arguments: vec![],
                 result_type: TypeDescriptor::Tuple { types: vec![] },
                 vm_ops: instrs,
+                span: None,
             }),
         },
     });

@@ -24,6 +24,7 @@ use crate::error::{LiftError, Result};
 use crate::harvest::{Harvest, harvest};
 use crate::lift_ctx::LiftCtx;
 use crate::parse;
+use crate::source_map::Locator;
 
 /// The witness + JS-helper method source names that are not circuits.
 /// Natives are classified structurally by [`native_host_fn`] before
@@ -64,9 +65,28 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<MoonIr> {
         source,
     })?;
     let tree = read_typed_ir(&text, &typed_path)?;
-    let parts = js_parts(&program, &descriptors, &info)?;
+    let map_path = contract_dir.join(SOURCE_MAP_FILE);
+    let map = match std::fs::read_to_string(&map_path) {
+        Ok(map) => Some(map),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(source) => {
+            return Err(LiftError::Io {
+                path: map_path,
+                source,
+            });
+        }
+    };
+    let locator = map
+        .as_deref()
+        .map(|m| Locator::new(&source, m))
+        .transpose()?;
+    let parts = js_parts(&program, &descriptors, &info, locator.as_ref())?;
     crate::typed::assemble(&tree, parts, &descriptors, &info)
 }
+
+/// compactc's source map from `contract/index.js` back to the Compact
+/// source; a lift without it places nothing it lifts.
+pub const SOURCE_MAP_FILE: &str = "contract/index.js.map";
 
 /// Where compactc's typed program sits in a compile's output directory.
 pub const TYPED_IR_FILE: &str = "compiler/typed-ir.sexp";
@@ -84,8 +104,8 @@ fn read_typed_ir(text: &str, path: &Path) -> Result<crate::sexp::Sexp> {
 }
 
 /// Lift from in-memory compactc outputs (for browser WASM): the
-/// contents of `contract/index.js`, `compiler/contract-info.json` and
-/// [`TYPED_IR_FILE`].
+/// contents of `contract/index.js`, `compiler/contract-info.json`,
+/// [`TYPED_IR_FILE`] and, when at hand, [`SOURCE_MAP_FILE`].
 ///
 /// # Errors
 ///
@@ -94,6 +114,7 @@ pub fn lift_from_sources(
     js_source: &str,
     contract_info_json: &str,
     typed_ir: &str,
+    source_map: Option<&str>,
 ) -> Result<MoonIr> {
     let js_path = Path::new("contract/index.js");
     let info = ContractInfo::from_bytes(
@@ -104,7 +125,8 @@ pub fn lift_from_sources(
     let program = parse::parse_module(&allocator, js_source, js_path)?;
     let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
     let tree = read_typed_ir(typed_ir, Path::new(TYPED_IR_FILE))?;
-    let parts = js_parts(&program, &descriptors, &info)?;
+    let locator = source_map.map(|m| Locator::new(js_source, m)).transpose()?;
+    let parts = js_parts(&program, &descriptors, &info, locator.as_ref())?;
     crate::typed::assemble(&tree, parts, &descriptors, &info)
 }
 
@@ -118,6 +140,8 @@ pub(crate) struct JsParts {
     /// Exported method (or pure circuit name) → export name.
     pub exported_methods: FxHashMap<String, String>,
     pub ctor: ConstructorParts,
+    /// The contract's own Compact files, as the source map names them.
+    pub sources: Vec<String>,
 }
 
 /// One class method of the emitted contract, in emit order.
@@ -143,11 +167,15 @@ pub(crate) enum JsMethodKind {
     Other,
 }
 
+/// A circuit method's function, and the offset its definition starts at.
+type CircuitMethod<'b, 'a> = (&'b Function<'a>, u32);
+
 /// Collect [`JsParts`] from a parsed emit.
 pub(crate) fn js_parts(
     program: &Program<'_>,
     descriptors: &Descriptors,
     info: &ContractInfo,
+    locator: Option<&Locator<'_>>,
 ) -> Result<JsParts> {
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
@@ -156,7 +184,7 @@ pub(crate) fn js_parts(
     let mut native_uniqs = std::collections::HashMap::new();
     let mut circuit_uniqs = std::collections::HashMap::new();
     let mut natives = Vec::new();
-    let mut pending: Vec<(String, String, Option<&Function<'_>>)> = Vec::new();
+    let mut pending: Vec<(String, String, Option<CircuitMethod<'_, '_>>)> = Vec::new();
     let mut next_circuit_uniq: u64 = 0;
 
     for el in &class.body.body {
@@ -190,21 +218,27 @@ pub(crate) fn js_parts(
         }
         circuit_uniqs.insert(method.to_owned(), next_circuit_uniq);
         next_circuit_uniq += 1;
-        pending.push((method.to_owned(), src.to_owned(), Some(func)));
+        pending.push((
+            method.to_owned(),
+            src.to_owned(),
+            Some((func, m.span.start)),
+        ));
     }
 
-    let ctx = LiftCtx::new(descriptors, &info.ledger);
+    let ctx = LiftCtx::new(descriptors, &info.ledger).with_locator(locator);
 
     let mut methods = Vec::with_capacity(pending.len());
     for (method, name, func) in pending {
         let kind = if let Some(&i) = native_uniqs.get(&method) {
             JsMethodKind::Native(usize::try_from(i).expect("native index fits usize"))
-        } else if let Some(func) = func
+        } else if let Some((func, at)) = func
             && let Some(b) = func.body.as_ref()
         {
+            let mut harvest = harvest(circuit::circuit_params(func), &b.statements, &ctx)?;
+            harvest.decl_span = locator.and_then(|l| l.span(at));
             JsMethodKind::Circuit {
                 uniq: circuit_uniqs[&method],
-                harvest: harvest(circuit::circuit_params(func), &b.statements, &ctx)?,
+                harvest,
                 pure: !threads_context(func),
             }
         } else {
@@ -218,6 +252,7 @@ pub(crate) fn js_parts(
         natives,
         exported_methods: exported_method_names(class),
         ctor: lift_constructor(class, &ctx, info)?,
+        sources: locator.map_or_default(Locator::sources),
     })
 }
 

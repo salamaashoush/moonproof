@@ -801,6 +801,9 @@ struct CircuitAnalyzer<'a> {
     constrained_witnesses: BTreeSet<String>,
     saw_public_effect: bool,
     findings: Vec<StaticFinding>,
+    /// Where the ledger operation or emit being evaluated is, when the
+    /// lift placed it: the sink a finding there is reported at.
+    sink_span: Option<SourceSpan>,
 }
 
 impl<'a> CircuitAnalyzer<'a> {
@@ -825,7 +828,19 @@ impl<'a> CircuitAnalyzer<'a> {
             constrained_witnesses: BTreeSet::new(),
             saw_public_effect: false,
             findings: Vec::new(),
+            sink_span: None,
         }
+    }
+
+    /// Run `f` with `span`, when there is one, as the sink being evaluated.
+    fn at_sink<T>(&mut self, span: Option<&SourceSpan>, f: impl FnOnce(&mut Self) -> T) -> T {
+        let Some(span) = span else {
+            return f(self);
+        };
+        let outer = self.sink_span.replace(span.clone());
+        let out = f(self);
+        self.sink_span = outer;
+        out
     }
 
     fn is_pact(&self) -> bool {
@@ -934,24 +949,30 @@ impl<'a> CircuitAnalyzer<'a> {
         }
     }
 
+    /// The sink's own place when the lift recorded it, else the circuit's
+    /// `return` for a returned value, else the circuit, else the field.
     fn resolve_location(&self, sink: &SinkKind) -> (Option<SourceSpan>, Option<String>) {
-        let Some(ref debug_info) = self.ir.debug_info else {
-            return (None, None);
-        };
-        let span = debug_info
-            .circuit_spans
-            .get(&self.circuit_name)
-            .cloned()
+        let debug_info = self.ir.debug_info.as_ref();
+        let span = self
+            .sink_span
+            .clone()
             .or_else(|| match sink {
-                SinkKind::LedgerOp {
-                    field: Some(ref f), ..
-                } => debug_info.field_spans.get(f).cloned(),
+                SinkKind::CircuitReturn => {
+                    debug_info?.return_spans.get(&self.circuit_name).cloned()
+                }
+                _ => None,
+            })
+            .or_else(|| debug_info?.circuit_spans.get(&self.circuit_name).cloned())
+            .or_else(|| match sink {
+                SinkKind::LedgerOp { field: Some(f), .. } => {
+                    debug_info?.field_spans.get(f).cloned()
+                }
                 _ => None,
             });
         let source_file = span
             .as_ref()
             .and_then(|s| s.file.clone())
-            .or_else(|| debug_info.sources.first().cloned());
+            .or_else(|| debug_info?.sources.first().cloned());
         (span, source_file)
     }
 
@@ -1141,14 +1162,8 @@ impl<'a> CircuitAnalyzer<'a> {
                 function_uniq,
                 arguments,
             } => self.eval_call(function, *function_uniq, arguments),
-            Expression::AdtOp(inv) => self.eval_adt_op(inv),
-            Expression::Emit {
-                event_version,
-                event_tag,
-                payload,
-                vm_ops,
-                ..
-            } => self.eval_emit(*event_version, *event_tag, payload, vm_ops),
+            Expression::AdtOp(inv) => self.at_sink(inv.span.as_deref(), |a| a.eval_adt_op(inv)),
+            Expression::Emit { span, .. } => self.at_sink(span.as_deref(), |a| a.eval_emit(expr)),
             Expression::ContractCall {
                 circuit,
                 address,
@@ -1450,13 +1465,18 @@ impl<'a> CircuitAnalyzer<'a> {
         }
     }
 
-    fn eval_emit(
-        &mut self,
-        event_version: u32,
-        event_tag: u32,
-        payload: &Expression,
-        vm_ops: &[VmInstr],
-    ) -> AbstractVal {
+    fn eval_emit(&mut self, emit: &Expression) -> AbstractVal {
+        let Expression::Emit {
+            event_version,
+            event_tag,
+            payload,
+            vm_ops,
+            ..
+        } = emit
+        else {
+            return AbstractVal::constant();
+        };
+        let (event_version, event_tag) = (*event_version, *event_tag);
         let sink = SinkKind::EventEmit {
             event_version,
             event_tag,
@@ -2347,6 +2367,7 @@ mod tests {
                                 }],
                                 result_type: TypeDescriptor::Tuple { types: Vec::new() },
                                 vm_ops: Vec::new(),
+                                span: None,
                             }),
                         }),
                         r#else: None,
@@ -2459,6 +2480,7 @@ mod tests {
                 sources: vec!["vault.pact".to_owned()],
                 circuit_spans,
                 field_spans: IndexMap::new(),
+                return_spans: IndexMap::new(),
             })
             .with_privacy(PrivacyMeta {
                 field_classes,
@@ -3273,6 +3295,7 @@ mod tests {
                             }],
                             result_type: TypeDescriptor::Tuple { types: Vec::new() },
                             vm_ops: Vec::new(),
+                            span: None,
                         }),
                     },
                     Statement::Expr {
@@ -3284,6 +3307,7 @@ mod tests {
                                 name: "x".to_owned(),
                             }),
                             vm_ops: Vec::new(),
+                            span: None,
                         },
                     },
                 ],
@@ -3568,6 +3592,7 @@ mod tests {
                             arguments: Vec::new(),
                             result_type: TypeDescriptor::Tuple { types: Vec::new() },
                             vm_ops: vec![VmInstr(vm_map)],
+                            span: None,
                         }),
                     },
                 ],

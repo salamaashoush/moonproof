@@ -66,7 +66,7 @@
     ((%s.30 (tfield (field-native))))
     (tboolean)
     (seq (const
-           (%#{p o4aow3kgziewbyrnkzjcyblwf-1}.31
+           (%#{p efe5v6sro0pehq8xqjrqvfy9c-1}.31
              (tpoint (curve-jubjub)))
            (call
              %ecMulGenerator.10
@@ -75,40 +75,40 @@
                (tfield (field-native))
                %s.30)))
          (seq (const
-                (%#{q o4aow3kgziewbyrnkzjcyblwf-2}.32
+                (%#{q efe5v6sro0pehq8xqjrqvfy9c-2}.32
                   (tpoint (curve-jubjub)))
                 (call
                   %ecAdd.7
-                  %#{p o4aow3kgziewbyrnkzjcyblwf-1}.31
-                  %#{p o4aow3kgziewbyrnkzjcyblwf-1}.31))
+                  %#{p efe5v6sro0pehq8xqjrqvfy9c-1}.31
+                  %#{p efe5v6sro0pehq8xqjrqvfy9c-1}.31))
               (seq (const
-                     (%#{x o4aow3kgziewbyrnkzjcyblwf-4}.33
+                     (%#{x efe5v6sro0pehq8xqjrqvfy9c-4}.33
                        (tfield (field-native)))
                      (call
                        %jubjubPointX.3
-                       %#{q o4aow3kgziewbyrnkzjcyblwf-2}.32))
+                       %#{q efe5v6sro0pehq8xqjrqvfy9c-2}.32))
                    (seq (const
-                          (%#{y o4aow3kgziewbyrnkzjcyblwf-5}.34
+                          (%#{y efe5v6sro0pehq8xqjrqvfy9c-5}.34
                             (tfield (field-native)))
                           (call
                             %jubjubPointY.5
-                            %#{q o4aow3kgziewbyrnkzjcyblwf-2}.32))
+                            %#{q efe5v6sro0pehq8xqjrqvfy9c-2}.32))
                         (seq (const
-                               (%#{r o4aow3kgziewbyrnkzjcyblwf-3}.35
+                               (%#{r efe5v6sro0pehq8xqjrqvfy9c-3}.35
                                  (tpoint (curve-jubjub)))
                                (call
                                  %constructJubjubPoint.12
-                                 %#{x o4aow3kgziewbyrnkzjcyblwf-4}.33
-                                 %#{y o4aow3kgziewbyrnkzjcyblwf-5}.34))
+                                 %#{x efe5v6sro0pehq8xqjrqvfy9c-4}.33
+                                 %#{y efe5v6sro0pehq8xqjrqvfy9c-5}.34))
                              (seq (const
-                                    (%#{ok o4aow3kgziewbyrnkzjcyblwf-0}.36
+                                    (%#{ok efe5v6sro0pehq8xqjrqvfy9c-0}.36
                                       (tboolean))
                                     (== (call
                                           %jubjubPointX.3
-                                          %#{r o4aow3kgziewbyrnkzjcyblwf-3}.35)
-                                        %#{x o4aow3kgziewbyrnkzjcyblwf-4}.33))
+                                          %#{r efe5v6sro0pehq8xqjrqvfy9c-3}.35)
+                                        %#{x efe5v6sro0pehq8xqjrqvfy9c-4}.33))
                                   (seq (assert
-                                         %#{ok o4aow3kgziewbyrnkzjcyblwf-0}.36
+                                         %#{ok efe5v6sro0pehq8xqjrqvfy9c-0}.36
                                          "round-trip constructJubjubPoint must preserve x")
                                        (seq (const
                                               (%tmp.37 (tunsigned 65535))
@@ -121,4 +121,4 @@
                                               (0)
                                               increment
                                               %tmp.37))
-                                       %#{ok o4aow3kgziewbyrnkzjcyblwf-0}.36)))))))))
+                                       %#{ok efe5v6sro0pehq8xqjrqvfy9c-0}.36)))))))))

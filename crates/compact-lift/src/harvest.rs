@@ -12,13 +12,14 @@
 
 use std::collections::VecDeque;
 
-use moonproof_ir::ir::Expression;
+use moonproof_ir::ir::{Expression, SourceSpan};
 use moonproof_ir::{RuntimeValue, VmInstr};
 use oxc_ast::ast::{
     Argument, ArrayExpression, ArrowFunctionExpression, BindingPattern, CallExpression,
     ConditionalExpression, Expression as JsExpr, Statement as JsStmt, VariableDeclarator,
 };
 use oxc_ast_visit::{Visit, walk};
+use oxc_span::GetSpan;
 use rustc_hash::FxHashMap;
 
 use crate::adt_op;
@@ -37,11 +38,14 @@ pub(crate) enum OpKey {
     Emit(u32, u32),
 }
 
-/// One function's binders and ledger operations, in source order.
+/// One function's binders and ledger operations, in source order, and
+/// where it and its `return` are in the Compact source.
 #[derive(Default)]
 pub(crate) struct Harvest {
     pub binders: Vec<String>,
     pub ops: FxHashMap<OpKey, VecDeque<Expression>>,
+    pub decl_span: Option<SourceSpan>,
+    pub return_span: Option<SourceSpan>,
 }
 
 /// Harvest a function body whose parameters are `params`.
@@ -55,12 +59,19 @@ pub(crate) fn harvest(
         out: Harvest {
             binders: params,
             ops: FxHashMap::default(),
+            decl_span: None,
+            return_span: None,
         },
         error: None,
     };
     for s in statements {
         walker.visit_statement(s);
     }
+    walker.out.return_span = statements
+        .iter()
+        .rev()
+        .find(|s| matches!(s, JsStmt::ReturnStatement(_)))
+        .and_then(|s| ctx.locator?.span(s.span().start));
     match walker.error {
         Some(e) => Err(e),
         None => Ok(walker.out),
@@ -178,25 +189,34 @@ impl Walker<'_, '_> {
         }
     }
 
+    /// Where the statement holding the JS at `offset` is in the Compact source.
+    fn span_at(&self, offset: u32) -> Option<Box<SourceSpan>> {
+        self.ctx.locator?.span(offset).map(Box::new)
+    }
+
     /// A ledger query, decoded as `_descriptor_N` when `read_as` names it.
     fn query(&mut self, call: &CallExpression<'_>, read_as: Option<usize>) -> Result<()> {
         let arr = op_array(call)?;
         let emit = is_emit(arr);
         let vm_ops = self.lift_ops(arr, emit)?;
         if emit {
-            let e = adt_op::reconstruct_emit(vm_ops)?;
+            let mut e = adt_op::reconstruct_emit(vm_ops)?;
             let Expression::Emit {
                 event_version,
                 event_tag,
+                span,
                 ..
-            } = &e
+            } = &mut e
             else {
                 return Err(LiftError::shape("emit", "did not reconstruct to an emit"));
             };
-            self.push(OpKey::Emit(*event_version, *event_tag), e);
+            *span = self.span_at(call.span.start);
+            let key = OpKey::Emit(*event_version, *event_tag);
+            self.push(key, e);
             return Ok(());
         }
         let mut inv = adt_op::reconstruct(vm_ops, Vec::new(), self.ctx)?;
+        inv.span = self.span_at(call.span.start);
         if inv.op_class == "read"
             && inv.adt != "Kernel"
             && let Some(ty) = read_as.and_then(|id| self.ctx.descriptors.get(id))
@@ -235,7 +255,8 @@ impl Walker<'_, '_> {
         let coin = operand(nth(1)?)?;
         let recipient = operand(nth(2)?)?;
         let vm_ops = self.lift_ops(op_array(query)?, false)?;
-        let inv = adt_op::reconstruct_with_coin_check(vm_ops, coin, recipient, self.ctx)?;
+        let mut inv = adt_op::reconstruct_with_coin_check(vm_ops, coin, recipient, self.ctx)?;
+        inv.span = self.span_at(query.span.start);
         self.push(
             OpKey::Field(inv.field.clone().unwrap_or_default()),
             Expression::AdtOp(inv),
