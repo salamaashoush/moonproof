@@ -98,6 +98,7 @@ export interface DeployViewProps {
     indexJs: string,
     infoJson: string,
     typedIr: string,
+    sourceMap: string | undefined,
     zkirMap: Record<string, string>,
   ) => Promise<void>;
   readonly onWarp: (secs: number) => Promise<void>;
@@ -283,9 +284,17 @@ export function DeployView(props: DeployViewProps) {
     const indexJs = files.find((f) => f.name.endsWith(".js"));
     const info = files.find((f) => f.name.endsWith(".json"));
     const typedIr = files.find((f) => f.name.endsWith("typed-ir.sexp"));
+    const sourceMap = files.find((f) => f.name.endsWith(".js.map"));
     if (indexJs !== undefined && info !== undefined && typedIr !== undefined) {
       const name = indexJs.name.replace(/\.js$/, "").replace(/^index$/, "lifted_contract");
-      await props.onLiftStock(name, await indexJs.text(), await info.text(), await typedIr.text(), zkirMap);
+      await props.onLiftStock(
+        name,
+        await indexJs.text(),
+        await info.text(),
+        await typedIr.text(),
+        await sourceMap?.text(),
+        zkirMap,
+      );
       return;
     }
     toast.error(
@@ -651,9 +660,9 @@ export function DeployView(props: DeployViewProps) {
       <PaneSection title="Import a compiled contract" bodyPadding="padded" defaultOpen={false}>
         <FileDropZone
           multiple
-          accept={[".mpir", ".cbor", ".js", ".json", ".sexp", ".zkir", ".bzkir"]}
+          accept={[".mpir", ".cbor", ".js", ".map", ".json", ".sexp", ".zkir", ".bzkir"]}
           title="Drop a contract.mpir, or compactc's output"
-          hint="contract.mpir with its .zkir files, or index.js, contract-info.json and typed-ir.sexp to lift here"
+          hint="contract.mpir with its .zkir files, or index.js (and index.js.map), contract-info.json and typed-ir.sexp to lift here"
           onFiles={(files) => void importArtifact(files)}
         />
       </PaneSection>

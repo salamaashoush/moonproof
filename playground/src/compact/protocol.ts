@@ -268,6 +268,7 @@ export type SessionApi = {
     indexJs: string,
     contractInfoJson: string,
     typedIr: string,
+    sourceMap: string | undefined,
     zkir: Readonly<Record<string, string>>,
   ): ContractSurface;
   listCompiled(): ContractSurface[];

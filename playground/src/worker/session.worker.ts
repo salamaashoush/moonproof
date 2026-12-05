@@ -41,8 +41,8 @@ serveSession(
       revertSnapshot: (id) => parse(p.revertSnapshot(BigInt(id))),
       registerCborBase64: (name, cborBase64, zkir) =>
         parse(p.registerCborBase64(name, cborBase64, JSON.stringify(zkir))),
-      registerLifted: (name, indexJs, contractInfoJson, typedIr, zkir) =>
-        parse(p.registerLifted(name, indexJs, contractInfoJson, typedIr, JSON.stringify(zkir))),
+      registerLifted: (name, indexJs, contractInfoJson, typedIr, sourceMap, zkir) =>
+        parse(p.registerLifted(name, indexJs, contractInfoJson, typedIr, sourceMap, JSON.stringify(zkir))),
       listCompiled: () => parse(p.listCompiled()),
       deploy: (contractName, sender, args, privateState, witnesses) =>
         parse(

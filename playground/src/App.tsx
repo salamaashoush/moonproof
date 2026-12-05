@@ -203,10 +203,10 @@ function Playground() {
               mp.setBusy(false);
             }
           }}
-          onLiftStock={async (name, indexJs, infoJson, typedIr, zkirMap) => {
+          onLiftStock={async (name, indexJs, infoJson, typedIr, sourceMap, zkirMap) => {
             mp.setBusy(true);
             try {
-              await mp.session.call("registerLifted", [name, indexJs, infoJson, typedIr, zkirMap]);
+              await mp.session.call("registerLifted", [name, indexJs, infoJson, typedIr, sourceMap, zkirMap]);
               await mp.syncSimulatorState();
               mp.openContractInspector(name);
             } finally {

@@ -3,7 +3,8 @@
  * (`bun run linux:image`) and drives it the way the playground does, through
  * the same toolchain: scaffold both templates, build, rebuild unchanged,
  * break the contract and read compactc's diagnostic as a problem, fix it,
- * and the language server's diagnostics for a clean and a broken file.
+ * the audit placing a finding at its statement, and the language server's
+ * diagnostics for a clean and a broken file.
  * Exits non-zero when a check fails.
  *
  *   bun run linux:smoke
@@ -14,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { virtualFs } from "@barqjs/arc-workbench";
 
+import { EXAMPLE_SOURCES } from "../src/examples/example-sources.ts";
 import { MoonproofMachine } from "../src/linux/machine.ts";
 import type { LinuxManifest, MachineImages } from "../src/linux/machine.ts";
 import { linuxToolchain } from "../src/linux/toolchain.ts";
@@ -90,6 +92,30 @@ await machine.writeFiles(
   dir,
   fs.files().map((p) => [p, fs.readBytes(p) ?? new Uint8Array()] as const),
 );
+
+// A witness returned through `disclose` is reported at that statement.
+t = performance.now();
+const lab = machine.projectDir("lab");
+const registry = EXAMPLE_SOURCES.registry ?? "";
+const encode = (text: string) => new TextEncoder().encode(text);
+await machine.writeFiles(lab, [
+  ["contracts/registry.compact", encode(registry)],
+  ["moonproof.toml", encode('[project]\nname = "lab"\n\n[contracts.registry]\nsource = "contracts/registry.compact"\n')],
+]);
+await machine.build(lab);
+interface AuditJson {
+  contracts: { findings: { rule_id: string; span?: { file?: string; "start-line": number } }[] }[];
+}
+const audited = (await machine.audit(lab)).json as AuditJson | undefined;
+const leak = audited?.contracts[0]?.findings.find((f) => f.rule_id === "MP001");
+const leakLine = registry.split("\n").findIndex((l) => l.includes("return disclose(observed)")) + 1;
+check(
+  "moonproof audit --json places MP001 at its return",
+  leak?.span?.["start-line"] === leakLine && leak.span.file === "registry.compact",
+  `${since(t)} ${leak?.span?.file}:${leak?.span?.["start-line"]}`,
+);
+
+t = performance.now();
 const lsp = await machine.languageServer(dir);
 check("moonproof lsp initializes", true, since(t));
 const uri = `file://${dir}/${ENTRY}`;
