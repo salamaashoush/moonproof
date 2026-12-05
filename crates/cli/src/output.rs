@@ -115,18 +115,44 @@ pub fn print_json<T: Serialize + ?Sized>(value: &T) -> Result<()> {
     Ok(())
 }
 
+/// A failed compile's diagnostics, each file relative to the working
+/// directory when it lies under it.
+fn compile_diagnostics(failed: &moonproof_compactc_runner::CompileFailed) -> serde_json::Value {
+    let cwd = std::env::current_dir().ok();
+    let diagnostics: Vec<_> = failed
+        .diagnostics
+        .iter()
+        .map(|d| {
+            let mut d = d.clone();
+            if let (Some(file), Some(cwd)) = (d.file.as_deref(), cwd.as_deref()) {
+                if let Ok(rel) = std::path::Path::new(file).strip_prefix(cwd) {
+                    d.file = Some(rel.display().to_string());
+                }
+            }
+            d
+        })
+        .collect();
+    serde_json::to_value(diagnostics).unwrap_or_default()
+}
+
 /// Render a fatal CLI error to stderr, as structured JSON in machine mode
 /// or a styled cause chain in human mode.
 pub fn print_error(err: &anyhow::Error) {
     if is_json(false) {
         let causes: Vec<String> = err.chain().skip(1).map(ToString::to_string).collect();
-        let envelope = serde_json::json!({
+        let mut envelope = serde_json::json!({
             "ok": false,
             "error": {
                 "message": err.to_string(),
                 "causes": causes,
             }
         });
+        if let Some(failed) = err
+            .chain()
+            .find_map(|e| e.downcast_ref::<moonproof_compactc_runner::CompileFailed>())
+        {
+            envelope["error"]["diagnostics"] = compile_diagnostics(failed);
+        }
         eprintln!(
             "{}",
             serde_json::to_string_pretty(&envelope)

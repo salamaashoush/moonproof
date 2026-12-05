@@ -14,8 +14,10 @@
 //! `contract.mpir`; nothing here needs a patched compiler.
 
 use std::ffi::OsString;
+use std::fmt;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::SystemTime;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -30,6 +32,28 @@ pub use tools::{
 };
 
 const COMPACT_DIR: &str = ".compact";
+
+/// compactc rejected a source. A diagnostic in the source itself names it
+/// by the path it was compiled from; one in an imported file keeps the
+/// name compactc gave it.
+#[derive(Debug)]
+pub struct CompileFailed {
+    pub status: ExitStatus,
+    pub diagnostics: Vec<CompilerDiagnostic>,
+}
+
+impl fmt::Display for CompileFailed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "compactc exited with status {}", self.status)?;
+        for d in &self.diagnostics {
+            let file = d.file.as_deref().unwrap_or("<input>");
+            write!(f, "\n  {file}:{}:{}: {}", d.line, d.column, d.message)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for CompileFailed {}
 
 /// Outcome of a compile attempt.
 #[derive(Debug, PartialEq, Eq)]
@@ -169,7 +193,7 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
         std::fs::remove_dir_all(&keys).with_context(|| format!("remove {}", keys.display()))?;
     }
     let mut cmd = compactc_command(&compactc);
-    cmd.arg("--trace-passes");
+    cmd.arg("--trace-passes").arg("--vscode");
     if options.skip_zk {
         cmd.arg("--skip-zk");
     }
@@ -177,25 +201,37 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
         cmd.arg("--compact-path").arg(compact_path);
     }
     cmd.arg(source).arg(out_dir);
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(if options.quiet {
-        Stdio::piped()
-    } else {
-        Stdio::inherit()
-    });
-    let out = cmd
-        .output()
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
         .with_context(|| format!("invoking {}", compactc.display()))?;
+    // Echoed as it comes (key generation reports progress there) and kept
+    // for the diagnostics of a failure.
+    let stderr = child.stderr.take().map(|pipe| {
+        let quiet = options.quiet;
+        std::thread::spawn(move || {
+            let mut kept = String::new();
+            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                if !quiet {
+                    let _ = writeln!(std::io::stderr(), "{line}");
+                }
+                kept.push_str(&line);
+                kept.push('\n');
+            }
+            kept
+        })
+    });
+    let out = child
+        .wait_with_output()
+        .with_context(|| format!("waiting for {}", compactc.display()))?;
+    let stderr = stderr.map_or_default(|t| t.join().unwrap_or_default());
     if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        if stderr.trim().is_empty() {
-            bail!("compactc exited with status {}", out.status);
-        }
-        bail!(
-            "compactc exited with status {}: {}",
-            out.status,
-            stderr.trim()
-        );
+        let messages = if stderr.trim().is_empty() {
+            compiler_messages(&String::from_utf8_lossy(&out.stdout)).to_owned()
+        } else {
+            stderr
+        };
+        return Err(compile_failed(source, out.status, &messages).into());
     }
     keep_typed_ir(out_dir, &out.stdout)?;
     if lacks_wanted_keys(out_dir, options) {
@@ -207,6 +243,34 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
         );
     }
     Ok(())
+}
+
+fn compile_failed(source: &Path, status: ExitStatus, messages: &str) -> CompileFailed {
+    let mut diagnostics = parse_vscode_diagnostics(messages);
+    let name = source.file_name().map(|n| n.to_string_lossy());
+    for d in &mut diagnostics {
+        if d.file.is_none() || d.file.as_deref() == name.as_deref() {
+            d.file = Some(source.display().to_string());
+        }
+    }
+    if diagnostics.is_empty() {
+        let text = messages.trim();
+        diagnostics.push(CompilerDiagnostic {
+            file: Some(source.display().to_string()),
+            line: 1,
+            column: 1,
+            severity: DiagnosticSeverity::Error,
+            message: if text.is_empty() {
+                format!("compactc exited with status {status}")
+            } else {
+                text.to_owned()
+            },
+        });
+    }
+    CompileFailed {
+        status,
+        diagnostics,
+    }
 }
 
 /// Write the typed program from a successful `compactc --trace-passes`
@@ -521,6 +585,57 @@ mod transcript_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_compile_names_its_own_source_by_path() {
+        use std::os::unix::process::ExitStatusExt;
+        let source = Path::new("/p/contracts/counter.compact");
+        let failed = compile_failed(
+            source,
+            ExitStatus::from_raw(255 << 8),
+            "Exception: counter.compact line 14 char 41: unbound identifier x\n\
+             Exception: lib.compact line 2 char 1: bad import\n",
+        );
+        let at: Vec<_> = failed
+            .diagnostics
+            .iter()
+            .map(|d| {
+                (
+                    d.file.as_deref().unwrap_or(""),
+                    d.line,
+                    d.column,
+                    d.message.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            at,
+            [
+                (
+                    "/p/contracts/counter.compact",
+                    14,
+                    41,
+                    "unbound identifier x"
+                ),
+                ("lib.compact", 2, 1, "bad import"),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_compile_without_diagnostics_keeps_what_compactc_said() {
+        use std::os::unix::process::ExitStatusExt;
+        let failed = compile_failed(
+            Path::new("/p/c.compact"),
+            ExitStatus::from_raw(1 << 8),
+            "out of memory\n",
+        );
+        assert_eq!(failed.diagnostics.len(), 1);
+        assert_eq!(failed.diagnostics[0].message, "out of memory");
+        assert_eq!(failed.diagnostics[0].file.as_deref(), Some("/p/c.compact"));
+    }
 
     #[test]
     fn lift_produces_mpir_from_stock_output() {
