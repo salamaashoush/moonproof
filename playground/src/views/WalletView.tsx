@@ -3,6 +3,7 @@ import {
   AccountCard,
   ActionMenu,
   Button,
+  CopyButton,
   type DescriptionItem,
   DescriptionList,
   FormDialog,
@@ -78,7 +79,8 @@ function keyFacts(items: readonly { id: string; term: string; value: string }[])
     .map((item) => ({
       id: item.id,
       term: item.term,
-      details: <HashDisplay value={item.value} chars={10} copyLabel={`Copy the ${item.term.toLowerCase()}`} />,
+      details: <HashDisplay value={item.value} chars={10} copyable={false} />,
+      action: <CopyButton value={item.value} label={`Copy the ${item.term.toLowerCase()}`} />,
     }));
 }
 
@@ -300,7 +302,7 @@ export function WalletView(props: WalletViewProps) {
           when={local()}
           fallback={
             <>
-              <PaneSection title="In-app wallets" count={props.vault.length} bodyPadding="list">
+              <PaneSection title="In-app wallets" count={props.vault.length}>
                 <For each={props.vault}>
                   {(profile) => {
                     const connected = () =>
@@ -367,7 +369,7 @@ export function WalletView(props: WalletViewProps) {
                   }}
                 </For>
               </PaneSection>
-              <PaneSection title="Browser extensions" count={props.discoveredWallets.length} bodyPadding="list">
+              <PaneSection title="Browser extensions" count={props.discoveredWallets.length}>
                 <Show
                   when={props.discoveredWallets.length > 0}
                   fallback={
@@ -399,7 +401,7 @@ export function WalletView(props: WalletViewProps) {
                 </Show>
               </PaneSection>
               <Show when={(props.liveWallet?.txHistory.length ?? 0) > 0}>
-                <PaneSection title="History" count={props.liveWallet?.txHistory.length ?? 0} bodyPadding="list">
+                <PaneSection title="History" count={props.liveWallet?.txHistory.length ?? 0}>
                   <For each={(props.liveWallet?.txHistory ?? []).slice(0, 8)}>
                     {(tx) => (
                       <PaneRow
@@ -428,7 +430,7 @@ export function WalletView(props: WalletViewProps) {
             </>
           }
         >
-          <PaneSection title="Accounts" count={props.accounts.length} bodyPadding="list">
+          <PaneSection title="Accounts" count={props.accounts.length}>
             <For each={props.accounts}>
               {(account) => (
                 <PaneRow
