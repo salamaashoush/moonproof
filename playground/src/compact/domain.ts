@@ -703,6 +703,10 @@ export function moonproofDomain(
     context.progress("Compiling with compactc");
     const result = await toolchain.build(context.fs);
     if (context.signal.aborted) return result.problems;
+    for (const [path, content] of result.generated) {
+      context.fs.write(path, content);
+      context.log("info", `Generated ${path}`);
+    }
     built = result.contracts;
     context.progress("Loading the simulator");
     await load(session);

@@ -34,7 +34,7 @@ interface BuildError {
 }
 
 interface BuildAnswer {
-  generated?: { name: string }[];
+  generated?: { name: string; path: string }[];
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -151,6 +151,32 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
     return fs.files().find((path) => path.endsWith(`/${relative}`)) ?? relative;
   }
 
+  /**
+   * The folders codegen wrote the bindings into, read back: every file in
+   * them that the workspace does not already hold as it is. The guest's
+   * folder holds them now, so the next sync does not write them back.
+   */
+  async function generatedFiles(
+    m: MoonproofMachine,
+    dir: string,
+    fs: VirtualFs,
+    answer: readonly { path: string }[],
+  ): Promise<Map<string, string | Uint8Array>> {
+    const folders = new Set<string>();
+    for (const { path } of answer) {
+      const relative = path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : undefined;
+      const folder = relative?.includes("/") ? relative.slice(0, relative.lastIndexOf("/")) : undefined;
+      if (folder !== undefined) folders.add(folder);
+    }
+    const out = new Map<string, string | Uint8Array>();
+    if (folders.size === 0) return out;
+    for (const [path, bytes] of await m.readFiles(dir, [...folders])) {
+      synced.set(path, bytes);
+      if (!sameBytes(fs.readBytes(path), bytes)) out.set(path, textOrBytes(bytes));
+    }
+    return out;
+  }
+
   function problem(fs: VirtualFs, dir: string, d: Diagnostic, index: number): Problem {
     return {
       id: `compactc:${index}`,
@@ -215,15 +241,20 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
                   0,
                 ),
               ];
-        return { contracts: [], problems };
+        return { contracts: [], problems, generated: new Map() };
       }
       // The project's own contracts: a folder left by an earlier project
       // in the same guest folder is not one of them.
-      const declared = new Set(((built.json as BuildAnswer | undefined)?.generated ?? []).map((one) => one.name));
+      const answer = (built.json as BuildAnswer | undefined)?.generated ?? [];
+      const declared = new Set(answer.map((one) => one.name));
       const contracts: BuiltContract[] = (await m.builtContracts(dir))
         .filter((one) => declared.has(one.name))
         .map((one) => ({ name: one.name, mpir: base64(one.mpir), zkir: one.zkir }));
-      return { contracts, problems: warnings(built.stderr).map((d, i) => problem(fs, dir, d, i)) };
+      return {
+        contracts,
+        problems: warnings(built.stderr).map((d, i) => problem(fs, dir, d, i)),
+        generated: await generatedFiles(m, dir, fs, answer),
+      };
     },
   };
 }

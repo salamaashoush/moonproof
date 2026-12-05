@@ -84,6 +84,15 @@ const dapp = virtualFs((await toolchain.scaffold("dapp", "shop")).files);
 check("scaffold the dApp template", dapp.exists("index.html") && dapp.exists(ENTRY), since(t));
 built = await toolchain.build(dapp);
 check("build the dApp in the same guest folder", built.contracts.length === 1 && built.problems.length === 0);
+const binding = built.generated.get("src/contracts/counter.ts");
+check(
+  "the build hands back the TypeScript bindings codegen wrote",
+  typeof binding === "string" && binding.includes("increment"),
+  [...built.generated.keys()].join(", "),
+);
+for (const [path, content] of built.generated) dapp.write(path, content);
+built = await toolchain.build(dapp);
+check("bindings the workspace already holds are not handed back again", built.generated.size === 0);
 
 // A witness returned through `disclose` is reported at that statement.
 t = performance.now();

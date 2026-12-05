@@ -13,6 +13,12 @@ export interface BuiltContract {
 export interface BuildResult {
   readonly contracts: readonly BuiltContract[];
   readonly problems: readonly Problem[];
+  /**
+   * What the build wrote into the project besides its contracts, by
+   * workspace path: the bindings `[[codegen.targets]]` asks for. Only the
+   * files that differ from the workspace's.
+   */
+  readonly generated: ReadonlyMap<string, string | Uint8Array>;
 }
 
 /** A project `moonproof init` makes. */
@@ -25,8 +31,8 @@ export interface ToolchainTemplate {
 
 /**
  * What builds a project's contracts and makes new projects. The playground
- * reads files only from its workspace and loads what `build` answers into the
- * simulator; `linuxToolchain` (`../linux/toolchain.ts`) is the one it uses.
+ * reads files only from its workspace, writes back what `build` generated
+ * and loads the contracts it answers into the simulator; `linuxToolchain` (`../linux/toolchain.ts`) is the one it uses.
  */
 export interface CompactToolchain {
   readonly templates: readonly ToolchainTemplate[];
