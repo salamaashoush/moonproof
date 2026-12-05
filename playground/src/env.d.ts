@@ -10,3 +10,9 @@ declare module "virtual:moonproof/host-packages" {
   const packages: Readonly<Record<string, Readonly<Record<string, string>>>>;
   export default packages;
 }
+
+declare module "virtual:moonproof/type-libs" {
+  /** Type declarations by their path in an installed project (`node_modules/@moonproof/wasm/dist/index.d.ts`). */
+  const libs: Readonly<Record<string, string>>;
+  export default libs;
+}

@@ -14,7 +14,7 @@ import {
   resultTreeControls,
   treeOfPaths,
 } from "@barqjs/arc-workbench";
-import { type Child, Show, createEffect, createMemo, createSignal, untrack } from "@barqjs/core";
+import { type Child, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "@barqjs/core";
 import { Box } from "@barqjs/lucide/icons/box";
 import { Download } from "@barqjs/lucide/icons/download";
 import { FileChartColumn } from "@barqjs/lucide/icons/file-chart-column";
@@ -60,6 +60,7 @@ import {
 import { EXAMPLES } from "./examples/index.ts";
 import { httpImages } from "./linux/machine.ts";
 import { linuxToolchain } from "./linux/toolchain.ts";
+import { serveTypeScript } from "./compact/typescript.ts";
 import { TEST_STATE, moonproofPreviewAdapter } from "./preview/adapter.ts";
 import { moonproofPackages } from "./preview/packages.ts";
 import { THEME } from "./theme.ts";
@@ -152,6 +153,7 @@ function Playground() {
     onOpen: (project) => mp.opened(project),
   });
   mp = moonproofDomain(playground, settings, toolchain);
+  onCleanup(serveTypeScript(playground.fs));
 
   const [rules, setRules] = createSignal<readonly AuditRuleInfo[]>([]);
   void mp.session.call("auditRules", []).then(setRules);

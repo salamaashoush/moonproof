@@ -76,6 +76,7 @@ function serveContractArtifacts(): PluginOption {
 }
 
 const HOST_PACKAGES = "virtual:moonproof/host-packages";
+const TYPE_LIBS = "virtual:moonproof/type-libs";
 
 /** Every file under `folder` whose name `keep` accepts, by its path from `folder`. */
 function filesUnder(folder: string, keep: (name: string) => boolean): Record<string, string> {
@@ -129,6 +130,57 @@ function hostPackages(): PluginOption {
 }
 
 /**
+ * The type declarations the editor's TypeScript reads for the packages a
+ * project `moonproof init` makes imports, each as an installed package would
+ * lay them out (`node_modules/@moonproof/wasm/package.json` and its
+ * `.d.ts`): the `@moonproof/*` packages as built in this repo, React's
+ * types and `vite/client` from the playground's own `node_modules`.
+ */
+function typeLibs(): PluginOption {
+  const resolved = `\0${TYPE_LIBS}`;
+  const ours = (name: string) => path.join(REPO_ROOT, "packages", name);
+  const installed = (name: string) => path.join(path.dirname(fileURLToPath(import.meta.url)), "node_modules", name);
+  // Each package's folder and where in it its declarations are: "." for its top level only.
+  const PACKAGES: readonly (readonly [string, string, readonly string[]])[] = [
+    ["@moonproof/wasm", ours("wasm"), ["dist"]],
+    ["@moonproof/react", ours("react"), ["dist"]],
+    ["@moonproof/wallet", ours("wallet"), ["dist"]],
+    ["@moonproof/wallet-ui", ours("wallet-ui"), ["dist"]],
+    ["@moonproof/node", ours("node"), ["."]],
+    ["@moonproof/test", ours("test"), ["."]],
+    ["@types/react", installed("@types/react"), [".", "ts5.0"]],
+    ["@types/react-dom", installed("@types/react-dom"), ["."]],
+    ["csstype", installed("csstype"), ["."]],
+    ["vite", installed("vite"), [".", "types"]],
+  ];
+  return {
+    name: "moonproof:type-libs",
+    resolveId: (id) => (id === TYPE_LIBS ? resolved : undefined),
+    load(id) {
+      if (id !== resolved) return undefined;
+      const libs: Record<string, string> = {};
+      for (const [name, folder, roots] of PACKAGES) {
+        const manifest = path.join(folder, "package.json");
+        libs[`node_modules/${name}/package.json`] = readFileSync(manifest, "utf8");
+        this.addWatchFile(manifest);
+        for (const root of roots) {
+          const base = path.join(folder, root);
+          if (!existsSync(base)) continue;
+          const entries = readdirSync(base, { recursive: root !== ".", withFileTypes: true });
+          for (const entry of entries) {
+            if (!entry.isFile() || !entry.name.endsWith(".d.ts")) continue;
+            const full = path.join(entry.parentPath, entry.name);
+            libs[`node_modules/${name}/${path.relative(folder, full).split(path.sep).join("/")}`] = readFileSync(full, "utf8");
+            this.addWatchFile(full);
+          }
+        }
+      }
+      return `export default ${JSON.stringify(libs)};`;
+    },
+  };
+}
+
+/**
  * The dApp preview's own origin: beside the dev server, on a free port of
  * `127.0.0.1` while the playground is on `localhost`, so the two share neither
  * origin nor cookies. A build reads it from `PLAYGROUND_PREVIEW_ORIGIN`, where
@@ -160,6 +212,7 @@ export default defineConfig({
     serveContractArtifacts(),
     previewOrigin(),
     hostPackages(),
+    typeLibs(),
   ],
   server: {
     fs: {
