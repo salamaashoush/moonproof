@@ -35,8 +35,6 @@ export async function loadMoonproofBrowserSdk(): Promise<MoonproofBrowserSdk> {
   return sdkPromise;
 }
 
-export type ProofServerMode = "local" | "remote" | "custom";
-
 export interface ProofServerProbeResult {
   readonly url: string;
   readonly state: "checking" | "online" | "offline";
@@ -785,6 +783,7 @@ export class LiveWalletSession {
           ledgerOpsTotal: 0,
           emitsHit: 0,
           emitsTotal: 0,
+          circuits: [],
           lcov: "",
         },
         blockHeight,
@@ -833,6 +832,7 @@ export class LiveWalletSession {
           ledgerOpsTotal: 0,
           emitsHit: 0,
           emitsTotal: 0,
+          circuits: [],
           lcov: "",
         },
         blockHeight: 0,
@@ -849,23 +849,6 @@ export class LiveWalletSession {
       this.workerClient.dispose();
     }
   }
-}
-
-function decimalText(units: bigint, places: number): string {
-  const sign = units < 0n ? "-" : "";
-  const digits = (units < 0n ? -units : units).toString().padStart(places + 1, "0");
-  const fraction = digits.slice(-places).replace(/0+$/, "");
-  return `${sign}${digits.slice(0, -places)}${fraction === "" ? "" : `.${fraction}`}`;
-}
-
-/** STARs as NIGHT's decimal text, exactly: 1 NIGHT is 10^6 STARs. */
-export function nightText(stars: bigint): string {
-  return decimalText(stars, 6);
-}
-
-/** SPECKs as DUST's decimal text, exactly: 1 DUST is 10^15 SPECKs. */
-export function dustText(specks: bigint): string {
-  return decimalText(specks, 15);
 }
 
 /** Convert a RemoteDeployedInstance to DeployedSummary for unified UI rendering. */

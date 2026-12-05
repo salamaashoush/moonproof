@@ -68,6 +68,32 @@ export interface DynamicLeakFinding {
   readonly message: string;
 }
 
+/** A place in the Compact source as the lift records it: lines and columns from 1. */
+export interface SourceSpan {
+  readonly file?: string;
+  readonly "start-line": number;
+  readonly "start-col": number;
+  readonly "end-line": number;
+  readonly "end-col": number;
+}
+
+/** One circuit's coverage, and where it is written. */
+export interface CircuitCoverage {
+  readonly circuit: string;
+  readonly exported: boolean;
+  readonly calls: number;
+  readonly branchesHit: number;
+  readonly branchesTotal: number;
+  readonly assertsHit: number;
+  readonly assertsTotal: number;
+  readonly ledgerOpsHit: number;
+  readonly ledgerOpsTotal: number;
+  readonly emitsHit: number;
+  readonly emitsTotal: number;
+  readonly span?: SourceSpan;
+  readonly returnSpan?: SourceSpan;
+}
+
 export interface CoverageSummary {
   readonly circuitsHit: number;
   readonly circuitsTotal: number;
@@ -80,6 +106,7 @@ export interface CoverageSummary {
   readonly ledgerOpsTotal: number;
   readonly emitsHit: number;
   readonly emitsTotal: number;
+  readonly circuits: readonly CircuitCoverage[];
   readonly lcov: string;
 }
 
@@ -156,31 +183,68 @@ export interface CallOutcome {
   readonly circuitProfile?: CircuitProfile;
 }
 
-export interface StaticAuditFinding {
+/** The audit's own severity words. */
+export type AuditSeverity = "high" | "medium" | "low";
+
+/** The public place a tainted value reached. */
+export type AuditSink =
+  | { readonly kind: "ledger_op"; readonly field?: string; readonly adt: string; readonly operation: string }
+  | { readonly kind: "event_emit"; readonly event_version: number; readonly event_tag: number }
+  | { readonly kind: "circuit_return" }
+  | { readonly kind: "cross_contract_call"; readonly circuit: string }
+  | { readonly kind: "commitment_opening"; readonly function: string }
+  | { readonly kind: "control_flow_guard"; readonly effect: string }
+  | { readonly kind: "unconstrained_witness" };
+
+/** A finding of the static audit, as `moonproof audit --json` reports it. */
+export interface StaticFinding {
+  /** The rule's slug: `direct-witness-disclosure`. */
   readonly rule: string;
-  readonly rule_id?: string;
-  readonly severity: "high" | "medium" | "low" | "info" | string;
-  readonly contract?: string;
+  readonly rule_id: string;
+  readonly severity: AuditSeverity;
+  readonly contract: string;
   readonly circuit: string;
+  /** Where the value came from: `witness:localCount`, `arg:amount`, `field:Note.blinding`. */
+  readonly source: string;
+  readonly sink: AuditSink;
   readonly message: string;
-  readonly remediation?: string;
-  readonly details?: Record<string, unknown>;
+  readonly remediation: string;
+  /** The sink's statement, else the circuit's return, else its declaration: a point. */
+  readonly span?: SourceSpan;
+  /** The Compact file's name, as compactc was given it. */
+  readonly source_file?: string;
 }
 
-export interface ContractAuditReport {
-  readonly contract: string;
-  readonly findings: readonly StaticAuditFinding[];
-  readonly summary?: {
-    readonly high?: number;
-    readonly medium?: number;
-    readonly low?: number;
-    readonly info?: number;
-  };
+/** A finding as the playground shows it: the audit's own, its sink in the audit's words, and whether `[audit] allow` lets it through. */
+export interface AuditedFinding extends StaticFinding {
+  /** "exported circuit return", "ledger `round` (Counter.increment)". */
+  readonly sinkText: string;
+  readonly allowed: boolean;
 }
 
 export interface AuditResultBundle {
-  readonly report: ContractAuditReport;
-  readonly sarif: Record<string, unknown>;
+  readonly contract: string;
+  readonly circuitsAnalyzed: number;
+  readonly witnessesFound: readonly string[];
+  /** What the project's audit reports, then what its allowlist lets through. */
+  readonly findings: readonly AuditedFinding[];
+  /** SARIF 2.1.0 of `findings`, one result each in the same order, the allowed ones suppressed. */
+  readonly sarif: SarifLog;
+}
+
+export interface SarifLog {
+  readonly runs: readonly { readonly results: readonly unknown[]; readonly [key: string]: unknown }[];
+  readonly [key: string]: unknown;
+}
+
+/** A rule the audit checks. */
+export interface AuditRuleInfo {
+  readonly id: string;
+  readonly slug: string;
+  /** "Direct witness disclosure". */
+  readonly title: string;
+  readonly description: string;
+  readonly severity: AuditSeverity;
 }
 
 export interface GeneratedBinding {
@@ -291,7 +355,14 @@ export type SessionApi = {
     options: CircuitCallOptions,
   ): CallOutcome;
   coverage(address: string): CoverageSummary;
-  audit(name: string): AuditResultBundle;
+  /** `manifest` is the project's `moonproof.toml`, whose `[audit] allow` the audit honours. */
+  audit(name: string, manifest: string | undefined): AuditResultBundle;
+  auditRules(): AuditRuleInfo[];
+  /** The `[audit] allow` entries of a manifest. */
+  auditAllow(manifest: string): string[];
+  /** `manifest` with `key` in its `[audit] allow`, the rest of it as written. */
+  allowInManifest(manifest: string, key: string): string;
+  disallowInManifest(manifest: string, key: string): string;
   profile(name: string): ContractProfileReport;
   codegen(name: string, lang: string): GeneratedBinding;
 };

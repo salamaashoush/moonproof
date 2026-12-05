@@ -38,12 +38,13 @@ function cost(profile: CircuitProfile | undefined): RunEntry["cost"] {
   if (profile === undefined) return undefined;
   return {
     label: "DUST",
-    value: `${profile.budget.estimatedDustSpecks.toLocaleString()} specks`,
+    value: `${profile.budget.estimatedDustSpecks.toLocaleString()} SPECKs`,
   };
 }
 
-function reference(address: string): RunEntry["reference"] {
-  return { label: "Contract", value: address };
+/** What a call was given, as code writes it: `5, "a"`. */
+function argumentsText(args: readonly unknown[]): string {
+  return args.map((arg) => JSON.stringify(arg, (_key, value: unknown) => (typeof value === "bigint" ? String(value) : value))).join(", ");
 }
 
 export interface DeployRecord {
@@ -62,10 +63,9 @@ export function deployTransaction(deploy: DeployRecord): Transaction {
     id: crypto.randomUUID(),
     time: Date.now(),
     kind: "deploy",
-    title: `${deploy.contractName}.constructor()`,
+    title: `${deploy.contractName}.constructor(${argumentsText(deploy.args)})`,
     scope: deploy.network,
     status: "passed",
-    reference: reference(deploy.address),
     contractName: deploy.contractName,
     address: deploy.address,
     circuit: "constructor",
@@ -88,11 +88,10 @@ export function callTransaction(
     id: crypto.randomUUID(),
     time: Date.now(),
     kind: outcome.simulated ? "simulate" : "call",
-    title: `${outcome.contractName}.${outcome.circuit}()`,
+    title: `${outcome.contractName}.${outcome.circuit}(${argumentsText(args)})`,
     scope: network,
     status: outcome.ok ? "passed" : "failed",
     cost: cost(outcome.circuitProfile),
-    reference: reference(outcome.address),
     contractName: outcome.contractName,
     address: outcome.address,
     circuit: outcome.circuit,

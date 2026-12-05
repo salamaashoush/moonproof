@@ -7,7 +7,7 @@ import {
   requestApproval,
 } from "@barqjs/arc";
 
-import { dustText, nightText } from "../compact/live-sdk.ts";
+import { dustText, nightText } from "@moonproof/wallet";
 
 /** Where the request comes from and what it reaches. */
 export interface ReviewContext {

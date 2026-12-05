@@ -10,7 +10,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "barq check src",
+    "test": "bun test",
+    "visual": "cd visual && ferridriver test --no-inherit",
+    "visual:update": "cd visual && ferridriver test --no-inherit --update-snapshots all"
   },
   "dependencies": {
     "@barqjs/arc": "link:../../barq/packages/arc",
@@ -31,10 +35,24 @@
     "unkernel": "0.3.0-261202-b033dc7"
   },
   "devDependencies": {
+    "@barqjs/arc-gallery": "link:../../barq/packages/arc-gallery",
     "@barqjs/cli": "link:../../barq/packages/cli",
+    "@barqjs/testing": "link:../../barq/packages/testing",
     "@barqjs/vite": "link:../../barq/packages/vite",
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@types/bun": "^1.4.4",
     "@types/node": "^26.6.7",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "barq": {
+    "check": {
+      "levels": {
+        "BARQ036": "error",
+        "BARQ037": "error",
+        "BARQ038": "error",
+        "BARQ039": "error"
+      }
+    }
   }
 }

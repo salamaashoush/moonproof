@@ -72,7 +72,11 @@ serveSession(
           ),
         ),
       coverage: (address) => parse(p.coverage(address)),
-      audit: (name) => parse(p.audit(name)),
+      audit: (name, manifest) => parse(p.audit(name, manifest ?? null)),
+      auditRules: () => parse(wasm.auditRules()),
+      auditAllow: (manifest) => parse(wasm.auditAllow(manifest)),
+      allowInManifest: (manifest, key) => wasm.allowInManifest(manifest, key),
+      disallowInManifest: (manifest, key) => wasm.disallowInManifest(manifest, key),
       profile: (name) => parse(p.profile(name)),
       codegen: (name, lang) => parse(p.codegen(name, lang)),
     };
