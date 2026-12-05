@@ -218,11 +218,14 @@ pub fn type_label(ty: &TypeDescriptor) -> String {
 pub fn type_to_json_schema(ty: &TypeDescriptor) -> JsonValue {
     match ty {
         TypeDescriptor::Boolean => json!({ "type": "boolean" }),
+        // JSON numbers lose digits past 2^53, so the bound goes as its digits
+        // and the playground reads it into the schema's `maximum` as a bigint.
         TypeDescriptor::Uint { maxval, .. } => json!({
             "type": "integer",
             "minimum": 0,
             "description": format!("Uint<0..{}>", maxval.0),
             "x-compact-type": "uint",
+            "x-compact-maximum": maxval.to_string(),
         }),
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
@@ -236,12 +239,18 @@ pub fn type_to_json_schema(ty: &TypeDescriptor) -> JsonValue {
             "description": format!("{} integer (decimal or 0x hex)", type_label(ty)),
             "x-compact-type": "field",
         }),
-        TypeDescriptor::Bytes { length } => json!({
-            "type": "string",
-            "description": format!("Hex-encoded Bytes<{length}> (0x...)"),
-            "x-compact-type": "bytes",
-            "x-bytes-length": length,
-        }),
+        TypeDescriptor::Bytes { length } => {
+            let written = 2 + 2 * length;
+            json!({
+                "type": "string",
+                "description": format!("Hex-encoded Bytes<{length}> (0x...)"),
+                "minLength": written,
+                "maxLength": written,
+                "pattern": "^0[xX][0-9a-fA-F]*$",
+                "x-compact-type": "bytes",
+                "x-bytes-length": length,
+            })
+        }
         TypeDescriptor::Opaque { ts_type } => {
             if ts_type == "string" {
                 json!({ "type": "string", "description": "Opaque<\"string\">" })
@@ -260,7 +269,13 @@ pub fn type_to_json_schema(ty: &TypeDescriptor) -> JsonValue {
                 json!({ "type": "null" })
             } else {
                 let items: Vec<JsonValue> = types.iter().map(type_to_json_schema).collect();
-                json!({ "type": "array", "prefixItems": items, "items": false })
+                json!({
+                    "type": "array",
+                    "prefixItems": items,
+                    "items": false,
+                    "minItems": types.len(),
+                    "maxItems": types.len(),
+                })
             }
         }
         TypeDescriptor::Struct { name, elements } => {
@@ -607,6 +622,7 @@ fn parse_i128_json(val: &JsonValue) -> Result<i128, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moonproof_ir::ir::IntLit;
 
     fn colour() -> TypeDescriptor {
         TypeDescriptor::Enum {
@@ -630,5 +646,37 @@ mod tests {
         assert_eq!(json_to_runtime_value(&json!("1"), Some(&ty)), Ok(green));
         assert!(json_to_runtime_value(&json!("Purple"), Some(&ty)).is_err());
         assert!(json_to_runtime_value(&json!(3), Some(&ty)).is_err());
+    }
+
+    #[test]
+    fn a_tuple_schema_holds_exactly_its_items() {
+        let ty = TypeDescriptor::Tuple {
+            types: vec![TypeDescriptor::Boolean, colour()],
+        };
+        let schema = type_to_json_schema(&ty);
+        assert_eq!(schema["minItems"], json!(2));
+        assert_eq!(schema["maxItems"], json!(2));
+        assert_eq!(schema["prefixItems"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn a_uint_schema_carries_its_maximum_as_digits() {
+        let wide = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(u128::MAX),
+            alignment_bytes: None,
+        };
+        let schema = type_to_json_schema(&wide);
+        assert_eq!(
+            schema["x-compact-maximum"],
+            json!("340282366920938463463374607431768211455")
+        );
+    }
+
+    #[test]
+    fn a_bytes_schema_is_its_exact_hex_length() {
+        let schema = type_to_json_schema(&TypeDescriptor::Bytes { length: 4 });
+        assert_eq!(schema["minLength"], json!(10));
+        assert_eq!(schema["maxLength"], json!(10));
+        assert_eq!(schema["pattern"], json!("^0[xX][0-9a-fA-F]*$"));
     }
 }

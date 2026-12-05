@@ -9,12 +9,38 @@ import type {
 import type { CircuitSpec, ContractSurface, DevAccount, ParamSpec, WitnessSpec } from "./protocol.ts";
 
 /**
+ * The engine's schema with each `Uint`'s bound as the `bigint` the form
+ * compares exactly: the engine sends it as digits (`x-compact-maximum`),
+ * since a JSON number loses them past 2^53.
+ */
+function bounded(schema: Readonly<Record<string, unknown>>): JsonSchema {
+  const out: Record<string, unknown> = { ...schema };
+  const most = schema["x-compact-maximum"];
+  if (typeof most === "string" && /^\d+$/.test(most)) out.maximum = BigInt(most);
+  const nested = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(nested)
+      : value !== null && typeof value === "object"
+        ? bounded(value as Record<string, unknown>)
+        : value;
+  for (const key of ["items", "prefixItems", "additionalProperties"] as const) {
+    if (key in schema) out[key] = nested(schema[key]);
+  }
+  if (schema.properties !== null && typeof schema.properties === "object") {
+    out.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([name, value]) => [name, nested(value)]),
+    );
+  }
+  return out as JsonSchema;
+}
+
+/**
  * A Compact type's schema, starting from the value the engine gives the
  * type, so a vector starts with its length of items and a struct with every
  * field rather than empty.
  */
 function schemaOf(schema: Record<string, unknown>, start: unknown): JsonSchema {
-  return { ...schema, default: start };
+  return { ...bounded(schema), default: start };
 }
 
 function paramOf(param: ParamSpec): CallableParam {
