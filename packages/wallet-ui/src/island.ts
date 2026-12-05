@@ -1,5 +1,4 @@
 import {
-  type ArcThemeSelection,
   type IslandOptions,
   type IslandScheme,
   emeraldTheme,
@@ -8,6 +7,7 @@ import {
   violetTheme,
   zincTheme,
 } from "@barqjs/arc";
+import type { ArcThemeSelection } from "@barqjs/arc/theme";
 
 import {
   type ResolvedWalletTheme,
@@ -56,10 +56,13 @@ function arcTheme(theme: ResolvedWalletTheme): ArcThemeSelection {
  * compiled stylesheet, for pages without barq's styles; under a barq page it
  * is undeclared and the island mirrors the page's styles.
  */
-export function walletIsland<P extends { readonly theme?: WalletUiTheme | WalletThemePresetName }>(): IslandOptions<P> {
+export function walletIsland<P extends { readonly theme?: WalletUiTheme | WalletThemePresetName }>(
+  parts?: Readonly<Record<string, string>>,
+): IslandOptions<P> {
   return {
     ...(typeof __MOONPROOF_WALLET_UI_CSS__ === "string" ? { styles: __MOONPROOF_WALLET_UI_CSS__ } : {}),
     theme: (props) => arcTheme(createWalletTheme(props.theme)),
     scheme: (props) => SCHEMES[createWalletTheme(props.theme).mode],
+    ...(parts === undefined ? {} : { parts }),
   };
 }

@@ -1,6 +1,8 @@
 // Builds `@moonproof/wallet-ui` framework-agnostic Shadow DOM bundle into
 // `packages/wallet-ui/dist` so React, Next.js, Vite, and Vanilla Midnight dApps
-// can import `@moonproof/wallet-ui` without needing a Barq compiler.
+// can import `@moonproof/wallet-ui` without needing a Barq compiler. The
+// directory holds `elements.js` and the chunks it shares or loads on demand
+// (the account filter, the phone sheet, the QR code), which sit beside it.
 
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -47,6 +49,8 @@ function resolveFromPlayground() {
 await build({
   configFile: false,
   root: join(repoRoot, "playground"),
+  // The playground's `public/` holds its Linux images, which are not the package's.
+  publicDir: false,
   plugins: [barq(), resolveFromPlayground()],
   build: {
     outDir: dist,

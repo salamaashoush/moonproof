@@ -165,7 +165,7 @@ export function AccountPicker(props: AccountPickerProps) {
       <Show
         when={status() === "connected"}
         fallback={
-          <Button onPress={() => setConnectOpen(true)}>
+          <Button data-slot="wallet-connect" onPress={() => setConnectOpen(true)}>
             <WalletIcon aria-hidden="true" />
             {status() === "connecting" ? "Syncing Wallet…" : (props.branding?.connectLabel ?? "Connect Wallet")}
           </Button>

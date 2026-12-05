@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,27 @@ describe("@moonproof/wallet-ui bundle", () => {
     const sheet = declared[1];
     assert.ok(sheet.length > 10_000, "the stylesheet is the compiled one");
     assert.equal(source.indexOf(sheet, declared[0].length), -1, "elements.js holds its stylesheet twice");
+  });
+
+  it("fetches the account filter and the phone sheet only when they are needed", () => {
+    const read = (file) => readFileSync(join(dist, file), "utf8");
+    const refs = (source, pattern) => [...source.matchAll(pattern)].map((match) => match[1]);
+    const STATIC = /from\s*"\.\/([^"]+)"/g;
+    const DYNAMIC = /import\(\s*"\.\/([^"]+)"\s*\)/g;
+    const loaded = new Set(["elements.js"]);
+    for (const file of loaded) for (const next of refs(read(file), STATIC)) loaded.add(next);
+    const onDemand = [...loaded].flatMap((file) => refs(read(file), DYNAMIC));
+    for (const part of ["context-picker-options", "responsive-overlay-sheet"]) {
+      assert.equal([...loaded].some((file) => file.startsWith(part)), false, `${part} loads with the entry`);
+      assert.ok(onDemand.some((file) => file.startsWith(part)), `${part} is not loaded on demand`);
+    }
+  });
+
+  it("ships only its own modules, not the playground's public files", () => {
+    for (const entry of readdirSync(dist, { withFileTypes: true })) {
+      assert.ok(entry.isFile(), `dist holds the folder ${entry.name}`);
+      assert.match(entry.name, /\.(js|css|d\.ts)$/);
+    }
   });
 
   it("exports the shadow root mounters and theme presets", async () => {
