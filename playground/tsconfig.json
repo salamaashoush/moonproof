@@ -20,8 +20,7 @@
       "@moonproof/wasm": ["../packages/wasm/dist/index.d.ts"],
       "@moonproof/wallet": ["../packages/wallet/dist/index.d.ts"],
       "@moonproof/sdk/wallet": ["../packages/wallet/dist/index.d.ts"],
-      "@moonproof/wallet-ui": ["../packages/wallet-ui/dist/elements.d.ts"],
-      "@moonproof/react": ["../packages/react/dist/index.d.ts"]
+      "@moonproof/wallet-ui": ["../packages/wallet-ui/dist/elements.d.ts"]
     }
   },
   "include": [

@@ -1,7 +1,8 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { type PreviewOrigin, servePreviewOrigin } from "@barqjs/arc-playground/origin";
 import barq from "@barqjs/vite";
 import { defineConfig, type PluginOption } from "vite";
 
@@ -74,6 +75,80 @@ function serveContractArtifacts(): PluginOption {
   };
 }
 
+const HOST_PACKAGES = "virtual:moonproof/host-packages";
+
+/** Every file under `folder` whose name `keep` accepts, by its path from `folder`. */
+function filesUnder(folder: string, keep: (name: string) => boolean): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !keep(entry.name)) continue;
+    const full = path.join(entry.parentPath, entry.name);
+    out[path.relative(folder, full).split(path.sep).join("/")] = readFileSync(full, "utf8");
+  }
+  return out;
+}
+
+/**
+ * The `@moonproof/*` packages the dApp preview installs from the playground,
+ * as text by package and path: the wallet and React bindings as built in this
+ * repository, and the preview's `@moonproof/wasm` sources. A module of its own
+ * rather than `import.meta.glob` with `?raw`, whose query Vite's bundled dev
+ * mode drops, which loads the packages into the playground's page instead.
+ */
+function hostPackages(): PluginOption {
+  const resolved = `\0${HOST_PACKAGES}`;
+  const built = (name: string) => path.join(REPO_ROOT, "packages", name);
+  const shipped = (file: string) => file.endsWith(".js") || file.endsWith(".css");
+  return {
+    name: "moonproof:host-packages",
+    resolveId: (id) => (id === HOST_PACKAGES ? resolved : undefined),
+    load(id) {
+      if (id !== resolved) return undefined;
+      const packages: Record<string, Record<string, string>> = {};
+      for (const name of ["react", "wallet", "wallet-ui"]) {
+        const files: Record<string, string> = {};
+        for (const [file, text] of Object.entries(filesUnder(path.join(built(name), "dist"), shipped))) {
+          files[`dist/${file}`] = text;
+        }
+        files["package.json"] = readFileSync(path.join(built(name), "package.json"), "utf8");
+        packages[name] = files;
+      }
+      const compact = fileURLToPath(new URL("src/compact/", import.meta.url));
+      packages.wasm = {
+        "package.json": readFileSync(path.join(built("wasm"), "package.json"), "utf8"),
+        "preview-sdk.ts": readFileSync(path.join(compact, "preview-sdk.ts"), "utf8"),
+        "moonproof-shim.ts": readFileSync(path.join(compact, "moonproof-shim.ts"), "utf8"),
+      };
+      for (const file of ["preview-sdk.ts", "moonproof-shim.ts"]) {
+        this.addWatchFile(path.join(compact, file));
+      }
+      return `export default ${JSON.stringify(packages)};`;
+    },
+  };
+}
+
+/**
+ * The dApp preview's own origin: beside the dev server, on a free port of
+ * `127.0.0.1` while the playground is on `localhost`, so the two share neither
+ * origin nor cookies. A build reads it from `PLAYGROUND_PREVIEW_ORIGIN`, where
+ * `previewOriginFiles()` of `@barqjs/arc-playground/origin` are deployed; without
+ * one, the preview says it is unavailable.
+ */
+function previewOrigin(): PluginOption {
+  let origin: PreviewOrigin | undefined;
+  return {
+    name: "moonproof:preview-origin",
+    async config(_config, env) {
+      if (env.command === "serve") origin = await servePreviewOrigin();
+      const served = origin?.origin ?? process.env.PLAYGROUND_PREVIEW_ORIGIN ?? "";
+      return { define: { "import.meta.env.VITE_PREVIEW_ORIGIN": JSON.stringify(served) } };
+    },
+    configureServer(server) {
+      server.httpServer?.once("close", () => void origin?.close());
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.PLAYGROUND_BASE_PATH ?? "/",
   plugins: [
@@ -82,6 +157,8 @@ export default defineConfig({
       boot: { workbench: "moonproof-playground", label: "Loading the Moonproof playground" },
     }) as unknown as PluginOption,
     serveContractArtifacts(),
+    previewOrigin(),
+    hostPackages(),
   ],
   server: {
     fs: {
@@ -99,10 +176,7 @@ export default defineConfig({
       "@moonproof/wallet": path.join(REPO_ROOT, "packages/wallet/dist/index.js"),
       "@moonproof/sdk/wallet": path.join(REPO_ROOT, "packages/wallet/dist/index.js"),
       "@moonproof/wallet-ui": path.join(REPO_ROOT, "packages/wallet-ui/src/index.ts"),
-      "@moonproof/react": path.join(REPO_ROOT, "packages/react/dist/index.js"),
     },
-    // The aliased workspace packages and the page share one React.
-    dedupe: ["react", "react-dom"],
   },
   worker: { format: "es" },
   build: {

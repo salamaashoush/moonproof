@@ -23,6 +23,16 @@ import {
   editorCommands,
   monacoLanguageClient,
 } from "@barqjs/arc-monaco";
+import {
+  PREVIEW_COMPILER,
+  PREVIEW_REFRESH,
+  type PreviewConsole,
+  PreviewConsoleView,
+  PreviewFrame,
+  type PreviewServer,
+  previewConsole,
+  previewServer,
+} from "@barqjs/arc-playground";
 import { place } from "@barqjs/arc/style";
 import {
   ConsoleLogView,
@@ -147,7 +157,7 @@ import { createPlaygroundWalletRegistry } from "./compact/wallet-registry.ts";
 import {
   ROOT_URI,
   SHARE_KEY,
-  appEntryOf,
+  hasApp,
   contractNameFromPath,
   contractTabUri,
   filesToTree,
@@ -161,6 +171,8 @@ import {
 import { BUNDLED_CONTRACTS } from "./examples/bundled-artifacts.ts";
 import { DEFAULT_EXAMPLE, EXAMPLES, type ExampleWorkspace } from "./examples/index.ts";
 import { shell } from "./shell.ts";
+import { moonproofPreviewAdapter } from "./preview/adapter.ts";
+import { moonproofPackages } from "./preview/packages.ts";
 import { THEME } from "./theme.ts";
 import { type AccountChoice, AccountPicker, accountGroups, accountOf, accountValue } from "./views/AccountPicker.tsx";
 import { AuditProfileView } from "./views/AuditProfileView.tsx";
@@ -168,7 +180,6 @@ import { ContractPage } from "./views/ContractPage.tsx";
 import { ContractsView } from "./views/ContractsView.tsx";
 import { DeployView } from "./views/DeployView.tsx";
 import { NetworkPicker, networkGroups, networkMeta, networkOf, networkTone } from "./views/NetworkPicker.tsx";
-import { PreviewPane } from "./views/PreviewPane.tsx";
 import { ProjectDialog } from "./views/ProjectDialog.tsx";
 import { TransactionDetail } from "./views/TransactionDetail.tsx";
 import { WalletView } from "./views/WalletView.tsx";
@@ -212,6 +223,9 @@ function filesOf(fs: ReturnType<typeof virtualFs>): WorkspaceFiles {
   }
   return out;
 }
+
+/** Where the dApp preview runs, on an origin of its own; empty when this build has none. */
+const PREVIEW_ORIGIN = import.meta.env.VITE_PREVIEW_ORIGIN ?? "";
 
 function PlaygroundWorkbench() {
   defineMonacoLanguage(monaco, COMPACT);
@@ -364,10 +378,7 @@ function PlaygroundWorkbench() {
     lsp.dispose();
   });
 
-  const appEntry = createMemo(() => {
-    void revision();
-    return appEntryOf(filesOf(fs));
-  });
+  const appPresent = createMemo(() => hasApp(fs.files()));
 
   const testFiles = createMemo(() => {
     void revision();
@@ -964,11 +975,11 @@ function PlaygroundWorkbench() {
           shared.entry && shared.files[shared.entry]
             ? shared.entry
             : Object.keys(shared.files).find(isCompact) ?? Object.keys(shared.files)[0];
-        showWorkspace(entry, appEntryOf(shared.files) !== undefined);
+        showWorkspace(entry, hasApp(Object.keys(shared.files)));
         setRevision((n) => n + 1);
         void loadWorkspaceContracts(contracts);
       } else {
-        showWorkspace(initialEntry, appEntryOf(initialFiles) !== undefined);
+        showWorkspace(initialEntry, hasApp(Object.keys(initialFiles)));
         void loadWorkspaceContracts(initialContracts, initialExample.autoDeploy);
       }
     });
@@ -980,7 +991,7 @@ function PlaygroundWorkbench() {
     setProjectId(ex.id);
     setProjectName(ex.name);
     setActiveContracts(ex.contracts);
-    showWorkspace(ex.entry, Boolean(ex.appEntry));
+    showWorkspace(ex.entry, hasApp(Object.keys(ex.files)));
     setRun(undefined);
     setDynamicLeaks([]);
     setInlineAnnotations(new Map());
@@ -996,7 +1007,7 @@ function PlaygroundWorkbench() {
     setProjectName(proj.name);
     setActiveContracts(proj.contracts);
     const entry = proj.entry && proj.files[proj.entry] ? proj.entry : Object.keys(proj.files)[0];
-    showWorkspace(entry, appEntryOf(proj.files) !== undefined);
+    showWorkspace(entry, hasApp(Object.keys(proj.files)));
     setRun(undefined);
     replHandle?.clear();
     setRevision((n) => n + 1);
@@ -1161,6 +1172,67 @@ function PlaygroundWorkbench() {
       return net;
     },
   };
+
+  const previewAdapter = moonproofPreviewAdapter({
+    simulator: moonproofHost,
+    state: () => ({
+      kind: target().kind,
+      activeAccount: activeAccount(),
+      accounts: accounts(),
+      network: networkInfo(),
+      compiled: compiled(),
+    }),
+    network: () => {
+      const t = target();
+      return { id: t.kind === "local" ? "simulator" : t.networkId, label: t.label };
+    },
+    deployLive: async (request) =>
+      remoteInstanceToSummary(
+        await deployRemoteContract(
+          request.contractName,
+          request.args,
+          request.privateState,
+          request.witnesses,
+        ),
+      ),
+    callLive: (request) =>
+      callRemoteContractCircuit(request.address, request.circuitName, request.args),
+    ledgerLive: async (address) => {
+      const found = remoteDeployed().find(
+        (one) => one.address === address && one.networkId === untrack(target).networkId,
+      );
+      if (found === undefined) throw new Error(`No contract at 0x${address} on this network.`);
+      return found.ledger;
+    },
+    wallet: async (networkId) => {
+      const wallet = playgroundWallet.registry.get("moonproof-in-app");
+      if (wallet === undefined) throw new Error("The playground has no wallet.");
+      return wallet.connect(networkId);
+    },
+    artifact: (path) =>
+      fetch(new URL(`${import.meta.env.BASE_URL}${path.slice(1)}`, globalThis.location.href)),
+  });
+  const [preview, setPreview] = createSignal<
+    { server: PreviewServer; console: PreviewConsole } | undefined
+  >();
+  createEffect(appPresent, (present) => {
+    if (!present || PREVIEW_ORIGIN === "" || untrack(preview) !== undefined) return;
+    void moonproofPackages().then((packages) => {
+      if (untrack(preview) !== undefined) return;
+      const server = previewServer({
+        fs,
+        wasmURL: PREVIEW_ORIGIN + PREVIEW_COMPILER,
+        refreshURL: PREVIEW_ORIGIN + PREVIEW_REFRESH,
+        npm: { packages },
+        adapter: previewAdapter,
+      });
+      setPreview({ server, console: previewConsole({ server, origin: PREVIEW_ORIGIN }) });
+    });
+  });
+  onCleanup(() => {
+    untrack(preview)?.console.dispose();
+    untrack(preview)?.server.dispose();
+  });
 
   const runAllTests = async (paths = testFiles()): Promise<readonly TestNode[]> => {
     if (paths.length === 0) {
@@ -1657,11 +1729,30 @@ function PlaygroundWorkbench() {
   ];
 
   function panels(): WorkbenchPanel[] {
+    const running = preview();
     return [
+      ...(running === undefined
+        ? []
+        : [
+            {
+              id: "console",
+              label: "Console",
+              count: running.console.counts().error,
+              keys: "g c",
+              content: () => (
+                <PreviewConsoleView
+                  console={running.console}
+                  height="100%"
+                  flush
+                  onOpenLocation={goTo}
+                />
+              ),
+            } satisfies WorkbenchPanel,
+          ]),
       {
-        id: "console",
-        label: "Console",
-        keys: "g c",
+        id: "repl",
+        label: "REPL",
+        keys: "g r",
         actions: () => (
           <>
             <IconButton
@@ -1972,7 +2063,7 @@ function PlaygroundWorkbench() {
         palette
         barEnd={
           <>
-            <Show when={appEntry() !== undefined}>
+            <Show when={appPresent()}>
               <Button
                 size="sm"
                 variant={layout?.asideOpen() === true ? "secondary" : "outline"}
@@ -2100,27 +2191,37 @@ function PlaygroundWorkbench() {
         views={views}
         panels={panels()}
         aside={
-          appEntry() === undefined
-            ? undefined
-            : {
+          appPresent()
+            ? {
                 label: "Preview",
                 content: () => (
-                  <PreviewPane
-                    entry={appEntry()!}
-                    files={() => filesOf(fs)}
-                    revision={revision()}
-                    account={activeAccount()}
-                    simRevision={simRevision()}
-                    isRemote={target().kind === "remote"}
-                    networkId={target().kind === "local" ? "simulator" : target().networkId}
-                    networkLabel={target().label}
-                    remoteStatus={remoteStatus()}
-                    liveSession={liveSession()}
-                    registry={playgroundWallet.registry}
-                    host={moonproofHost}
-                  />
+                  <Show
+                    when={preview()}
+                    fallback={
+                      <EmptyState
+                        placement="section"
+                        icon={<Globe />}
+                        heading={PREVIEW_ORIGIN === "" ? "No preview origin" : "Starting the preview"}
+                        description={
+                          PREVIEW_ORIGIN === ""
+                            ? "This build was made without PLAYGROUND_PREVIEW_ORIGIN, where the dApp preview runs."
+                            : "Loading the compiler and the Moonproof packages."
+                        }
+                      />
+                    }
+                  >
+                    {(running) => (
+                      <PreviewFrame
+                        server={running().server}
+                        origin={PREVIEW_ORIGIN}
+                        console={running().console}
+                        onOpenLocation={goTo}
+                      />
+                    )}
+                  </Show>
                 ),
               }
+            : undefined
         }
       >
         <DocumentArea

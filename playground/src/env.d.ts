@@ -1,23 +1,12 @@
 /// <reference types="vite/client" />
 
-declare module "react" {
-  export function createElement(type: unknown, props?: unknown, ...children: unknown[]): unknown;
-  export function useState<T>(init: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void];
-  export function useEffect(fn: () => void | (() => void), deps?: readonly unknown[]): void;
-  export const Fragment: unknown;
-  export type ComponentType<P = Record<string, unknown>> = (props: P) => unknown;
+interface ImportMetaEnv {
+  /** The dApp preview's origin, which the dev server starts and a build is given. */
+  readonly VITE_PREVIEW_ORIGIN?: string;
 }
 
-declare module "react-dom/client" {
-  export interface Root {
-    render(node: unknown): void;
-    unmount(): void;
-  }
-  export function createRoot(container: Element): Root;
-}
-
-declare module "react/jsx-runtime" {
-  export function jsx(type: unknown, props: unknown, key?: unknown): unknown;
-  export function jsxs(type: unknown, props: unknown, key?: unknown): unknown;
-  export const Fragment: unknown;
+declare module "virtual:moonproof/host-packages" {
+  /** Each hosted package's files as text, by package folder (`react`, `wallet`, `wasm`) and path. */
+  const packages: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  export default packages;
 }

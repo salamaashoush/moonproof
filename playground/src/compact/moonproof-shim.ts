@@ -39,6 +39,9 @@ export interface MoonproofBridgeHost {
   revertSnapshot(id: number): Promise<NetworkStateInfo>;
 }
 
+/** What the simulator module needs of the playground: everything but its run history. */
+export type MoonproofNodeHost = Omit<MoonproofBridgeHost, "getDeployed" | "getTransactions">;
+
 export interface MoonproofAccount {
   readonly name: string;
   readonly userAddress: string;
@@ -175,7 +178,7 @@ export class Artifact {}
  * Create the live browser `@moonproof/node` module bound to the active Playground
  * WASM simulator session.
  */
-export function createMoonproofNodeModule(host: MoonproofBridgeHost) {
+export function createMoonproofNodeModule(host: MoonproofNodeHost) {
   function accountOf(name: string): MoonproofAccount {
     const found = host.getAccounts().find((a) => a.name === name);
     if (found) {

@@ -40,9 +40,9 @@ export function parseContractTab(uri: string): { contractName: string; address?:
   return { contractName: rest.slice(0, at), address: rest.slice(at + 1) };
 }
 
-export function appEntryOf(files: Files): string | undefined {
-  const candidates = ["src/App.tsx", "src/App.jsx", "app/App.tsx", "App.tsx"];
-  return candidates.find((c) => typeof files[c] === "string");
+/** Whether a workspace is a dApp the preview runs: its page is `index.html`, as on a dev server. */
+export function hasApp(paths: readonly string[]): boolean {
+  return paths.includes("index.html");
 }
 
 export function filesToTree(files: Files): VirtualFsTree {

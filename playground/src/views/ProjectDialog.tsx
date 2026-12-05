@@ -16,6 +16,7 @@ import { FolderOpen } from "@barqjs/lucide/icons/folder-open";
 import { Trash2 } from "@barqjs/lucide/icons/trash-2";
 
 import type { SavedProject } from "../compact/projects.ts";
+import { hasApp } from "../compact/workspace.ts";
 import type { ExampleWorkspace } from "../examples/index.ts";
 import { shell } from "../shell.ts";
 
@@ -83,7 +84,7 @@ export function ProjectDialog(props: ProjectDialogProps) {
                           <For each={ex.contracts}>
                             {(c) => <span class={shell.optionTag}>{c}.compact</span>}
                           </For>
-                          <Show when={ex.appEntry}>
+                          <Show when={hasApp(Object.keys(ex.files))}>
                             <span class={shell.optionTag}>Live React dApp</span>
                           </Show>
                         </div>
