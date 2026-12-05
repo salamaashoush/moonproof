@@ -155,7 +155,23 @@ export function moonproofDomain(
     },
   );
 
+  // As `moonproof watch` does: an edit to a contract or the manifest builds
+  // the project again, so the bindings, the simulator and the analysis follow
+  // it. The pause is an editor's, where every keystroke writes the file.
+  let rebuild: ReturnType<typeof setTimeout> | undefined;
+  const stopWatching = fs.onChange((change) => {
+    if (change.kind === "load") return;
+    const sources = [change.path, change.to].filter(
+      (path): path is string => path !== undefined && (path.endsWith(".compact") || path === MANIFEST),
+    );
+    if (sources.length === 0) return;
+    if (rebuild !== undefined) clearTimeout(rebuild);
+    rebuild = setTimeout(() => void playground.build(), 1000);
+  });
+
   onCleanup(() => {
+    if (rebuild !== undefined) clearTimeout(rebuild);
+    stopWatching();
     remoteProbeAbort?.abort();
     untrack(liveSession)?.dispose();
     session.dispose();
