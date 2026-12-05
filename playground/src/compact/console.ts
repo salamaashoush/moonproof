@@ -1,11 +1,10 @@
 import { type ReplCommand, type ReplOutput, type ReplSuggestion, type TestNode, ansiStyle } from "@barqjs/arc-workbench";
 
+import { type ContractAnalysis, SEVERITY_WORDS } from "./analysis.ts";
 import {
   CODEGEN_LANGUAGES,
-  type AuditResultBundle,
   type CallOutcome,
   type CodegenLangId,
-  type ContractProfileReport,
   type ContractSurface,
   type CoverageSummary,
   type DeployedSummary,
@@ -28,9 +27,10 @@ export interface ConsoleHost {
   call(address: string, circuit: string, args: readonly unknown[], simulate: boolean): Promise<CallOutcome>;
   /** Reads the simulator's accounts, contracts and clock again after a change. */
   sync(): Promise<void>;
-  showAudit(bundle: AuditResultBundle): void;
-  showProfile(report: ContractProfileReport): void;
-  showCoverage(summary: CoverageSummary): void;
+  /** Audits and profiles a contract again, as the Analysis panel shows it. */
+  analyse(contract: string): Promise<ContractAnalysis>;
+  /** Reads a deployed contract's coverage again, as the Tests view shows it. */
+  coverage(contract: string, address: string): Promise<CoverageSummary>;
   runTests(): Promise<readonly TestNode[]>;
 }
 
@@ -155,15 +155,14 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       run: async (args) => {
         const name = contractName(args);
         if (name === undefined) return failure("No contract is compiled.");
-        const audit = await host.session.call("audit", [name]);
-        host.showAudit(audit);
-        const findings = audit.report.findings;
-        if (findings.length === 0) return result(ansiStyle.green(`PASS, no privacy findings in ${name}`));
+        const { audit } = await host.analyse(name);
+        const findings = audit.findings.filter((f) => !f.allowed);
+        if (findings.length === 0) return result(`No privacy findings in ${name}.`);
         return info(
           findings
             .map(
               (f) =>
-                `${ansiStyle.red(`[${f.rule_id ?? f.rule}]`)} ${ansiStyle.bold(f.circuit)}: ${f.message}${f.remediation ? `\n  ${ansiStyle.dim("Fix:")} ${f.remediation}` : ""}`,
+                `${ansiStyle.bold(SEVERITY_WORDS[f.severity])} ${f.rule_id} ${ansiStyle.bold(f.circuit)}: ${f.message}${f.remediation ? `\n  ${ansiStyle.dim("Fix:")} ${f.remediation}` : ""}`,
             )
             .join("\n"),
         );
@@ -177,8 +176,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       run: async (args) => {
         const name = contractName(args);
         if (name === undefined) return failure("No contract is compiled.");
-        const report = await host.session.call("profile", [name]);
-        host.showProfile(report);
+        const { profile: report } = await host.analyse(name);
         const header = ansiStyle.bold(
           `${report.contract} (${report.ledgerEra}), max k=${String(report.maxK)}, ${report.totalRows.toLocaleString()} rows`,
         );
@@ -197,8 +195,7 @@ export function consoleCommands(host: ConsoleHost): ReplCommand[] {
       run: async (args) => {
         const instance = instanceOf(contractName(args));
         if (instance === undefined) return failure("Nothing is deployed.");
-        const cov = await host.session.call("coverage", [instance.address]);
-        host.showCoverage(cov);
+        const cov = await host.coverage(instance.contractName, instance.address);
         return result(
           `circuits ${String(cov.circuitsHit)}/${String(cov.circuitsTotal)} · branches ${String(cov.branchesHit)}/${String(cov.branchesTotal)} · asserts ${String(cov.assertsPassed)} passed, ${String(cov.assertsReverted)} reverted of ${String(cov.assertsTotal)} · ledger ops ${String(cov.ledgerOpsHit)}/${String(cov.ledgerOpsTotal)}`,
         );

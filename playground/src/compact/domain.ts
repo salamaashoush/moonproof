@@ -1,6 +1,6 @@
 import { type Settings, confirm, quickPick, toast, useCommands } from "@barqjs/arc";
-import type { LspCommandInvocation, MonacoInlineAnnotation, MonacoLanguageClient } from "@barqjs/arc-monaco";
-import type { Playground, PlaygroundOpened } from "@barqjs/arc-playground";
+import type { LspCommandInvocation } from "@barqjs/arc-monaco";
+import type { Playground, PlaygroundBuildContext, PlaygroundOpened } from "@barqjs/arc-playground";
 import { type LogEntry, type OpenOptions, type Problem, runLogStore } from "@barqjs/arc-workbench";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "@barqjs/core";
 import { persisted, persistedSession } from "@barqjs/primitives/storage";
@@ -9,6 +9,7 @@ import { EXAMPLES, type ExampleWorkspace } from "../examples/index.ts";
 import type { PreviewHost } from "../preview/adapter.ts";
 import { accountGroups, accountOf, accountValue, type AccountChoice } from "../views/AccountPicker.tsx";
 import { networkGroups, networkOf } from "../views/NetworkPicker.tsx";
+import { type ContractAnalysis, type ObservedLeak, allowKey, editorCoverage, plural } from "./analysis.ts";
 import { consoleCommands } from "./console.ts";
 import {
   LOCAL_PROOF_SERVER_URL,
@@ -21,20 +22,17 @@ import {
   remoteInstanceToSummary,
   type InAppWalletProfile,
   type LiveWalletSnapshot,
-  type ProofServerMode,
   type ProofServerProbeResult,
   type RemoteDeployedInstance,
 } from "./live-sdk.ts";
 import type { MoonproofBridgeHost } from "./moonproof-shim.ts";
 import type {
-  AuditResultBundle,
+  AuditedFinding,
   CallOutcome,
-  ContractProfileReport,
   ContractSurface,
   CoverageSummary,
   DeployedSummary,
   DevAccount,
-  DynamicLeakFinding,
   NetworkStateInfo,
 } from "./protocol.ts";
 import {
@@ -45,12 +43,12 @@ import {
   type NetworkTarget,
   type RemoteNetworkStatus,
 } from "./remote.ts";
-import { startSession } from "./session.ts";
-import { SETTINGS, serverSettings } from "./settings.ts";
-import type { CompactToolchain } from "./toolchain.ts";
+import { type PlaygroundSession, startSession } from "./session.ts";
+import type { SETTINGS } from "./settings.ts";
+import type { BuiltContract, CompactToolchain } from "./toolchain.ts";
 import { type Transaction, callTransaction, deployTransaction } from "./transactions.ts";
 import { createPlaygroundWalletRegistry } from "./wallet-registry.ts";
-import { contractNameFromPath, contractTabUri, parseContractTab, uriOf } from "./workspace.ts";
+import { MANIFEST, analysisTabUri, contractNameFromPath, contractTabUri, parseContractTab } from "./workspace.ts";
 
 /** Where the dApp preview runs, on an origin of its own; empty when this build has none. */
 export const PREVIEW_ORIGIN = import.meta.env.VITE_PREVIEW_ORIGIN ?? "";
@@ -66,8 +64,8 @@ type AutoDeploy = ExampleWorkspace["autoDeploy"];
 /**
  * The Midnight side of the playground: the simulator worker, the network and
  * wallet a call goes through, the contracts the project builds, the run log,
- * and the audit and profile of the contract in front. `App.tsx` lays it out
- * on the playground; this holds its state and its actions.
+ * and each compiled contract's audit, profile and coverage. `App.tsx` lays it
+ * out on the playground; this holds its state and its actions.
  */
 export function moonproofDomain(
   playground: Playground,
@@ -75,11 +73,18 @@ export function moonproofDomain(
   toolchain: CompactToolchain,
 ) {
   const { fs, documents: docs } = playground;
-  const client = playground.client as MonacoLanguageClient;
 
   const log = (level: LogEntry["level"], text: string) => playground.log("Moonproof", level, text);
 
-  const session = startSession(() => build());
+  /** What the last build made, loaded into the simulator again when its worker starts over. */
+  let built: readonly BuiltContract[] = [];
+  async function load(into: PlaygroundSession): Promise<void> {
+    await into.call("clearAll", []);
+    for (const contract of built) {
+      await into.call("registerCborBase64", [contract.name, contract.mpir, contract.zkir]);
+    }
+  }
+  const session = startSession(load);
 
   const [target, setTarget] = createSignal<NetworkTarget>(NETWORK_PRESETS[0]!);
   const [remoteStatus, setRemoteStatus] = createSignal<RemoteNetworkStatus | undefined>();
@@ -94,8 +99,16 @@ export function moonproofDomain(
     {},
   );
   const blockfrostKey = (networkId: string): string => untrack(blockfrostKeys)[networkId] ?? "";
-  const [proofServerMode, setProofServerMode] = createSignal<ProofServerMode>("local");
-  const [proofServerUrl, setProofServerUrl] = createSignal(LOCAL_PROOF_SERVER_URL);
+  const proofServerMode = () => settings.values().proofServer;
+  const [customProofServer, setCustomProofServer] = persisted("moonproof-playground:proof-server", "");
+  /** Where proofs are made: this machine's server, the network's, or the one given by its URL. */
+  const proofServerUrl = (): string => {
+    const mode = proofServerMode();
+    const t = target();
+    if (mode === "network" && t.kind === "remote" && t.proofServerUrl !== undefined) return t.proofServerUrl;
+    if (mode === "custom" && customProofServer().trim() !== "") return customProofServer().trim();
+    return LOCAL_PROOF_SERVER_URL;
+  };
   const [proofServerStatus, setProofServerStatus] = createSignal<
     ProofServerProbeResult | undefined
   >();
@@ -111,16 +124,14 @@ export function moonproofDomain(
   const [deployed, setDeployed] = createSignal<DeployedSummary[]>([]);
   const [simRevision, setSimRevision] = createSignal(0);
   const [busy, setBusy] = createSignal(false);
-  const [buildProblems, setBuildProblems] = createSignal<readonly Problem[]>([]);
 
   const [focusedContract, setFocusedContract] = createSignal<string | undefined>();
-  const [auditBundle, setAuditBundle] = createSignal<AuditResultBundle | undefined>();
-  const [profileReport, setProfileReport] = createSignal<ContractProfileReport | undefined>();
-  const [coverageSummary, setCoverageSummary] = createSignal<CoverageSummary | undefined>();
-  const [dynamicLeaks, setDynamicLeaks] = createSignal<DynamicLeakFinding[]>([]);
-  const [inlineAnnotations, setInlineAnnotations] = createSignal<
-    ReadonlyMap<string, MonacoInlineAnnotation[]>
-  >(new Map());
+  /** Each compiled contract's analysis, kept for all of them so no page waits on another. */
+  const [analyses, setAnalyses] = createSignal<ReadonlyMap<string, ContractAnalysis>>(new Map());
+  const [analysing, setAnalysing] = createSignal(false);
+  const [analysisError, setAnalysisError] = createSignal<string | undefined>();
+  /** Whether the gutter draws coverage. */
+  const [showCoverage, setShowCoverage] = createSignal(false);
   /** The section and member each contract's page shows, kept while its tab is closed. */
   const [contractFocus, setContractFocus] = createSignal<ReadonlyMap<string, ContractFocus>>(
     new Map(),
@@ -133,22 +144,13 @@ export function moonproofDomain(
 
   let remoteProbeAbort: AbortController | undefined;
 
-  // A changed setting reaches the server at once; a new server reads it on `initialize`.
-  createEffect(
-    () => serverSettings(settings.values()),
-    (compact, before) => {
-      if (before === undefined) return;
-      client.notify("workspace/didChangeConfiguration", { settings: { compact } });
-    },
-  );
-
-  // A contract's source in front is the one the audit and profile are about.
+  // A contract's source in front is the one the Analysis panel is about.
   createEffect(
     () => docs.active(),
     (active) => {
       const name = active === undefined ? undefined : contractNameFromPath(active);
       if (name !== undefined && untrack(compiled).some((c) => c.name === name)) {
-        void runAnalysisFor(name);
+        setFocusedContract(name);
       }
     },
   );
@@ -235,38 +237,42 @@ export function moonproofDomain(
     }
   };
 
-  const changeProofServerMode = (mode: ProofServerMode) => {
-    setProofServerMode(mode);
-    const t = target();
-    let nextUrl = proofServerUrl();
-    if (mode === "local") {
-      nextUrl = LOCAL_PROOF_SERVER_URL;
-      setProofServerUrl(nextUrl);
-    } else if (mode === "remote" && t.kind === "remote" && t.proofServerUrl) {
-      nextUrl = t.proofServerUrl;
-      setProofServerUrl(nextUrl);
-    }
-    void probeActiveProofServer(nextUrl);
-  };
+  // A remote network's proofs go where the settings say; probe that server when either changes.
+  createEffect(
+    () => (target().kind === "remote" ? proofServerUrl() : undefined),
+    (url) => {
+      if (url === undefined) setProofServerStatus(undefined);
+      else void probeActiveProofServer(url);
+    },
+  );
+
+  async function chooseProofServerUrl(): Promise<void> {
+    const answer = await confirm({
+      title: "A proof server by its URL",
+      description: "Proofs for a Midnight network are made there; the Settings tab's Proof server switches to it.",
+      confirmLabel: "Use this proof server",
+      field: {
+        kind: "text",
+        label: "URL",
+        placeholder: LOCAL_PROOF_SERVER_URL,
+        defaultValue: untrack(customProofServer),
+      },
+    });
+    const url = answer?.value.trim() ?? "";
+    if (url === "") return;
+    setCustomProofServer(url);
+    settings.set("proofServer", "custom");
+  }
 
   const selectNetworkTarget = (next: NetworkTarget) => {
     setTarget(next);
     setDiscoveredWallets(discoverBrowserWallets());
     disconnectLiveWallet();
     if (next.kind === "remote") {
-      const hasDistinctRemoteProver =
-        Boolean(next.proofServerUrl) && next.proofServerUrl !== LOCAL_PROOF_SERVER_URL;
-      const defaultMode: ProofServerMode = hasDistinctRemoteProver ? "remote" : "local";
-      const defaultUrl = next.proofServerUrl ?? LOCAL_PROOF_SERVER_URL;
-      setProofServerMode(defaultMode);
-      setProofServerUrl(defaultUrl);
       void probeActiveRemote(next);
-      void probeActiveProofServer(defaultUrl);
     } else {
       remoteProbeAbort?.abort();
       setRemoteStatus(undefined);
-      setProofServerStatus(undefined);
-      toast.info("Switched to Local WASM Simulator");
     }
   };
 
@@ -599,136 +605,145 @@ export function moonproofDomain(
     setSimRevision((n) => n + 1);
   };
 
-  // Push ZKIR inline annotations & audit findings into Monaco + LSP
-  const runAnalysisFor = async (contractName: string) => {
-    setFocusedContract(contractName);
+  function keep(contract: string, change: (before: ContractAnalysis) => ContractAnalysis): void {
+    setAnalyses((before) => {
+      const held = before.get(contract);
+      return held === undefined ? before : new Map(before).set(contract, change(held));
+    });
+  }
+
+  /** The project's `moonproof.toml`, whose `[audit] allow` the audit honours. */
+  const manifest = (): string | undefined => fs.read(MANIFEST);
+
+  /** Audits and profiles a compiled contract, keeping what calls already observed and covered. */
+  async function analyse(contract: string): Promise<ContractAnalysis> {
+    const [audit, profile] = await Promise.all([
+      session.call("audit", [contract, manifest()]),
+      session.call("profile", [contract]),
+    ]);
+    const instance = untrack(deployed).find((d) => d.contractName === contract);
+    const coverage = instance === undefined ? undefined : await session.call("coverage", [instance.address]);
+    const held = untrack(analyses).get(contract);
+    const next: ContractAnalysis = {
+      contract,
+      audit,
+      profile,
+      at: Date.now(),
+      observed: held?.observed ?? [],
+      coverage: coverage ?? held?.coverage,
+    };
+    setAnalyses((before) => new Map(before).set(contract, next));
+    return next;
+  }
+
+  /** Analyses every compiled contract; a failure is the panel's to show, the rest still analysed. */
+  async function analyseAll(): Promise<void> {
+    setAnalysing(true);
+    setAnalysisError(undefined);
     try {
-      const [aud, prof] = await Promise.all([
-        session.call("audit", [contractName]),
-        session.call("profile", [contractName]),
-      ]);
-      setAuditBundle(aud);
-      setProfileReport(prof);
-
-      const inst = untrack(deployed).find((d) => d.contractName === contractName);
-      if (inst) {
-        setCoverageSummary(await session.call("coverage", [inst.address]));
-      } else {
-        setCoverageSummary(undefined);
-      }
-
-      const compactPath = fs.files().find((p) => contractNameFromPath(p) === contractName);
-      if (compactPath) {
-        const docUri = uriOf(compactPath);
-        client.notify("moonproof/setAuditFindings", {
-          uri: docUri,
-          findings: aud.report.findings.map((f) => ({
-            rule: f.rule_id ?? f.rule,
-            severity: f.severity,
-            circuit: f.circuit,
-            message: f.message,
-            remediation: f.remediation ?? "",
-          })),
-        });
-        client.notify("moonproof/setProfiles", {
-          uri: docUri,
-          circuits: prof.circuits.map((c) => ({
-            circuit: c.circuit,
-            k: c.k,
-            rows: c.rows,
-            utilizationPct: c.utilizationPct,
-            nearCliff: c.nearCliff,
-          })),
-        });
-
-        const src = fs.read(compactPath) ?? "";
-        const lines = src.split("\n");
-        const annots: MonacoInlineAnnotation[] = [];
-        for (const c of prof.circuits) {
-          const lineIdx = lines.findIndex((l) =>
-            new RegExp(`\\bcircuit\\s+${c.circuit}\\b`).test(l),
-          );
-          if (lineIdx !== -1) {
-            annots.push({
-              line: lineIdx + 1,
-              text: `  // ZKIR v${c.zkirMajor} · k=${c.k} · ${c.rows.toLocaleString()} rows (${c.utilizationPct.toFixed(1)}%)${c.nearCliff ? " ⚠ CLIFF" : ""}`,
-              hover: `Halo2 k=${c.k} · ${c.rows.toLocaleString()} / ${c.capacity.toLocaleString()} rows · est. ${c.budget.estimatedDustSpecks.toLocaleString()} DUST specks`,
-            });
-          }
+      const names = untrack(compiled).map((c) => c.name);
+      const failed: string[] = [];
+      for (const name of names) {
+        try {
+          await analyse(name);
+        } catch (err) {
+          failed.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
         }
-        setInlineAnnotations((prev) => {
-          const next = new Map(prev);
-          next.set(compactPath, annots);
-          return next;
-        });
       }
-    } catch (err) {
-      log(
-        "warn",
-        `Analysis skipped for ${contractName}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      setAnalyses((before) => new Map([...before].filter(([name]) => names.includes(name))));
+      if (failed.length > 0) {
+        const reason = failed.join("; ");
+        setAnalysisError(reason);
+        log("error", `The analysis failed: ${reason}`);
+      }
+    } finally {
+      setAnalysing(false);
     }
-  };
+  }
 
-  let builds = 0;
+  async function coverageOf(contract: string, address: string): Promise<CoverageSummary> {
+    const summary = await session.call("coverage", [address]);
+    keep(contract, (before) => ({ ...before, coverage: summary }));
+    return summary;
+  }
+
+  /**
+   * Lets a finding through, as `moonproof.toml`'s `[audit] allow`, after
+   * showing the change; the analysis then shows it as allowed.
+   */
+  async function allow(finding: AuditedFinding): Promise<void> {
+    const key = allowKey(finding);
+    const before = manifest() ?? "";
+    const after = await session.call("allowInManifest", [before, key]);
+    const ok = await confirm({
+      title: `Allow ${finding.rule_id} in ${finding.circuit}?`,
+      description: `Adds "${key}" to [audit] allow in ${MANIFEST}, so the audit lets this disclosure through.`,
+      confirmLabel: "Allow",
+    });
+    if (!ok) return;
+    fs.write(MANIFEST, after);
+    log("info", `Allowed ${key} in ${MANIFEST}`);
+    await analyseAll();
+  }
+
+  /** Takes an entry out of `[audit] allow`. */
+  async function disallow(key: string): Promise<void> {
+    const before = manifest();
+    if (before === undefined) return;
+    fs.write(MANIFEST, await session.call("disallowInManifest", [before, key]));
+    log("info", `Removed ${key} from ${MANIFEST}`);
+    await analyseAll();
+  }
 
   /**
    * Builds the project's contracts with the toolchain and loads them into a
-   * fresh simulator, then deploys an example's own contract when it has one.
+   * fresh simulator, then analyses each: the playground's build task.
    */
-  async function build(autoDeploy?: AutoDeploy): Promise<void> {
-    const mine = ++builds;
-    setBusy(true);
-    try {
-      const result = await toolchain.build(fs);
-      if (mine !== builds) return;
-      setBuildProblems(result.problems);
-      await session.call("clearAll", []);
-      for (const contract of result.contracts) {
-        await session.call("registerCborBase64", [contract.name, contract.mpir, contract.zkir]);
-        log(
-          "info",
-          `Loaded ${contract.name} contract.mpir + ${Object.keys(contract.zkir).length} ZKIR circuit(s)`,
-        );
-      }
-      if (autoDeploy && result.contracts.some((one) => one.name === autoDeploy.contract)) {
-        const dep = await session.call("deploy", [
-          autoDeploy.contract,
-          untrack(activeAccount),
-          autoDeploy.args ?? [],
-          autoDeploy.privateState ?? null,
-          autoDeploy.witnesses ?? {},
-        ]);
-        log(
-          "info",
-          `Auto-deployed ${dep.contractName} at 0x${dep.address.slice(0, 12)}… (block #${dep.deployedAtBlock})`,
-        );
-      }
-      await syncSimulatorState();
-      const first = result.contracts[0]?.name;
-      if (first !== undefined) await runAnalysisFor(first);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      log("error", `Build failed: ${msg}`);
-      toast.error(msg);
-    } finally {
-      if (mine === builds) setBusy(false);
+  async function buildContracts(context: PlaygroundBuildContext): Promise<readonly Problem[]> {
+    context.progress("Compiling with compactc");
+    const result = await toolchain.build(context.fs);
+    if (context.signal.aborted) return result.problems;
+    built = result.contracts;
+    context.progress("Loading the simulator");
+    await load(session);
+    for (const contract of result.contracts) {
+      context.log(
+        "info",
+        `Loaded ${contract.name}: contract.mpir and ${plural(Object.keys(contract.zkir).length, "circuit")}`,
+      );
     }
+    await syncSimulatorState();
+    context.progress("Analysing");
+    const first = result.contracts[0]?.name;
+    if (first !== undefined && !result.contracts.some((c) => c.name === untrack(focusedContract))) {
+      setFocusedContract(first);
+    }
+    await analyseAll();
+    return result.problems;
   }
 
   /** A project came in front: build it, and deploy an example's contract as the example asks. */
   function opened(project: PlaygroundOpened): void {
     setRun(undefined);
-    setDynamicLeaks([]);
-    setInlineAnnotations(new Map());
+    setAnalyses(new Map());
+    setAnalysisError(undefined);
     setFocusedContract(undefined);
-    setAuditBundle(undefined);
-    setProfileReport(undefined);
-    setCoverageSummary(undefined);
+    setShowCoverage(false);
+    built = [];
     playground.repl()?.clear();
     const example =
       project.how === "example" ? EXAMPLES.find((one) => one.id === project.template) : undefined;
-    void build(example?.autoDeploy);
+    void playground.build().then(async (problems) => {
+      const autoDeploy = example?.autoDeploy;
+      if (problems === undefined || autoDeploy === undefined) return;
+      if (!untrack(compiled).some((one) => one.name === autoDeploy.contract)) return;
+      await deployContract(
+        autoDeploy.contract,
+        autoDeploy.args ?? [],
+        autoDeploy.privateState ?? null,
+        autoDeploy.witnesses ?? {},
+      );
+    });
   }
 
   const openContractInspector = (
@@ -747,7 +762,7 @@ export function moonproofDomain(
       setContractFocus((before) => new Map(before).set(contractName, focus));
     }
     docs.open(id, how);
-    void runAnalysisFor(contractName);
+    setFocusedContract(contractName);
   };
 
   const deployContract = async (
@@ -780,7 +795,7 @@ export function moonproofDomain(
         }),
       );
       log("info", `Deployed ${dep.contractName} at 0x${dep.address.slice(0, 12)}…`);
-      void runAnalysisFor(dep.contractName);
+      await coverageOf(dep.contractName, dep.address);
       return dep;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -814,11 +829,23 @@ export function moonproofDomain(
       },
     ]);
     await syncSimulatorState();
-    setCoverageSummary(out.coverage);
-    if (out.dynamicLeaks.length > 0) {
-      setDynamicLeaks((prev) => [...out.dynamicLeaks, ...prev.slice(0, 19)]);
-    }
     recordCall(out, args, options.witnesses, untrack(target).label);
+    const run = runOfOutcome.get(out);
+    const seen: ObservedLeak[] = out.dynamicLeaks.map((leak, at) => ({
+      id: `${out.contractName}:observed:${run ?? String(Date.now())}:${String(at)}`,
+      circuit: out.circuit,
+      leak,
+      run,
+    }));
+    if (!out.simulated) {
+      keep(out.contractName, (before) => ({
+        ...before,
+        coverage: out.coverage,
+        observed: [...seen, ...before.observed],
+      }));
+    } else if (seen.length > 0) {
+      keep(out.contractName, (before) => ({ ...before, observed: [...seen, ...before.observed] }));
+    }
     log(
       out.ok ? "info" : "error",
       `${out.simulated ? "SIM" : "CALL"} ${out.contractName}.${out.circuit}() → ${
@@ -947,9 +974,8 @@ export function moonproofDomain(
     call: (address, circuit, args, simulate) =>
       callContractCircuit(address, circuit, args, { simulate }),
     sync: syncSimulatorState,
-    showAudit: setAuditBundle,
-    showProfile: setProfileReport,
-    showCoverage: setCoverageSummary,
+    analyse,
+    coverage: coverageOf,
     runTests: async () => {
       await playground.tests.run();
       return playground.tests.tests();
@@ -959,10 +985,27 @@ export function moonproofDomain(
   /** The contract an action without one is about: the one in front, else the first compiled. */
   const currentContract = (): string | undefined => focusedContract() ?? compiled()[0]?.name;
 
-  const showAnalysis = () => {
-    const name = currentContract();
-    if (name) void runAnalysisFor(name);
-    playground.layout()?.showPanel("audit");
+  /** The row the Analysis panel is asked to choose: a finding, a circuit, a contract. */
+  const [analysisSelection, setAnalysisSelection] = createSignal<string | undefined>();
+
+  /** Shows the Analysis panel, on a contract and the row given. */
+  const showAnalysis = (contract = untrack(currentContract), row?: string) => {
+    if (contract !== undefined) setFocusedContract(contract);
+    setAnalysisSelection(row ?? (contract === undefined ? undefined : `contract:${contract}`));
+    playground.layout()?.showPanel("analysis");
+  };
+
+  /** Opens a contract's analysis as a report in the editor. */
+  const openReport = (contract = untrack(currentContract)) => {
+    if (contract !== undefined) docs.open(analysisTabUri(contract));
+  };
+
+  /** The gutter's coverage of a workspace file: its contract's, while coverage is shown. */
+  const coverageFor = (path: string) => {
+    if (!showCoverage()) return undefined;
+    const name = contractNameFromPath(path);
+    const summary = name === undefined ? undefined : analyses().get(name)?.coverage;
+    return summary === undefined ? undefined : editorCoverage(summary);
   };
 
   const inspectCurrent = () => {
@@ -989,8 +1032,8 @@ export function moonproofDomain(
       }
       return true;
     }
-    if (invocation.command === "moonproof.openProfile" || invocation.command === "moonproof.runAudit") {
-      untrack(showAnalysis);
+    if (invocation.command === "moonproof.profile") {
+      showAnalysis();
       return true;
     }
     return false;
@@ -1122,14 +1165,22 @@ export function moonproofDomain(
     {
       heading: "Midnight",
       actions: [
-        { label: "Build contracts", keys: "mod+shift+b", onSelect: () => void build() },
-        { label: "Deploy active contract", onSelect: deployFocused },
-        { label: "Open contract inspector", onSelect: inspectCurrent },
-        { label: "Run privacy audit and ZKIR profile", onSelect: showAnalysis },
+        { label: "Deploy the contract", onSelect: deployFocused },
+        { label: "Open the contract's page", onSelect: inspectCurrent },
+        { label: "Show analysis", onSelect: () => showAnalysis() },
+        { label: "Analyse again", onSelect: () => void analyseAll() },
+        { label: "Open analysis report", onSelect: () => openReport() },
+        showCoverage()
+          ? { label: "Hide coverage", onSelect: () => setShowCoverage(false) }
+          : { label: "Show coverage", onSelect: () => setShowCoverage(true) },
         { label: "Choose network…", onSelect: () => void chooseNetwork() },
         { label: "Choose account…", onSelect: () => void chooseAccount() },
         { label: "Watch an indexer by its URL…", onSelect: () => void chooseCustomIndexer() },
+        { label: "Use a proof server by its URL…", onSelect: () => void chooseProofServerUrl() },
+        { label: "Set the Blockfrost key…", onSelect: () => void askBlockfrostKey() },
+        { label: "Mine a block", onSelect: () => void mine(1) },
         { label: "Snapshot the simulator…", onSelect: () => void takeSnapshot() },
+        { label: "Revert to a snapshot…", onSelect: () => void chooseSnapshot() },
       ],
     },
   ]);
@@ -1139,6 +1190,37 @@ export function moonproofDomain(
     await syncSimulatorState();
     toast.success(`Warped the clock ${String(secs)}s on`);
   };
+
+  const mine = async (blocks: number) => {
+    await session.call("mineBlocks", [blocks]);
+    await syncSimulatorState();
+  };
+
+  async function chooseSnapshot(): Promise<void> {
+    const snapshots = untrack(networkInfo)?.snapshots ?? [];
+    if (snapshots.length === 0) {
+      toast.info("No snapshot yet: take one with Snapshot the simulator.");
+      return;
+    }
+    const id = await quickPick({
+      title: "Revert to a snapshot",
+      groups: [
+        {
+          id: "snapshots",
+          label: "Snapshots",
+          options: snapshots.map((snap) => ({
+            id: String(snap.id),
+            label: snap.label,
+            description: `#${String(snap.id)}, block ${String(snap.blockHeight)}`,
+          })),
+        },
+      ],
+    });
+    if (id === undefined) return;
+    await session.call("revertSnapshot", [Number(id)]);
+    await syncSimulatorState();
+    toast.success(`Reverted to snapshot #${id}`);
+  }
 
   const resetNetwork = async () => {
     await session.call("resetNetwork", []);
@@ -1162,7 +1244,6 @@ export function moonproofDomain(
     blockfrostKey,
     proofServerMode,
     proofServerUrl,
-    setProofServerUrl,
     proofServerStatus,
     liveWallet,
     walletBusy,
@@ -1176,13 +1257,26 @@ export function moonproofDomain(
     simRevision,
     busy,
     setBusy,
-    buildProblems,
     focusedContract,
-    auditBundle,
-    profileReport,
-    coverageSummary,
-    dynamicLeaks,
-    inlineAnnotations,
+    setFocusedContract,
+    analyses,
+    analysing,
+    analysisError,
+    analyse,
+    analyseAll,
+    analysisSelection,
+    setAnalysisSelection,
+    allow,
+    disallow,
+    showCoverage,
+    setShowCoverage,
+    coverageFor,
+    openReport,
+    buildContracts,
+    mine,
+    chooseSnapshot,
+    chooseProofServerUrl,
+    customProofServer,
     contractFocus,
     setContractFocus,
     networkChoices,
@@ -1190,10 +1284,8 @@ export function moonproofDomain(
     replCommands,
     previewHost,
     opened,
-    build,
     lensCommand,
     syncSimulatorState,
-    runAnalysisFor,
     showAnalysis,
     inspectCurrent,
     currentContract,
@@ -1206,7 +1298,6 @@ export function moonproofDomain(
     joinRemoteContract,
     selectNetworkTarget,
     probeActiveRemote,
-    changeProofServerMode,
     probeActiveProofServer,
     connectInAppWallet,
     createInAppWallet,

@@ -1,57 +1,75 @@
-import { ArcProvider, Button, EmptyState, IconButton, ToolbarSeparator, defineSettings } from "@barqjs/arc";
+import { ActionMenu, ArcProvider, EmptyState, IconButton, defineSettings } from "@barqjs/arc";
+import { streamTransport } from "@barqjs/arc-code/language";
 import { defineMonacoLanguage } from "@barqjs/arc-monaco";
 import { createPlayground, isTestFile } from "@barqjs/arc-playground";
+import { downloadFile } from "@barqjs/arc-playground/projects";
 import {
+  type CoverageNode,
   type DocumentEditor,
   RunLog,
   StatusBarItem,
   type VirtualFsEntry,
   type WorkbenchPanel,
   type WorkbenchView,
+  resultTreeControls,
   treeOfPaths,
 } from "@barqjs/arc-workbench";
-import { type Child, Show, untrack } from "@barqjs/core";
+import { type Child, Show, createEffect, createMemo, createSignal, untrack } from "@barqjs/core";
 import { Box } from "@barqjs/lucide/icons/box";
+import { Download } from "@barqjs/lucide/icons/download";
+import { FileChartColumn } from "@barqjs/lucide/icons/file-chart-column";
 import { FileCode } from "@barqjs/lucide/icons/file-code";
 import { FileCog } from "@barqjs/lucide/icons/file-cog";
 import { FileText } from "@barqjs/lucide/icons/file-text";
-import { Flame } from "@barqjs/lucide/icons/flame";
 import { FlaskConical } from "@barqjs/lucide/icons/flask-conical";
 import { Folder } from "@barqjs/lucide/icons/folder";
 import { FolderOpen } from "@barqjs/lucide/icons/folder-open";
-import { Play } from "@barqjs/lucide/icons/play";
+import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { RotateCw } from "@barqjs/lucide/icons/rotate-cw";
+import { Shield } from "@barqjs/lucide/icons/shield";
+import { SquareChartGantt } from "@barqjs/lucide/icons/square-chart-gantt";
 import { Wallet as WalletIcon } from "@barqjs/lucide/icons/wallet";
 import { ConnectDialog } from "@moonproof/wallet-ui";
 import * as monaco from "monaco-editor";
 
+import {
+  contractPath,
+  countsText,
+  coverageNode,
+  declarationOf,
+  largestCircuit,
+  severityCounts,
+} from "./compact/analysis.ts";
 import { CONSOLE_STARTERS } from "./compact/console.ts";
 import { type MoonproofDomain, PREVIEW_ORIGIN, moonproofDomain } from "./compact/domain.ts";
 import { COMPACT } from "./compact/language.ts";
-import type { DeployedSummary } from "./compact/protocol.ts";
-import { SETTINGS, serverSettings } from "./compact/settings.ts";
+import type { AuditRuleInfo, DeployedSummary } from "./compact/protocol.ts";
+import { SETTINGS } from "./compact/settings.ts";
 import { playgroundTemplates } from "./compact/toolchain.ts";
 import { TRANSACTION_KINDS } from "./compact/transactions.ts";
 import {
+  MANIFEST,
   ROOT_URI,
-  hasApp,
+  contractNameFromPath,
   isCompact,
   isContractTab,
+  parseAnalysisTab,
   parseContractTab,
 } from "./compact/workspace.ts";
 import { EXAMPLES } from "./examples/index.ts";
+import { httpImages } from "./linux/machine.ts";
+import { linuxToolchain } from "./linux/toolchain.ts";
 import { TEST_STATE, moonproofPreviewAdapter } from "./preview/adapter.ts";
 import { moonproofPackages } from "./preview/packages.ts";
 import { THEME } from "./theme.ts";
 import { AccountPicker } from "./views/AccountPicker.tsx";
-import { AuditProfileView } from "./views/AuditProfileView.tsx";
-import { httpImages } from "./linux/machine.ts";
-import { linuxToolchain } from "./linux/toolchain.ts";
+import { AnalysisPanel } from "./views/AnalysisPanel.tsx";
+import { AnalysisReport } from "./views/AnalysisReport.tsx";
 import { ContractPage } from "./views/ContractPage.tsx";
 import { ContractsView } from "./views/ContractsView.tsx";
 import { DeployView } from "./views/DeployView.tsx";
-import { NetworkPicker, networkMeta, networkTone } from "./views/NetworkPicker.tsx";
+import { NetworkPicker, networkStatusText, networkTone } from "./views/NetworkPicker.tsx";
 import { TransactionDetail } from "./views/TransactionDetail.tsx";
 import { WalletView } from "./views/WalletView.tsx";
 
@@ -85,9 +103,11 @@ function Playground() {
       monaco,
       id: "compact",
       matches: isCompact,
-      worker: () => new Worker(new URL("./worker/lsp.worker.ts", import.meta.url), { type: "module" }),
-      serverName: "Compact language server",
-      initializationOptions: { compact: serverSettings(untrack(settings.values)) },
+      // createPlayground starts the server while it is still being made, so
+      // the workspace is read a microtask later, once `playground` exists.
+      transport: async () =>
+        streamTransport(await Promise.resolve().then(() => toolchain.languageStreams(playground.fs))),
+      serverName: "moonproof lsp",
       onCommand: (command) => mp.lensCommand(command),
     },
     examples: EXAMPLES.map((one) => ({
@@ -98,6 +118,7 @@ function Playground() {
       entry: one.entry,
     })),
     templates: playgroundTemplates(toolchain),
+    build: { label: "Build contracts", run: (context) => mp.buildContracts(context) },
     repl: {
       label: "Compact console",
       prompt: "moonproof>",
@@ -113,7 +134,7 @@ function Playground() {
       actions: () => (
         <IconButton
           label="Reset simulator"
-          size="sm"
+          size="xs"
           tooltipSide="bottom"
           onPress={() => playground.repl()?.run(":reset")}
         >
@@ -123,9 +144,6 @@ function Playground() {
     },
     preview: {
       origin: PREVIEW_ORIGIN,
-      // The preview's origin also runs the workspace's TypeScript tests, so a
-      // project of contracts and tests starts it as a dApp does.
-      present: (fs) => hasApp(fs.files()) || fs.files().some(isTestFile),
       adapter: moonproofPreviewAdapter(() => mp.previewHost),
       npm: async () => ({ packages: await moonproofPackages() }),
       testServices: { [TEST_STATE]: () => untrack(mp.previewHost.state) },
@@ -134,6 +152,53 @@ function Playground() {
     onOpen: (project) => mp.opened(project),
   });
   mp = moonproofDomain(playground, settings, toolchain);
+
+  const [rules, setRules] = createSignal<readonly AuditRuleInfo[]>([]);
+  void mp.session.call("auditRules", []).then(setRules);
+  const files = createMemo(() => playground.fs.files());
+  const controls = resultTreeControls({ defaultGroupBy: "circuit" });
+
+  const focused = () => {
+    const name = mp.focusedContract() ?? mp.compiled()[0]?.name;
+    return name === undefined ? undefined : mp.analyses().get(name);
+  };
+
+  /** The entries of `[audit] allow`, read with the audit's own reader. */
+  const [allowed, setAllowed] = createSignal<readonly string[]>([]);
+  createEffect(
+    () => playground.fs.read(MANIFEST),
+    (manifest) => {
+      if (manifest === undefined) setAllowed([]);
+      else void mp.session.call("auditAllow", [manifest]).then(setAllowed, () => setAllowed([]));
+    },
+  );
+
+  /** Where a contract's source declares a witness or a circuit, from the language server's symbols. */
+  function declared(contract: string, kind: string, name: string) {
+    const path = contractPath(files(), contract);
+    return path === undefined ? undefined : declarationOf(path, playground.client?.symbols(playground.uriOf(path)), kind, name);
+  }
+
+  function exportSarif(contract: string) {
+    const analysis = mp.analyses().get(contract);
+    if (analysis === undefined) return;
+    downloadFile(
+      new Blob([JSON.stringify(analysis.audit.sarif, null, 2)], { type: "application/sarif+json" }),
+      `${contract}.sarif.json`,
+    );
+  }
+
+  function exportLcov(contract: string) {
+    const coverage = mp.analyses().get(contract)?.coverage;
+    if (coverage === undefined) return;
+    downloadFile(new Blob([coverage.lcov], { type: "text/plain" }), `${contract}.lcov`);
+  }
+
+  const coverage = createMemo((): readonly CoverageNode[] =>
+    [...mp.analyses().values()].flatMap((analysis) =>
+      analysis.coverage === undefined ? [] : [coverageNode(files(), analysis.contract, analysis.coverage)],
+    ),
+  );
 
   const views: readonly WorkbenchView[] = [
     {
@@ -145,7 +210,6 @@ function Playground() {
         <ContractsView
           compiled={mp.compiled()}
           deployed={mp.shownDeployed()}
-          networkLabel={mp.target().label}
           revision={`${mp.target().id}/${String(mp.simRevision())}/${String(mp.remoteDeployed().length)}`}
           onOpen={(name, address, circuit, how) =>
             mp.openContractInspector(
@@ -161,27 +225,18 @@ function Playground() {
     },
     {
       id: "deploy",
-      label: "Deploy & Network",
+      label: "Deploy",
       icon: <Rocket />,
       keys: "mod+shift+d",
       content: () => (
         <DeployView
           target={mp.target()}
-          remoteStatus={mp.remoteStatus()}
           liveWallet={mp.liveWallet()}
           walletBusy={mp.walletBusy()}
-          proofServerMode={mp.proofServerMode()}
-          proofServerUrl={mp.proofServerUrl()}
-          proofServerStatus={mp.proofServerStatus()}
           compiled={mp.compiled()}
           deployed={mp.shownDeployed()}
-          network={mp.networkInfo()}
           activeAccount={mp.activeAccount()}
-          onChangeProofServerMode={mp.changeProofServerMode}
-          onChangeProofServerUrl={mp.setProofServerUrl}
-          onProbeProofServer={() => void mp.probeActiveProofServer()}
-          blockfrostKey={mp.blockfrostKey}
-          onBlockfrostKey={() => void mp.askBlockfrostKey()}
+          onChangeTarget={() => void mp.chooseNetwork()}
           onOpenWallet={() => mp.setWalletPickerOpen(true)}
           onQuickConnectGenesis={async () => {
             const genesis = mp.vault().find((p) => p.isGenesis) ?? mp.vault()[0];
@@ -192,6 +247,7 @@ function Playground() {
             const dep = await mp.joinRemoteContract(name, addr, priv, wit);
             mp.openContractInspector(dep.contractName, dep.address);
           }}
+          blockfrostKey={mp.blockfrostKey}
           onInspect={mp.openContractInspector}
           onUploadCbor={async (name, b64, zkirMap) => {
             mp.setBusy(true);
@@ -213,23 +269,13 @@ function Playground() {
               mp.setBusy(false);
             }
           }}
-          onWarp={mp.warp}
-          onMine={async (n) => {
-            await mp.session.call("mineBlocks", [n]);
-            await mp.syncSimulatorState();
-          }}
-          onSnapshot={mp.takeSnapshot}
-          onRevertSnapshot={async (id) => {
-            await mp.session.call("revertSnapshot", [id]);
-            await mp.syncSimulatorState();
-          }}
         />
       ),
     },
     // Not ⇧⌘W: browsers close the window on it.
     {
       id: "wallet",
-      label: "Midnight Wallet",
+      label: "Wallet",
       icon: <WalletIcon />,
       keys: "mod+shift+k",
       content: () => (
@@ -267,6 +313,8 @@ function Playground() {
   ];
 
   function panels(): WorkbenchPanel[] {
+    const analysis = focused();
+    const open = analysis === undefined ? 0 : analysis.audit.findings.filter((f) => !f.allowed).length;
     return [
       {
         id: "transactions",
@@ -281,7 +329,12 @@ function Playground() {
             selected={mp.run()}
             onSelect={mp.setRun}
             kinds={TRANSACTION_KINDS}
-            detail={(t) => <TransactionDetail transaction={t} />}
+            detail={(t) => (
+              <TransactionDetail
+                transaction={t}
+                onShowFindings={() => mp.showAnalysis(t.contractName)}
+              />
+            )}
             canRerun={(t) => t.kind !== "deploy" && mp.target().kind === "local"}
             onRerun={(t) => {
               void mp
@@ -300,17 +353,71 @@ function Playground() {
         ),
       },
       {
-        id: "audit",
-        label: "Audit & Profile",
+        id: "analysis",
+        label: "Analysis",
+        ...(open === 0 ? {} : { count: open }),
+        actions: () => (
+          <>
+            <controls.Controls />
+            <IconButton
+              label="Analyse again"
+              size="xs"
+              tooltipSide="bottom"
+              isDisabled={mp.compiled().length === 0 || mp.analysing()}
+              onPress={() => void mp.analyseAll()}
+            >
+              <RefreshCw />
+            </IconButton>
+            <IconButton
+              label="Open report"
+              size="xs"
+              tooltipSide="bottom"
+              isDisabled={focused() === undefined}
+              onPress={() => mp.openReport(focused()?.contract)}
+            >
+              <SquareChartGantt />
+            </IconButton>
+            <ActionMenu
+              size="xs"
+              actions={[
+                {
+                  id: "sarif",
+                  label: "Export SARIF",
+                  icon: <Download />,
+                  isDisabled: focused() === undefined,
+                  onAction: () => exportSarif(focused()?.contract ?? ""),
+                },
+                {
+                  id: "lcov",
+                  label: "Export LCOV",
+                  icon: <Download />,
+                  isDisabled: focused()?.coverage === undefined,
+                  onAction: () => exportLcov(focused()?.contract ?? ""),
+                },
+              ]}
+            />
+          </>
+        ),
         content: () => (
-          <AuditProfileView
-            contractName={mp.focusedContract()}
-            audit={mp.auditBundle()}
-            profile={mp.profileReport()}
-            coverage={mp.coverageSummary()}
-            dynamicLeaks={mp.dynamicLeaks()}
-            busy={mp.busy()}
-            onRefresh={mp.showAnalysis}
+          <AnalysisPanel
+            analysis={focused()}
+            rules={rules()}
+            files={files()}
+            controls={controls}
+            selected={mp.analysisSelection()}
+            onSelectedChange={mp.setAnalysisSelection}
+            analysing={mp.analysing()}
+            error={mp.analysisError()}
+            hasSources={files().some(isCompact) && mp.compiled().length === 0 && !playground.building()}
+            witnessAt={(contract, witness) => declared(contract, "witness", witness)}
+            circuitAt={(contract, circuit) => declared(contract, "circuit", circuit)}
+            onGoTo={(location, how) => playground.goTo(location, how)}
+            onAllow={(finding) => void mp.allow(finding)}
+            onShowRun={mp.showRun}
+            onAnalyse={() => void mp.analyseAll()}
+            onBuild={() => void playground.build()}
+            onShowProblems={() => playground.layout()?.showPanel("problems")}
+            onShowOutput={() => playground.layout()?.showPanel("output")}
           />
         ),
       },
@@ -340,12 +447,16 @@ function Playground() {
           mp.setContractFocus((before) =>
             new Map(before).set(targetName, member === undefined ? { section } : { section, member }),
           );
-        const analysed = () => mp.focusedContract() === targetName;
+        const source = () => contractPath(files(), targetName);
         return (
           <ContractPage
             contractName={targetName}
             surface={mp.compiled().find((c) => c.name === targetName)}
             deployed={mp.shownDeployed().find(matching)}
+            analysis={mp.analyses().get(targetName)}
+            runs={mp.runs.entries().filter((run) => run.contractName === targetName).slice(0, 5)}
+            source={source() === undefined ? undefined : playground.fs.read(source() ?? "")}
+            sourcePath={source()}
             accounts={mp.accounts()}
             signer={mp.target().kind === "remote" ? (mp.liveWallet()?.name ?? "wallet") : mp.activeAccount()}
             isRemote={mp.target().kind === "remote"}
@@ -356,20 +467,15 @@ function Playground() {
             onSectionChange={(section) => setFocus(section)}
             member={focus()?.member}
             onMemberChange={(member) => setFocus(focus()?.section ?? "circuits", member)}
-            analysis={{
-              audit: analysed() ? mp.auditBundle() : undefined,
-              profile: analysed() ? mp.profileReport() : undefined,
-              coverage: analysed() ? mp.coverageSummary() : undefined,
-              dynamicLeaks: analysed() ? mp.dynamicLeaks() : [],
-              busy: mp.busy(),
-              onRefresh: () => void mp.runAnalysisFor(targetName),
-            }}
             onDeploy={async (name) => {
               await mp.deployOn(name);
             }}
             onCallCircuit={mp.callOn}
             runOf={(out) => mp.runOfOutcome.get(out)}
             onShowRun={mp.showRun}
+            onShowAnalysis={() => mp.showAnalysis(targetName)}
+            onOpenReport={() => mp.openReport(targetName)}
+            onOpenSource={(path) => playground.show(path)}
             onReadPrivateState={(addr, acct) => mp.session.call("readPrivateState", [addr, acct])}
             onSavePrivateState={async (addr, acct, val) => {
               await mp.session.call("setPrivateState", [addr, acct, val]);
@@ -379,7 +485,49 @@ function Playground() {
         );
       },
     },
+    {
+      id: "analysis-report",
+      matches: (id) => parseAnalysisTab(id) !== undefined,
+      label: (id) => ({ label: `Analysis: ${parseAnalysisTab(id) ?? ""}`, icon: <Shield /> }),
+      render: (doc) => {
+        const contract = parseAnalysisTab(doc.id) ?? "";
+        const [section, setSection] = createSignal<string | undefined>();
+        return (
+          <AnalysisReport
+            contract={contract}
+            analysis={mp.analyses().get(contract)}
+            rules={rules()}
+            allowlist={allowed()}
+            files={files()}
+            compilerVersion={mp.compiled().find((c) => c.name === contract)?.languageVersion}
+            analysing={mp.analysing()}
+            section={section()}
+            onSectionChange={setSection}
+            onGoTo={(location, how) => playground.goTo(location, how)}
+            onAnalyse={() => void mp.analyseAll()}
+            onExportSarif={() => exportSarif(contract)}
+            onExportLcov={() => exportLcov(contract)}
+            onDisallow={(key) => void mp.disallow(key)}
+          />
+        );
+      },
+    },
   ];
+
+  /** The status bar's analysis: the focused contract's open findings. */
+  function analysisStatus() {
+    const analysis = focused();
+    if (analysis === undefined) return undefined;
+    const open = severityCounts(analysis.audit);
+    const count = open.bySeverity.high + open.bySeverity.medium + open.bySeverity.low;
+    const largest = largestCircuit(analysis.profile);
+    return {
+      count,
+      label: `Privacy audit of ${analysis.contract}: ${countsText(analysis.audit)}.${
+        largest === undefined ? "" : ` Largest circuit k=${String(largest.k)}.`
+      } Show the Analysis panel.`,
+    };
+  }
 
   return (
     <>
@@ -396,7 +544,6 @@ function Playground() {
         panels={panels()}
         editors={editors}
         fileIcon={fileIcon}
-        problems={mp.buildProblems()}
         tasks={[
           ...(mp.busy() ? [{ id: "wasm", label: "Running the simulator" }] : []),
           ...(mp.remoteStatus()?.state === "connecting"
@@ -412,38 +559,49 @@ function Playground() {
             description="Add a tests/*.test.ts file importing @moonproof/test to test the contracts in the preview."
           />
         }
+        coverage={coverage()}
+        onShowCoverage={(node) => {
+          mp.setShowCoverage(true);
+          if (node.location !== undefined) playground.goTo(node.location);
+        }}
         editor={{
-          annotations: (path) => mp.inlineAnnotations().get(path),
-          actions: () => (
-            <>
-              <IconButton
-                label="Inspect the contract"
-                size="sm"
-                tooltipSide="bottom"
-                isDisabled={mp.compiled().length === 0}
-                onPress={mp.inspectCurrent}
-              >
-                <Play />
-              </IconButton>
-              <IconButton
-                label="Audit and ZKIR profile"
-                size="sm"
-                tooltipSide="bottom"
-                isDisabled={mp.compiled().length === 0}
-                onPress={mp.showAnalysis}
-              >
-                <Flame />
-              </IconButton>
-            </>
-          ),
+          coverage: mp.coverageFor,
+          actions: (path) => {
+            const contract = contractNameFromPath(path);
+            return (
+              <Show when={contract !== undefined && mp.compiled().some((c) => c.name === contract)}>
+                <IconButton
+                  label="Deploy the contract"
+                  size="xs"
+                  tooltipSide="bottom"
+                  isDisabled={mp.busy()}
+                  onPress={() => void mp.deployOn(contract ?? "")}
+                >
+                  <Rocket />
+                </IconButton>
+                <IconButton
+                  label="Open the contract's page"
+                  size="xs"
+                  tooltipSide="bottom"
+                  onPress={() => mp.openContractInspector(contract ?? "")}
+                >
+                  <Box />
+                </IconButton>
+                <IconButton
+                  label="Show coverage"
+                  size="xs"
+                  tooltipSide="bottom"
+                  isPressed={mp.showCoverage()}
+                  onPress={() => mp.setShowCoverage(!mp.showCoverage())}
+                >
+                  <FileChartColumn />
+                </IconButton>
+              </Show>
+            );
+          },
         }}
         barEnd={
           <>
-            <Button size="sm" variant="default" isDisabled={mp.busy()} onPress={mp.deployFocused}>
-              <Rocket aria-hidden="true" />
-              Deploy
-            </Button>
-            <ToolbarSeparator />
             <NetworkPicker
               {...mp.networkChoices()}
               onSelect={mp.selectNetworkTarget}
@@ -467,29 +625,33 @@ function Playground() {
           <>
             <StatusBarItem
               tone={networkTone(mp.networkChoices())}
-              label={`Network ${mp.target().label}, ${networkMeta(mp.networkChoices())}: choose another`}
+              label={`${mp.target().label}: ${networkStatusText(mp.networkChoices())}. Choose another network.`}
               onPress={() => void mp.chooseNetwork()}
             >
-              {mp.target().label} · {networkMeta(mp.networkChoices())}
+              {mp.target().label}
             </StatusBarItem>
-            <Show when={mp.profileReport()}>
-              {(p) => (
-                <StatusBarItem onPress={() => playground.layout()?.showPanel("audit")}>
-                  ZKIR max k={p().maxK} · {p().totalRows.toLocaleString()} rows
-                </StatusBarItem>
-              )}
-            </Show>
-            <Show when={mp.auditBundle()}>
-              {(a) => (
-                <StatusBarItem onPress={() => playground.layout()?.showPanel("audit")}>
-                  Privacy:{" "}
-                  {a().report.findings.length === 0
-                    ? "MP001–MP005 PASS"
-                    : `${a().report.findings.length} finding(s)`}
-                </StatusBarItem>
-              )}
+            <Show when={mp.target().kind === "remote" && mp.proofServerStatus()?.state === "offline"}>
+              <StatusBarItem
+                tone="danger"
+                label={`The proof server at ${mp.proofServerUrl()} does not answer: ${
+                  mp.proofServerStatus()?.error ?? "unreachable"
+                }. Probe it again.`}
+                onPress={() => void mp.probeActiveProofServer()}
+              >
+                Proof server offline
+              </StatusBarItem>
             </Show>
           </>
+        }
+        statusEnd={
+          <Show when={analysisStatus()}>
+            {(status) => (
+              <StatusBarItem label={status().label} onPress={() => mp.showAnalysis()}>
+                <Shield aria-hidden="true" />
+                {String(status().count)}
+              </StatusBarItem>
+            )}
+          </Show>
         }
       />
     </>

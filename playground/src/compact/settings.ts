@@ -1,14 +1,16 @@
-/** Whether the Compact server shows its lenses, kept between visits. */
+/** The playground's settings, by group, kept between visits. */
 export const SETTINGS = {
-  lenses: {
-    label: "Circuit lenses",
-    description: "Over each exported circuit: call it, and its size once profiled.",
-    type: "boolean",
-    default: true,
-    commands: { on: "Show circuit lenses", off: "Hide circuit lenses" },
+  proofServer: {
+    group: "Network",
+    label: "Proof server",
+    description:
+      "Where a Midnight network's proofs are made: this machine's proof server on port 6300, the network's own, or the one set with Use a proof server by its URL.",
+    type: "choice",
+    default: "local",
+    options: [
+      { value: "local", label: "This machine" },
+      { value: "network", label: "The network's" },
+      { value: "custom", label: "By its URL" },
+    ],
   },
 } as const;
-
-export function serverSettings(settings: { lenses: boolean }): Record<string, unknown> {
-  return { codeLens: { run: settings.lenses } };
-}
