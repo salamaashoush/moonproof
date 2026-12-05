@@ -69,33 +69,41 @@ impl<'js> Locator<'js> {
             .collect()
     }
 
-    /// Where the Compact statement compiled at byte `offset` of the JS
-    /// starts, as a point span; `None` when the map says nothing there
-    /// or points into the standard library.
-    pub(crate) fn span(&self, offset: u32) -> Option<SourceSpan> {
+    /// The (line, UTF-16 column) of byte `offset`, as a source map counts.
+    fn position(&self, offset: u32) -> Option<(u32, u32)> {
         let line = self
             .line_starts
             .partition_point(|&s| s <= offset)
             .checked_sub(1)?;
         let start = self.line_starts[line] as usize;
-        // Source-map columns count UTF-16 units; oxc offsets count bytes.
         let col = self.js.get(start..offset as usize)?.encode_utf16().count();
-        let (line, col) = (u32::try_from(line).ok()?, u32::try_from(col).ok()?);
-        // The last mapping at or before the offset, unless that is on an
-        // earlier line while this one has its own: compactc maps a
-        // statement's expressions, not always its keyword (`return`).
-        let next = self
+        Some((u32::try_from(line).ok()?, u32::try_from(col).ok()?))
+    }
+
+    /// Where the Compact source of the JS between bytes `start` and `end`
+    /// (a node's span) begins, as a point span: the first mapping inside
+    /// the node, since compactc maps a statement's parts rather than its
+    /// first token, else the statement it sits in on the same JS line. `None` when the map says
+    /// nothing or points into the standard library.
+    pub(crate) fn span(&self, start: u32, end: u32) -> Option<SourceSpan> {
+        let (from, to) = (self.position(start)?, self.position(end)?);
+        let first = self
             .mappings
-            .partition_point(|m| (m.js_line, m.js_col) <= (line, col));
-        let at = match (next.checked_sub(1), self.mappings.get(next)) {
-            (Some(before), Some(after))
-                if self.mappings[before].js_line < line && after.js_line == line =>
-            {
-                next
+            .partition_point(|m| (m.js_line, m.js_col) < from);
+        let at = match self.mappings.get(first) {
+            Some(m) if (m.js_line, m.js_col) < to => first,
+            _ => {
+                // Nothing inside: the statement the node sits in, the first
+                // mapping of its line. A mapping on an earlier line belongs
+                // to other code (a function header maps to its closing
+                // brace), so a node with none on its line has no place.
+                let before = first.checked_sub(1)?;
+                let line = self.mappings[before].js_line;
+                if line != from.0 {
+                    return None;
+                }
+                self.mappings[..before].partition_point(|m| m.js_line < line)
             }
-            (Some(before), _) => before,
-            (None, Some(after)) if after.js_line == line => next,
-            (None, _) => return None,
         };
         let m = &self.mappings[at];
         let file = self.sources.get(m.source as usize)?.clone()?;
@@ -121,32 +129,55 @@ mod tests {
     const MAP: &str = r#"{"version":3,"sources":["x.compact","compiler/standard-library.compact"],"names":[],"mappings":"AAGE;AAKF,ECAA"}"#;
 
     #[test]
-    fn an_offset_takes_the_statement_mapped_before_it() {
+    fn a_node_takes_the_first_mapping_inside_it() {
         let js = "a;\nb;c";
         let at = Locator::new(js, MAP).expect("map");
-        let span = at.span(1).expect("line 0");
+        let span = at.span(0, 2).expect("line 0");
         assert_eq!(
             (span.file.as_deref(), span.start_line, span.start_col),
             (Some("x.compact"), 4, 3)
         );
-        let span = at.span(3).expect("line 1");
+        let span = at.span(3, 5).expect("line 1");
         assert_eq!((span.start_line, span.start_col), (9, 1));
     }
 
     #[test]
-    fn an_unmapped_keyword_takes_its_own_line_over_the_line_before() {
+    fn a_node_mapped_only_past_its_first_token_takes_that_mapping() {
         // JS line 0 col 0 -> 1:1; line 1 is mapped only from col 7 -> 5:3.
         let map = r#"{"version":3,"sources":["x.compact"],"names":[],"mappings":"AAAA;OAIE"}"#;
         let js = "a;\nreturn b;";
         let at = Locator::new(js, map).expect("map");
-        let span = at.span(3).expect("the return");
+        let span = at.span(3, 12).expect("the return");
         assert_eq!((span.start_line, span.start_col), (5, 3));
+    }
+
+    #[test]
+    fn an_unmapped_node_takes_the_statement_of_its_line() {
+        let at = Locator::new("a;\nb;c", MAP).expect("map");
+        let span = at.span(1, 2).expect("inside line 0");
+        assert_eq!((span.start_line, span.start_col), (4, 3));
+    }
+
+    #[test]
+    fn a_line_without_mappings_has_no_place() {
+        let at = Locator::new("a;\nb;c\nreturn d;", MAP).expect("map");
+        assert!(at.span(7, 16).is_none());
+    }
+
+    #[test]
+    fn an_unmapped_call_takes_its_statement_not_a_later_part_of_it() {
+        // JS line 0: col 0 -> 3:1 (the statement), col 4 -> 3:9 (its end);
+        // a call at col 6 has no mapping of its own.
+        let map = r#"{"version":3,"sources":["x.compact"],"names":[],"mappings":"AAEA,IAAQ"}"#;
+        let at = Locator::new("x = y(z);", map).expect("map");
+        let span = at.span(6, 9).expect("the call");
+        assert_eq!((span.start_line, span.start_col), (3, 1));
     }
 
     #[test]
     fn the_standard_library_is_no_place_in_the_contract() {
         let at = Locator::new("a;\nb;c", MAP).expect("map");
-        assert!(at.span(5).is_none());
+        assert!(at.span(5, 6).is_none());
         assert_eq!(at.sources(), ["x.compact"]);
     }
 }

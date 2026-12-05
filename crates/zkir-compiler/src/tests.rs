@@ -70,6 +70,15 @@ fn uint_ty(max: u128) -> TypeDescriptor {
     }
 }
 
+fn call(function: &str, arguments: Vec<Expression>) -> Expression {
+    Expression::Call {
+        function: function.to_owned(),
+        function_uniq: None,
+        arguments,
+        span: None,
+    }
+}
+
 fn vm_instr(pairs: Vec<(&str, RuntimeValue)>) -> VmInstr {
     let mut map = BTreeMap::new();
     for (k, v) in pairs {
@@ -151,6 +160,7 @@ fn build_arithmetic_ir() -> MoonIr {
                         arguments: vec![Expression::Var {
                             name: "a".to_owned(),
                         }],
+                        span: None,
                     },
                 },
                 Statement::Expr {
@@ -244,6 +254,7 @@ fn cyclic_circuit_call_is_rejected() {
                 arguments: vec![Expression::Var {
                     name: "x".to_owned(),
                 }],
+                span: None,
             },
         },
     });
@@ -312,11 +323,7 @@ fn build_gated_if_ir() -> MoonIr {
                                     name: "w".to_owned(),
                                     binding_type: u64_ty.clone(),
                                 },
-                                value: Expression::Call {
-                                    function: "secret_factor".to_owned(),
-                                    function_uniq: None,
-                                    arguments: vec![],
-                                },
+                                value: call("secret_factor", vec![]),
                             },
                             Statement::Expr {
                                 value: Expression::Assert {
@@ -661,6 +668,7 @@ fn bytes32_msb_lsb_chunk_ordering_matches_persistent_hash() {
                 arguments: vec![Expression::Var {
                     name: "msg".to_owned(),
                 }],
+                span: None,
             },
         },
     });
@@ -1646,6 +1654,7 @@ fn build_ed25519_check_ir() -> MoonIr {
                             name: "pk".to_owned(),
                         },
                     ],
+                    span: None,
                 }),
                 r#else: Box::new(Expression::Literal {
                     value: RuntimeValue::Bool(false),
@@ -1779,6 +1788,7 @@ fn build_p256_ecdsa_ir() -> MoonIr {
                         name: "pk".to_owned(),
                     },
                 ],
+                span: None,
             },
         },
     });
@@ -1904,6 +1914,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
                 function: "ownPublicKey".to_owned(),
                 function_uniq: Some(1),
                 arguments: vec![],
+                span: None,
             },
         },
     });
@@ -1931,6 +1942,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
                         function: "ownPublicKey".to_owned(),
                         function_uniq: Some(1),
                         arguments: vec![],
+                        span: None,
                     }),
                     field: "bytes".to_owned(),
                     index: IntLit::from_u128(0),
@@ -2065,6 +2077,7 @@ fn unit_returning_witness_native_emits_no_private_inputs() {
                 arguments: vec![Expression::Var {
                     name: "x".to_owned(),
                 }],
+                span: None,
             },
         },
     });
@@ -2537,6 +2550,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
                             }),
                             address_type: echo_contract_ty.clone(),
                             arguments: vec![],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -2549,6 +2563,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
                             arguments: vec![Expression::Var {
                                 name: "x".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                 ],
@@ -2769,6 +2784,7 @@ fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() 
                         name: "pk".to_owned(),
                     },
                 ],
+                span: None,
             },
         },
     });
@@ -2931,6 +2947,7 @@ fn zkir_optimizations_bounds_casts_cse_or_and_constrain_eq() {
                                     arguments: vec![Expression::Var {
                                         name: "f".to_owned(),
                                     }],
+                                    span: None,
                                 },
                             },
                             TupleItem {
@@ -2958,6 +2975,7 @@ fn zkir_optimizations_bounds_casts_cse_or_and_constrain_eq() {
                                         arguments: vec![Expression::Var {
                                             name: "pt".to_owned(),
                                         }],
+                                        span: None,
                                     }),
                                     right: Box::new(Expression::Call {
                                         function: "jubjubPointY".to_owned(),
@@ -2965,6 +2983,7 @@ fn zkir_optimizations_bounds_casts_cse_or_and_constrain_eq() {
                                         arguments: vec![Expression::Var {
                                             name: "pt".to_owned(),
                                         }],
+                                        span: None,
                                     }),
                                 },
                             },
@@ -3129,6 +3148,7 @@ fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
                             name: "y".to_owned(),
                         },
                     ],
+                    span: None,
                 },
             },
         });
@@ -3231,6 +3251,7 @@ fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
                             name: "party".to_owned(),
                         },
                     ],
+                    span: None,
                 },
             },
         });

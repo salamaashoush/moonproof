@@ -1379,6 +1379,9 @@ pub enum Expression {
         #[serde(rename = "function-uniq", default)]
         function_uniq: Option<u64>,
         arguments: Vec<Expression>,
+        /// Where the call is in the Compact source.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<Box<SourceSpan>>,
     },
     New {
         #[serde(rename = "type")]
@@ -1503,6 +1506,9 @@ pub enum Expression {
         #[serde(rename = "address-type")]
         address_type: TypeDescriptor,
         arguments: Vec<Expression>,
+        /// Where the call is in the Compact source.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<Box<SourceSpan>>,
     },
     /// Sentinel for unimplemented expression (development-time only).
     Unimplemented,

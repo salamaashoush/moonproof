@@ -39,7 +39,7 @@ fn non_circuit_names(ci: &ContractInfo) -> FxHashSet<String> {
 }
 
 /// `_X_0` → `X`.
-fn source_name(method: &str) -> &str {
+pub(crate) fn source_name(method: &str) -> &str {
     let s = method.strip_prefix('_').unwrap_or(method);
     match s.rsplit_once('_') {
         Some((h, suf)) if !suf.is_empty() && suf.bytes().all(|b| b.is_ascii_digit()) => h,
@@ -167,8 +167,8 @@ pub(crate) enum JsMethodKind {
     Other,
 }
 
-/// A circuit method's function, and the offset its definition starts at.
-type CircuitMethod<'b, 'a> = (&'b Function<'a>, u32);
+/// A circuit method's function, and the JS its definition spans.
+type CircuitMethod<'b, 'a> = (&'b Function<'a>, oxc_span::Span);
 
 /// Collect [`JsParts`] from a parsed emit.
 pub(crate) fn js_parts(
@@ -218,11 +218,7 @@ pub(crate) fn js_parts(
         }
         circuit_uniqs.insert(method.to_owned(), next_circuit_uniq);
         next_circuit_uniq += 1;
-        pending.push((
-            method.to_owned(),
-            src.to_owned(),
-            Some((func, m.span.start)),
-        ));
+        pending.push((method.to_owned(), src.to_owned(), Some((func, m.span))));
     }
 
     let ctx = LiftCtx::new(descriptors, &info.ledger).with_locator(locator);
@@ -235,7 +231,7 @@ pub(crate) fn js_parts(
             && let Some(b) = func.body.as_ref()
         {
             let mut harvest = harvest(circuit::circuit_params(func), &b.statements, &ctx)?;
-            harvest.decl_span = locator.and_then(|l| l.span(at));
+            harvest.decl_span = locator.and_then(|l| l.span(at.start, at.end));
             JsMethodKind::Circuit {
                 uniq: circuit_uniqs[&method],
                 harvest,

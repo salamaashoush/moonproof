@@ -468,6 +468,7 @@ mod tests {
                             function: "secret_key".to_owned(),
                             function_uniq: None,
                             arguments: Vec::new(),
+                            span: None,
                         },
                     },
                     Statement::Const {
@@ -481,6 +482,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -529,6 +531,7 @@ mod tests {
                     function: "secret_key".to_owned(),
                     function_uniq: None,
                     arguments: Vec::new(),
+                    span: None,
                 },
             },
         });

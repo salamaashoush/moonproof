@@ -950,32 +950,32 @@
      (tfield (field-base (curve-secp256k1)))
      (tfield (field-base (curve-secp256k1))))
    (seq (const
-          (%#{p lgvxx333t46gsmvyq3r2raw1n-0}.168
+          (%#{p f0febmgczohg6plh9vsjgfb0m-0}.168
             (tpoint (curve-secp256k1)))
           (call %ecMulGenerator.48 %s.166))
         (seq (const
-               (%#{q lgvxx333t46gsmvyq3r2raw1n-1}.169
+               (%#{q f0febmgczohg6plh9vsjgfb0m-1}.169
                  (tpoint (curve-secp256k1)))
                (call
                  %ecMul.52
-                 %#{p lgvxx333t46gsmvyq3r2raw1n-0}.168
+                 %#{p f0febmgczohg6plh9vsjgfb0m-0}.168
                  %t.167))
              (seq (const
-                    (%#{r lgvxx333t46gsmvyq3r2raw1n-2}.170
+                    (%#{r f0febmgczohg6plh9vsjgfb0m-2}.170
                       (tpoint (curve-secp256k1)))
                     (call
                       %ecAdd.44
-                      %#{p lgvxx333t46gsmvyq3r2raw1n-0}.168
-                      %#{q lgvxx333t46gsmvyq3r2raw1n-1}.169))
+                      %#{p f0febmgczohg6plh9vsjgfb0m-0}.168
+                      %#{q f0febmgczohg6plh9vsjgfb0m-1}.169))
                   (tuple
-                    %#{q lgvxx333t46gsmvyq3r2raw1n-1}.169
-                    %#{r lgvxx333t46gsmvyq3r2raw1n-2}.170
+                    %#{q f0febmgczohg6plh9vsjgfb0m-1}.169
+                    %#{r f0febmgczohg6plh9vsjgfb0m-2}.170
                     (call
                       %secp256k1PointX.54
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-2}.170)
+                      %#{r f0febmgczohg6plh9vsjgfb0m-2}.170)
                     (call
                       %secp256k1PointY.62
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-2}.170))))))
+                      %#{r f0febmgczohg6plh9vsjgfb0m-2}.170))))))
  (circuit
    %k1Identity.9
    ((%s.171 (tfield (field-scalar (curve-secp256k1)))))
@@ -994,32 +994,32 @@
      (tfield (field-base (curve-secp256r1)))
      (tfield (field-base (curve-secp256r1))))
    (seq (const
-          (%#{p lgvxx333t46gsmvyq3r2raw1n-3}.174
+          (%#{p f0febmgczohg6plh9vsjgfb0m-3}.174
             (tpoint (curve-secp256r1)))
           (call %ecMulGenerator.47 %s.172))
         (seq (const
-               (%#{q lgvxx333t46gsmvyq3r2raw1n-4}.175
+               (%#{q f0febmgczohg6plh9vsjgfb0m-4}.175
                  (tpoint (curve-secp256r1)))
                (call
                  %ecMul.51
-                 %#{p lgvxx333t46gsmvyq3r2raw1n-3}.174
+                 %#{p f0febmgczohg6plh9vsjgfb0m-3}.174
                  %t.173))
              (seq (const
-                    (%#{r lgvxx333t46gsmvyq3r2raw1n-5}.176
+                    (%#{r f0febmgczohg6plh9vsjgfb0m-5}.176
                       (tpoint (curve-secp256r1)))
                     (call
                       %ecAdd.43
-                      %#{p lgvxx333t46gsmvyq3r2raw1n-3}.174
-                      %#{q lgvxx333t46gsmvyq3r2raw1n-4}.175))
+                      %#{p f0febmgczohg6plh9vsjgfb0m-3}.174
+                      %#{q f0febmgczohg6plh9vsjgfb0m-4}.175))
                   (tuple
-                    %#{q lgvxx333t46gsmvyq3r2raw1n-4}.175
-                    %#{r lgvxx333t46gsmvyq3r2raw1n-5}.176
+                    %#{q f0febmgczohg6plh9vsjgfb0m-4}.175
+                    %#{r f0febmgczohg6plh9vsjgfb0m-5}.176
                     (call
                       %secp256r1PointX.75
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-5}.176)
+                      %#{r f0febmgczohg6plh9vsjgfb0m-5}.176)
                     (call
                       %secp256r1PointY.139
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-5}.176))))))
+                      %#{r f0febmgczohg6plh9vsjgfb0m-5}.176))))))
  (circuit
    %r1Identity.14
    ((%s.177 (tfield (field-scalar (curve-secp256r1)))))
@@ -1038,32 +1038,32 @@
      (tfield (field-base (curve-curve25519)))
      (tfield (field-base (curve-curve25519))))
    (seq (const
-          (%#{p lgvxx333t46gsmvyq3r2raw1n-6}.180
+          (%#{p f0febmgczohg6plh9vsjgfb0m-6}.180
             (tpoint (curve-curve25519)))
           (call %ecMulGenerator.46 %s.178))
         (seq (const
-               (%#{q lgvxx333t46gsmvyq3r2raw1n-7}.181
+               (%#{q f0febmgczohg6plh9vsjgfb0m-7}.181
                  (tpoint (curve-curve25519)))
                (call
                  %ecMul.50
-                 %#{p lgvxx333t46gsmvyq3r2raw1n-6}.180
+                 %#{p f0febmgczohg6plh9vsjgfb0m-6}.180
                  %t.179))
              (seq (const
-                    (%#{r lgvxx333t46gsmvyq3r2raw1n-8}.182
+                    (%#{r f0febmgczohg6plh9vsjgfb0m-8}.182
                       (tpoint (curve-curve25519)))
                     (call
                       %ecAdd.42
-                      %#{p lgvxx333t46gsmvyq3r2raw1n-6}.180
-                      %#{q lgvxx333t46gsmvyq3r2raw1n-7}.181))
+                      %#{p f0febmgczohg6plh9vsjgfb0m-6}.180
+                      %#{q f0febmgczohg6plh9vsjgfb0m-7}.181))
                   (tuple
-                    %#{q lgvxx333t46gsmvyq3r2raw1n-7}.181
-                    %#{r lgvxx333t46gsmvyq3r2raw1n-8}.182
+                    %#{q f0febmgczohg6plh9vsjgfb0m-7}.181
+                    %#{r f0febmgczohg6plh9vsjgfb0m-8}.182
                     (call
                       %curve25519PointX.90
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-8}.182)
+                      %#{r f0febmgczohg6plh9vsjgfb0m-8}.182)
                     (call
                       %curve25519PointY.88
-                      %#{r lgvxx333t46gsmvyq3r2raw1n-8}.182))))))
+                      %#{r f0febmgczohg6plh9vsjgfb0m-8}.182))))))
  (circuit
    %c25519Identity.1
    ((%s.183 (tfield (field-scalar (curve-curve25519)))))

@@ -103,7 +103,7 @@
           (left (tstruct ContractAddress (bytes (tbytes 32))))
           (right (tstruct UserAddress (bytes (tbytes 32)))))))
     (seq (const
-           (%#{c n7fyg920ypxlqq9k0e2s61mcs-0}.5
+           (%#{c b1j3srdfhbhjusxhjvtw367sz-0}.5
              (tstruct
                Maybe
                (is_some (tboolean))
@@ -118,8 +118,8 @@
                 %last_caller.2
                 (0)
                 write
-                %#{c n7fyg920ypxlqq9k0e2s61mcs-0}.5)
-              %#{c n7fyg920ypxlqq9k0e2s61mcs-0}.5)))
+                %#{c b1j3srdfhbhjusxhjvtw367sz-0}.5)
+              %#{c b1j3srdfhbhjusxhjvtw367sz-0}.5)))
   (circuit
     %get.1
     ()

@@ -2200,6 +2200,7 @@ impl<'a> Lowerer<'a> {
                 function,
                 function_uniq,
                 arguments,
+                ..
             } => self.lower_call(function, *function_uniq, arguments, expected_ty),
 
             Expression::AdtOp(inv) => self.lower_adt_op(inv),
@@ -2230,6 +2231,7 @@ impl<'a> Lowerer<'a> {
                 address,
                 address_type,
                 arguments,
+                ..
             } => self.lower_contract_call(circuit, address, address_type, arguments),
 
             Expression::Unimplemented => Err(CompileError::Unsupported(

@@ -475,6 +475,7 @@ fn collect_expr_queries<'ir>(
             function,
             function_uniq,
             arguments,
+            ..
         } => {
             acc.callees.push((*function_uniq, function.as_str()));
             for arg in arguments {

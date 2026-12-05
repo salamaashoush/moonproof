@@ -23,8 +23,8 @@ use std::collections::VecDeque;
 use moonproof_ir::RuntimeValue;
 use moonproof_ir::ir::{
     AdtOpInvocation, Argument, BindingTarget, CircuitBody, Constructor, DebugInfo, Expression,
-    FieldType, IntLit, MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr,
-    Witness,
+    FieldType, IntLit, MoonIr, Native, SourceSpan, Statement, StructField, TupleItem,
+    TypeDescriptor, VmInstr, Witness,
 };
 use rustc_hash::FxHashMap;
 
@@ -32,7 +32,7 @@ use crate::contract::{ConstructorParts, JsMethodKind, JsParts};
 use crate::contract_info::{CiCircuitSig, ContractInfo};
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
-use crate::harvest::{Harvest, OpKey};
+use crate::harvest::{CallKey, Harvest, OpKey};
 use crate::sexp::Sexp;
 use crate::types::unwrap_alias;
 use crate::value_encode::{descriptor_to_value, expr_to_value, stmt_to_value};
@@ -318,6 +318,8 @@ enum FnKind {
 struct FnInfo {
     /// The name `MoonIr` calls it by.
     name: String,
+    /// Its name in the source, which the JS calls it by.
+    source: String,
     kind: FnKind,
     params: Vec<TypeDescriptor>,
     result: TypeDescriptor,
@@ -431,6 +433,7 @@ struct Body<'p> {
     /// JS name → `MoonIr` name, where they differ (parameters).
     renames: FxHashMap<String, String>,
     ops: FxHashMap<OpKey, VecDeque<Expression>>,
+    calls: FxHashMap<CallKey, VecDeque<Option<SourceSpan>>>,
 }
 
 impl<'p> Body<'p> {
@@ -443,7 +446,17 @@ impl<'p> Body<'p> {
             js_cursor: 0,
             renames: FxHashMap::default(),
             ops: harvest.ops,
+            calls: harvest.calls,
         }
+    }
+
+    /// Where the next call to `key` the JS makes is in the Compact source.
+    fn take_call(&mut self, key: &CallKey) -> Option<Box<SourceSpan>> {
+        self.calls
+            .get_mut(key)
+            .and_then(VecDeque::pop_front)
+            .flatten()
+            .map(Box::new)
     }
 
     fn fail(&self, detail: impl Into<String>) -> LiftError {
@@ -925,6 +938,7 @@ impl<'p> Body<'p> {
                         function: f.name.clone(),
                         function_uniq,
                         arguments,
+                        span: self.take_call(&CallKey::Method(f.source.clone())),
                     },
                     f.result.clone(),
                 )
@@ -1406,6 +1420,7 @@ impl<'p> Body<'p> {
                 address: Box::new(address),
                 address_type,
                 arguments,
+                span: self.take_call(&CallKey::Contract),
             },
             sig.result_type,
         ))
@@ -1540,6 +1555,7 @@ pub(crate) fn assemble(
                     (FnKind::Circuit { .. }, Some(export)) => export.clone(),
                     _ => m.name.clone(),
                 },
+                source: m.name.clone(),
                 kind,
                 params: args.into_iter().map(|(_, t)| t).collect(),
                 result,

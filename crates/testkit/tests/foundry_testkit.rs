@@ -467,6 +467,7 @@ fn leaky_artifact() -> Artifact {
                 function: "secret_key".to_owned(),
                 function_uniq: None,
                 arguments: Vec::new(),
+                span: None,
             },
         },
     });

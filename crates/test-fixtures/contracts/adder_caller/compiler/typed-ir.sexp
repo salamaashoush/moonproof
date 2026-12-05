@@ -66,7 +66,7 @@
     ((%value.9 (tfield (field-native))))
     (tfield (field-native))
     (seq (const
-           (%#{sum i0v8qaxu0qddqm5h29qldx303-0}.10
+           (%#{sum cjz1u5ed1yu3u790d1rlbi38z-0}.10
              (tfield (field-native)))
            (contract-call
              add
@@ -81,8 +81,8 @@
                 %last.4
                 (1)
                 write
-                %#{sum i0v8qaxu0qddqm5h29qldx303-0}.10)
-              %#{sum i0v8qaxu0qddqm5h29qldx303-0}.10)))
+                %#{sum cjz1u5ed1yu3u790d1rlbi38z-0}.10)
+              %#{sum cjz1u5ed1yu3u790d1rlbi38z-0}.10)))
   (circuit
     %addTwice.1
     ((%value.11 (tfield (field-native))))
@@ -95,7 +95,7 @@
                (add #f ((tfield (field-native))) (tfield (field-native)))))
            %value.11)
          (seq (const
-                (%#{sum i0v8qaxu0qddqm5h29qldx303-1}.12
+                (%#{sum cjz1u5ed1yu3u790d1rlbi38z-1}.12
                   (tfield (field-native)))
                 (contract-call
                   add
@@ -110,8 +110,8 @@
                      %last.4
                      (1)
                      write
-                     %#{sum i0v8qaxu0qddqm5h29qldx303-1}.12)
-                   %#{sum i0v8qaxu0qddqm5h29qldx303-1}.12))))
+                     %#{sum cjz1u5ed1yu3u790d1rlbi38z-1}.12)
+                   %#{sum cjz1u5ed1yu3u790d1rlbi38z-1}.12))))
   (circuit
     %addVia.2
     ((%a.13
@@ -121,7 +121,7 @@
       (%value.14 (tfield (field-native))))
     (tfield (field-native))
     (seq (const
-           (%#{sum i0v8qaxu0qddqm5h29qldx303-2}.15
+           (%#{sum cjz1u5ed1yu3u790d1rlbi38z-2}.15
              (tfield (field-native)))
            (contract-call
              add
@@ -136,5 +136,5 @@
                 %last.4
                 (1)
                 write
-                %#{sum i0v8qaxu0qddqm5h29qldx303-2}.15)
-              %#{sum i0v8qaxu0qddqm5h29qldx303-2}.15))))
+                %#{sum cjz1u5ed1yu3u790d1rlbi38z-2}.15)
+              %#{sum cjz1u5ed1yu3u790d1rlbi38z-2}.15))))

@@ -461,6 +461,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             function,
             function_uniq,
             arguments,
+            ..
         } => eval_call(state, function, *function_uniq, arguments),
         Expression::AdtOp(invocation) => eval_adt_op_tracked(state, expr, invocation),
         Expression::Tuple { items } | Expression::Vector { items } => eval_items(state, items),
@@ -548,6 +549,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             address,
             address_type,
             arguments,
+            ..
         } => eval_contract_call(state, circuit, address, address_type, arguments),
         Expression::Unimplemented => Err(IrDriverError::unimplemented(format!(
             "Expression variant: {expr:?}"
@@ -4311,6 +4313,7 @@ mod tests {
                     function: fn_name,
                     function_uniq: None,
                     arguments: call_args,
+                    span: None,
                 },
             },
         });

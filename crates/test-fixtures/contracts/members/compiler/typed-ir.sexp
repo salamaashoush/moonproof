@@ -172,7 +172,7 @@
     ((%member.20 (tbytes 32)))
     (ttuple)
     (seq (seq (const
-                (%#{path oqos81iorkm8hd80mp1puyzrl-0}.21
+                (%#{path m0kzqnamcmlje53qj0vyaxbve-0}.21
                   (tstruct
                     MerkleTreePath
                     (leaf (tbytes 32))
@@ -189,7 +189,7 @@
                 (call %membership.17 %member.20))
               (seq (assert
                      (== (elt-ref
-                           %#{path oqos81iorkm8hd80mp1puyzrl-0}.21
+                           %#{path m0kzqnamcmlje53qj0vyaxbve-0}.21
                            leaf
                            0)
                          %member.20)
@@ -203,7 +203,7 @@
                           (seq (= %tmp.22
                                   (call
                                     %merkleTreePathRoot.4
-                                    %#{path oqos81iorkm8hd80mp1puyzrl-0}.21))
+                                    %#{path m0kzqnamcmlje53qj0vyaxbve-0}.21))
                                (public-ledger
                                  %members.1
                                  (0)

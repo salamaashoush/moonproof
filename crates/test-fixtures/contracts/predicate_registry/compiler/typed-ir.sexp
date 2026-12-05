@@ -256,11 +256,11 @@
    (ttuple)
    (seq (seq (call %assertInitialized.45)
              (seq (const
-                    (%#{isContractAddr ho1tgjnojkifeet2cwqrl10ji-20}.49
+                    (%#{isContractAddr d6301or1024p9579aqfa40ebm-20}.49
                       (tboolean))
                     (not (elt-ref %newOwner.48 is_left 0)))
                   (seq (assert
-                         (not %#{isContractAddr ho1tgjnojkifeet2cwqrl10ji-20}.49)
+                         (not %#{isContractAddr d6301or1024p9579aqfa40ebm-20}.49)
                          "Ownable: unsafe ownership transfer")
                        (call %_unsafeTransferOwnership.50 %newOwner.48))))
         (tuple)))
@@ -304,11 +304,11 @@
    (ttuple)
    (seq (seq (call %assertInitialized.45)
              (seq (const
-                    (%#{isContractAddr ho1tgjnojkifeet2cwqrl10ji-22}.56
+                    (%#{isContractAddr d6301or1024p9579aqfa40ebm-22}.56
                       (tboolean))
                     (not (elt-ref %newOwner.55 is_left 0)))
                   (seq (assert
-                         (not %#{isContractAddr ho1tgjnojkifeet2cwqrl10ji-22}.56)
+                         (not %#{isContractAddr d6301or1024p9579aqfa40ebm-22}.56)
                          "Ownable: unsafe ownership transfer")
                        (call
                          %_unsafeUncheckedTransferOwnership.53
@@ -325,7 +325,7 @@
    (ttuple)
    (seq (seq (call %assertInitialized.45)
              (seq (const
-                    (%#{canonAcct ho1tgjnojkifeet2cwqrl10ji-21}.58
+                    (%#{canonAcct d6301or1024p9579aqfa40ebm-21}.58
                       (tstruct
                         Either
                         (is_left (tboolean))
@@ -337,7 +337,7 @@
                     %_owner.38
                     (1)
                     write
-                    %#{canonAcct ho1tgjnojkifeet2cwqrl10ji-21}.58)))
+                    %#{canonAcct d6301or1024p9579aqfa40ebm-21}.58)))
         (tuple)))
  (circuit
    %_computeAccountId.54
@@ -489,11 +489,11 @@
                         0 0 0 0 0 0))
                "zero rootHash")
              (seq (const
-                    (%#{age ho1tgjnojkifeet2cwqrl10ji-0}.87
+                    (%#{age d6301or1024p9579aqfa40ebm-0}.87
                       (tunsigned 65535))
                     (call %ageValue.70))
                   (seq (assert
-                         (>= %#{age ho1tgjnojkifeet2cwqrl10ji-0}.87
+                         (>= %#{age d6301or1024p9579aqfa40ebm-0}.87
                              %threshold.86)
                          "age below threshold")
                        (call
@@ -526,19 +526,19 @@
                "zero rootHash")
              (assert (<= %minAge.89 %maxAge.90) "min must be <= max")
              (seq (const
-                    (%#{age ho1tgjnojkifeet2cwqrl10ji-1}.91
+                    (%#{age d6301or1024p9579aqfa40ebm-1}.91
                       (tunsigned 65535))
                     (call %ageValue.70))
                   (seq (assert
-                         (>= %#{age ho1tgjnojkifeet2cwqrl10ji-1}.91
+                         (>= %#{age d6301or1024p9579aqfa40ebm-1}.91
                              %minAge.89)
                          "age below minimum")
                        (assert
-                         (<= %#{age ho1tgjnojkifeet2cwqrl10ji-1}.91
+                         (<= %#{age d6301or1024p9579aqfa40ebm-1}.91
                              %maxAge.90)
                          "age above maximum")
                        (seq (const
-                              (%#{minBytes ho1tgjnojkifeet2cwqrl10ji-3}.92
+                              (%#{minBytes d6301or1024p9579aqfa40ebm-3}.92
                                 (tbytes 32))
                               (field->bytes
                                 32
@@ -548,7 +548,7 @@
                                   (tunsigned 65535)
                                   %minAge.89)))
                             (seq (const
-                                   (%#{maxBytes ho1tgjnojkifeet2cwqrl10ji-2}.93
+                                   (%#{maxBytes d6301or1024p9579aqfa40ebm-2}.93
                                      (tbytes 32))
                                    (field->bytes
                                      32
@@ -558,13 +558,13 @@
                                        (tunsigned 65535)
                                        %maxAge.90)))
                                  (seq (const
-                                        (%#{param ho1tgjnojkifeet2cwqrl10ji-4}.94
+                                        (%#{param d6301or1024p9579aqfa40ebm-4}.94
                                           (tbytes 32))
                                         (call
                                           %persistentHash.30
                                           (tuple
-                                            %#{minBytes ho1tgjnojkifeet2cwqrl10ji-3}.92
-                                            %#{maxBytes ho1tgjnojkifeet2cwqrl10ji-2}.93)))
+                                            %#{minBytes d6301or1024p9579aqfa40ebm-3}.92
+                                            %#{maxBytes d6301or1024p9579aqfa40ebm-2}.93)))
                                       (call
                                         %record.83
                                         (call
@@ -574,7 +574,7 @@
                                                103 101 114 110 103 58 0 0 0
                                                0 0 0 0 0 0 0 0 0)
                                           %rootHash.88
-                                          %#{param ho1tgjnojkifeet2cwqrl10ji-4}.94))))))))
+                                          %#{param d6301or1024p9579aqfa40ebm-4}.94))))))))
         (tuple)))
  (circuit
    %attestEmailVerified.3
@@ -587,11 +587,11 @@
                         0 0 0 0 0 0))
                "zero rootHash")
              (seq (const
-                    (%#{flag ho1tgjnojkifeet2cwqrl10ji-5}.96
+                    (%#{flag d6301or1024p9579aqfa40ebm-5}.96
                       (tunsigned 255))
                     (call %emailVerifiedFlag.71))
                   (seq (assert
-                         (>= %#{flag ho1tgjnojkifeet2cwqrl10ji-5}.96
+                         (>= %#{flag d6301or1024p9579aqfa40ebm-5}.96
                              (safe-cast (tunsigned 255) (tunsigned 1) 1))
                          "email not verified by provider")
                        (call
@@ -616,11 +616,11 @@
                         0 0 0 0 0 0))
                "zero rootHash")
              (seq (const
-                    (%#{lvl ho1tgjnojkifeet2cwqrl10ji-6}.99
+                    (%#{lvl d6301or1024p9579aqfa40ebm-6}.99
                       (tunsigned 255))
                     (call %kycLevel.72))
                   (seq (assert
-                         (>= %#{lvl ho1tgjnojkifeet2cwqrl10ji-6}.99
+                         (>= %#{lvl d6301or1024p9579aqfa40ebm-6}.99
                              %threshold.98)
                          "kyc below threshold")
                        (call
@@ -652,16 +652,16 @@
                         0 0 0 0 0 0))
                "zero rootHash")
              (seq (const
-                    (%#{secret ho1tgjnojkifeet2cwqrl10ji-9}.103
+                    (%#{secret d6301or1024p9579aqfa40ebm-9}.103
                       (tbytes 32))
                     (call %personhoodSecret.73))
                   (seq (const
-                         (%#{nullifier ho1tgjnojkifeet2cwqrl10ji-7}.104
+                         (%#{nullifier d6301or1024p9579aqfa40ebm-7}.104
                            (tbytes 32))
                          (call
                            %persistentHash.32
                            (tuple
-                             %#{secret ho1tgjnojkifeet2cwqrl10ji-9}.103
+                             %#{secret d6301or1024p9579aqfa40ebm-9}.103
                              %epoch.101
                              %appId.102)))
                        (seq (assert
@@ -669,15 +669,15 @@
                                      %nullifiers.12
                                      (6)
                                      member
-                                     %#{nullifier ho1tgjnojkifeet2cwqrl10ji-7}.104))
+                                     %#{nullifier d6301or1024p9579aqfa40ebm-7}.104))
                               "personhood replay")
                             (public-ledger
                               %nullifiers.12
                               (6)
                               insert
-                              %#{nullifier ho1tgjnojkifeet2cwqrl10ji-7}.104)
+                              %#{nullifier d6301or1024p9579aqfa40ebm-7}.104)
                             (seq (const
-                                   (%#{param ho1tgjnojkifeet2cwqrl10ji-8}.105
+                                   (%#{param d6301or1024p9579aqfa40ebm-8}.105
                                      (tbytes 32))
                                    (call
                                      %persistentHash.30
@@ -690,7 +690,7 @@
                                           101 115 116 58 117 110 105 113 58
                                           0 0 0 0 0 0 0 0 0 0 0 0 0 0)
                                      %rootHash.100
-                                     %#{param ho1tgjnojkifeet2cwqrl10ji-8}.105)))))))
+                                     %#{param d6301or1024p9579aqfa40ebm-8}.105)))))))
         (tuple)))
  (circuit
    %attestResidencyIn.6
@@ -708,15 +708,15 @@
                         0 0 0 0 0 0))
                "zero setHash")
              (seq (const
-                    (%#{country ho1tgjnojkifeet2cwqrl10ji-11}.108
+                    (%#{country d6301or1024p9579aqfa40ebm-11}.108
                       (tbytes 32))
                     (call %residentCountry.74))
                   (seq (const
-                         (%#{vId ho1tgjnojkifeet2cwqrl10ji-14}.109
+                         (%#{vId d6301or1024p9579aqfa40ebm-14}.109
                            (tbytes 32))
                          (call %verifierIdHash.76))
                        (seq (const
-                              (%#{path ho1tgjnojkifeet2cwqrl10ji-12}.110
+                              (%#{path d6301or1024p9579aqfa40ebm-12}.110
                                 (tstruct
                                   MerkleTreePath
                                   (leaf (tbytes 32))
@@ -733,50 +733,50 @@
                                         (goes_left (tboolean)))))))
                               (call %allowedCountryPath.77))
                             (seq (assert
-                                   (!= %#{country ho1tgjnojkifeet2cwqrl10ji-11}.108
+                                   (!= %#{country d6301or1024p9579aqfa40ebm-11}.108
                                        #vu8(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0))
                                    "no residence country in credential")
                                  (assert
-                                   (!= %#{vId ho1tgjnojkifeet2cwqrl10ji-14}.109
+                                   (!= %#{vId d6301or1024p9579aqfa40ebm-14}.109
                                        #vu8(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0))
                                    "missing verifierIdHash")
                                  (assert
                                    (== (elt-ref
-                                         %#{path ho1tgjnojkifeet2cwqrl10ji-12}.110
+                                         %#{path d6301or1024p9579aqfa40ebm-12}.110
                                          leaf
                                          0)
-                                       %#{country ho1tgjnojkifeet2cwqrl10ji-11}.108)
+                                       %#{country d6301or1024p9579aqfa40ebm-11}.108)
                                    "merkle path leaf != residence country")
                                  (seq (const
-                                        (%#{rootDigest ho1tgjnojkifeet2cwqrl10ji-13}.111
+                                        (%#{rootDigest d6301or1024p9579aqfa40ebm-13}.111
                                           (tstruct
                                             MerkleTreeDigest
                                             (field
                                               (tfield (field-native)))))
                                         (call
                                           %merkleTreePathRoot.18
-                                          %#{path ho1tgjnojkifeet2cwqrl10ji-12}.110))
+                                          %#{path d6301or1024p9579aqfa40ebm-12}.110))
                                       (seq (const
-                                             (%#{computed ho1tgjnojkifeet2cwqrl10ji-10}.112
+                                             (%#{computed d6301or1024p9579aqfa40ebm-10}.112
                                                (tbytes 32))
                                              (call
                                                %persistentHash.30
                                                (tuple
-                                                 %#{vId ho1tgjnojkifeet2cwqrl10ji-14}.109
+                                                 %#{vId d6301or1024p9579aqfa40ebm-14}.109
                                                  (field->bytes
                                                    32
                                                    (field-native)
                                                    (elt-ref
-                                                     %#{rootDigest ho1tgjnojkifeet2cwqrl10ji-13}.111
+                                                     %#{rootDigest d6301or1024p9579aqfa40ebm-13}.111
                                                      field
                                                      0)))))
                                            (seq (assert
                                                   (== %setHash.107
-                                                      %#{computed ho1tgjnojkifeet2cwqrl10ji-10}.112)
+                                                      %#{computed d6301or1024p9579aqfa40ebm-10}.112)
                                                   "setHash mismatch")
                                                 (call
                                                   %record.83
@@ -807,15 +807,15 @@
                         0 0 0 0 0 0))
                "zero setHash")
              (seq (const
-                    (%#{country ho1tgjnojkifeet2cwqrl10ji-16}.115
+                    (%#{country d6301or1024p9579aqfa40ebm-16}.115
                       (tbytes 32))
                     (call %nationalityCode.75))
                   (seq (const
-                         (%#{vId ho1tgjnojkifeet2cwqrl10ji-19}.116
+                         (%#{vId d6301or1024p9579aqfa40ebm-19}.116
                            (tbytes 32))
                          (call %verifierIdHash.76))
                        (seq (const
-                              (%#{path ho1tgjnojkifeet2cwqrl10ji-17}.117
+                              (%#{path d6301or1024p9579aqfa40ebm-17}.117
                                 (tstruct
                                   MerkleTreePath
                                   (leaf (tbytes 32))
@@ -832,50 +832,50 @@
                                         (goes_left (tboolean)))))))
                               (call %allowedCountryPath.77))
                             (seq (assert
-                                   (!= %#{country ho1tgjnojkifeet2cwqrl10ji-16}.115
+                                   (!= %#{country d6301or1024p9579aqfa40ebm-16}.115
                                        #vu8(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0))
                                    "no nationality in credential")
                                  (assert
-                                   (!= %#{vId ho1tgjnojkifeet2cwqrl10ji-19}.116
+                                   (!= %#{vId d6301or1024p9579aqfa40ebm-19}.116
                                        #vu8(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
                                             0))
                                    "missing verifierIdHash")
                                  (assert
                                    (== (elt-ref
-                                         %#{path ho1tgjnojkifeet2cwqrl10ji-17}.117
+                                         %#{path d6301or1024p9579aqfa40ebm-17}.117
                                          leaf
                                          0)
-                                       %#{country ho1tgjnojkifeet2cwqrl10ji-16}.115)
+                                       %#{country d6301or1024p9579aqfa40ebm-16}.115)
                                    "merkle path leaf != nationality")
                                  (seq (const
-                                        (%#{rootDigest ho1tgjnojkifeet2cwqrl10ji-18}.118
+                                        (%#{rootDigest d6301or1024p9579aqfa40ebm-18}.118
                                           (tstruct
                                             MerkleTreeDigest
                                             (field
                                               (tfield (field-native)))))
                                         (call
                                           %merkleTreePathRoot.18
-                                          %#{path ho1tgjnojkifeet2cwqrl10ji-17}.117))
+                                          %#{path d6301or1024p9579aqfa40ebm-17}.117))
                                       (seq (const
-                                             (%#{computed ho1tgjnojkifeet2cwqrl10ji-15}.119
+                                             (%#{computed d6301or1024p9579aqfa40ebm-15}.119
                                                (tbytes 32))
                                              (call
                                                %persistentHash.30
                                                (tuple
-                                                 %#{vId ho1tgjnojkifeet2cwqrl10ji-19}.116
+                                                 %#{vId d6301or1024p9579aqfa40ebm-19}.116
                                                  (field->bytes
                                                    32
                                                    (field-native)
                                                    (elt-ref
-                                                     %#{rootDigest ho1tgjnojkifeet2cwqrl10ji-18}.118
+                                                     %#{rootDigest d6301or1024p9579aqfa40ebm-18}.118
                                                      field
                                                      0)))))
                                            (seq (assert
                                                   (== %setHash.114
-                                                      %#{computed ho1tgjnojkifeet2cwqrl10ji-15}.119)
+                                                      %#{computed d6301or1024p9579aqfa40ebm-15}.119)
                                                   "setHash mismatch")
                                                 (call
                                                   %record.83

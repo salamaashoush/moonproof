@@ -335,10 +335,17 @@ fn append_privacy_diagnostics(
             .strip_prefix("witness:")
             .or_else(|| finding.source.strip_prefix("arg:"))
             .unwrap_or(&finding.source);
-        // The lift's own place for the sink when it is in this file;
-        // otherwise the syntax tree's best guess inside the circuit.
+        // The lift's own place for the sink when it has one in this file;
+        // otherwise (no place, or only the circuit's declaration) the
+        // syntax tree's best guess inside the circuit.
+        let declaration = ir
+            .debug_info
+            .as_ref()
+            .and_then(|d| d.circuit_spans.get(&finding.circuit));
         let here = finding.span.as_ref().filter(|span| {
-            span.file.as_deref().and_then(|f| Path::new(f).file_name()) == source_path.file_name()
+            Some(*span) != declaration
+                && span.file.as_deref().and_then(|f| Path::new(f).file_name())
+                    == source_path.file_name()
         });
         let range = match here {
             Some(span) => snap_compiler_range(text, index, tree, span.start_line, span.start_col),

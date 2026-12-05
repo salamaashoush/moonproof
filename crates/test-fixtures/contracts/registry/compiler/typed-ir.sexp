@@ -41,8 +41,8 @@
     ((%amount.4 (tunsigned 65535)))
     (tunsigned 18446744073709551615)
     (seq (const
-           (%#{observed oifaa97peeczwztj9bzrof2gc-0}.5
+           (%#{observed a7x1gi6m80zpdba1lofkgarfw-0}.5
              (tunsigned 18446744073709551615))
            (call %localCount.3))
          (seq (public-ledger %round.1 (0) increment %amount.4)
-              %#{observed oifaa97peeczwztj9bzrof2gc-0}.5))))
+              %#{observed a7x1gi6m80zpdba1lofkgarfw-0}.5))))

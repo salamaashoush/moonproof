@@ -801,9 +801,12 @@ struct CircuitAnalyzer<'a> {
     constrained_witnesses: BTreeSet<String>,
     saw_public_effect: bool,
     findings: Vec<StaticFinding>,
-    /// Where the ledger operation or emit being evaluated is, when the
-    /// lift placed it: the sink a finding there is reported at.
+    /// Where the ledger operation, emit or call being evaluated is, when
+    /// the lift placed it: the sink a finding there is reported at.
     sink_span: Option<SourceSpan>,
+    /// Where each witness is first called in this circuit, directly or
+    /// through the circuit call that reaches it.
+    witness_calls: BTreeMap<String, SourceSpan>,
 }
 
 impl<'a> CircuitAnalyzer<'a> {
@@ -829,6 +832,15 @@ impl<'a> CircuitAnalyzer<'a> {
             saw_public_effect: false,
             findings: Vec::new(),
             sink_span: None,
+            witness_calls: BTreeMap::new(),
+        }
+    }
+
+    fn note_witness_call(&mut self, witness: &str) {
+        if let Some(span) = &self.sink_span {
+            self.witness_calls
+                .entry(witness.to_owned())
+                .or_insert_with(|| span.clone());
         }
     }
 
@@ -1017,13 +1029,16 @@ impl<'a> CircuitAnalyzer<'a> {
                     ),
                 )
             };
-            self.push_finding(
-                AuditRule::UnconstrainedWitness,
-                format!("witness:{witness}"),
-                SinkKind::UnconstrainedWitness,
-                message,
-                remediation,
-            );
+            let call = self.witness_calls.get(&witness).cloned();
+            self.at_sink(call.as_ref(), |a| {
+                a.push_finding(
+                    AuditRule::UnconstrainedWitness,
+                    format!("witness:{witness}"),
+                    SinkKind::UnconstrainedWitness,
+                    message,
+                    remediation,
+                );
+            });
         }
     }
 
@@ -1161,15 +1176,21 @@ impl<'a> CircuitAnalyzer<'a> {
                 function,
                 function_uniq,
                 arguments,
-            } => self.eval_call(function, *function_uniq, arguments),
+                span,
+            } => self.at_sink(span.as_deref(), |a| {
+                a.eval_call(function, *function_uniq, arguments)
+            }),
             Expression::AdtOp(inv) => self.at_sink(inv.span.as_deref(), |a| a.eval_adt_op(inv)),
             Expression::Emit { span, .. } => self.at_sink(span.as_deref(), |a| a.eval_emit(expr)),
             Expression::ContractCall {
                 circuit,
                 address,
                 arguments,
+                span,
                 ..
-            } => self.eval_contract_call(circuit, address, arguments),
+            } => self.at_sink(span.as_deref(), |a| {
+                a.eval_contract_call(circuit, address, arguments)
+            }),
             Expression::Fold {
                 function,
                 initial,
@@ -1272,6 +1293,7 @@ impl<'a> CircuitAnalyzer<'a> {
         // 1. User-declared witness call -> primary taint source!
         if self.ctx.is_witness(function) {
             self.invoked_witnesses.insert(function.to_owned());
+            self.note_witness_call(function);
             return AbstractVal::witness(function);
         }
 
@@ -1370,8 +1392,10 @@ impl<'a> CircuitAnalyzer<'a> {
             self.saw_public_effect = true;
             self.check_implicit_flow("helper circuit public effect");
         }
-        self.invoked_witnesses
-            .extend(summary.invoked_witnesses.iter().cloned());
+        for witness in &summary.invoked_witnesses {
+            self.invoked_witnesses.insert(witness.clone());
+            self.note_witness_call(witness);
+        }
         for &param_idx in &summary.constrained_params {
             if let Some(arg) = arg_vals.get(param_idx) {
                 self.constrained_witnesses.extend(arg.all_witness_deps());
@@ -2208,6 +2232,7 @@ mod tests {
             function: name.to_owned(),
             function_uniq: None,
             arguments: Vec::new(),
+            span: None,
         }
     }
 
@@ -2251,6 +2276,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -2388,6 +2414,7 @@ mod tests {
                                     of_type: TypeDescriptor::Bytes { length: 32 },
                                 },
                             ],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -2397,6 +2424,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                 ],
@@ -2556,6 +2584,7 @@ mod tests {
                                     of_type: TypeDescriptor::Bytes { length: 32 },
                                 },
                             ],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -2607,6 +2636,7 @@ mod tests {
                                     name: "r".to_owned(),
                                 },
                             ],
+                            span: None,
                         },
                     },
                     Statement::Const {
@@ -2620,6 +2650,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "c".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -2837,6 +2868,7 @@ mod tests {
                         field: "blinding".to_owned(),
                         index: IntLit::ONE,
                     }],
+                    span: None,
                 },
             },
         ));
@@ -2892,6 +2924,7 @@ mod tests {
                             function: "hash_prefixed".to_owned(),
                             function_uniq: Some(99),
                             arguments: vec![call_witness("secret_key")],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -3247,6 +3280,7 @@ mod tests {
                             function: "persistentHash".to_owned(),
                             function_uniq: Some(10),
                             arguments: vec![call_witness("secret_key")],
+                            span: None,
                         },
                     },
                     Statement::Expr {
@@ -3327,7 +3361,9 @@ mod tests {
                         function: "read_secret_helper".to_owned(),
                         function_uniq: None,
                         arguments: Vec::new(),
+                        span: None,
                     }],
+                    span: None,
                 },
             },
         ));
@@ -3347,6 +3383,7 @@ mod tests {
                     arguments: vec![Expression::Var {
                         name: "expected".to_owned(),
                     }],
+                    span: None,
                 },
             },
         ));
@@ -3386,6 +3423,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                 ],
@@ -3480,6 +3518,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                 ],
@@ -3517,6 +3556,7 @@ mod tests {
                             arguments: vec![Expression::Var {
                                 name: "s".to_owned(),
                             }],
+                            span: None,
                         },
                     },
                 ],

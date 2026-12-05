@@ -100,3 +100,42 @@ fn the_circuit_and_its_return_are_in_the_debug_info() {
         Some(position("registry", "return disclose").0)
     );
 }
+
+#[test]
+fn an_unconstrained_witness_is_reported_at_its_call() {
+    let ir = moonproof_compact_lift::lift_index_js(&fixture("registry")).unwrap();
+    let report = audit_ir("registry", &ir, &StaticAuditOptions::default());
+    let unconstrained = report
+        .findings
+        .iter()
+        .find(|f| f.rule_id == "MP005")
+        .expect("localCount is never asserted");
+    assert_eq!(
+        at(unconstrained.span.as_ref()).map(|(file, line, _)| (file, line)),
+        Some(("registry.compact", position("registry", "localCount();").0))
+    );
+}
+
+fn contract_call_lines(stmt: &Statement, out: &mut Vec<Option<u32>>) {
+    match stmt {
+        Statement::Seq { items } => items.iter().for_each(|s| contract_call_lines(s, out)),
+        Statement::Expr {
+            value: Expression::ContractCall { span, .. },
+        }
+        | Statement::Const {
+            value: Expression::ContractCall { span, .. },
+            ..
+        } => out.push(span.as_ref().map(|s| s.start_line)),
+        _ => {}
+    }
+}
+
+#[test]
+fn each_cross_contract_call_is_placed_at_its_own_statement() {
+    let ir = moonproof_compact_lift::lift_index_js(&fixture("adder_caller")).unwrap();
+    let twice = ir.circuits.iter().find(|c| c.name == "addTwice").unwrap();
+    let mut lines = Vec::new();
+    contract_call_lines(&twice.body, &mut lines);
+    let first = position("adder_caller", "  adder.add(disclose(value));").0;
+    assert_eq!(lines, [Some(first), Some(first + 1)]);
+}

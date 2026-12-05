@@ -725,6 +725,7 @@ mod tests {
                                         arguments: vec![Expression::Var {
                                             name: "flag".to_owned(),
                                         }],
+                                        span: None,
                                     },
                                 }),
                                 r#else: Some(Box::new(Statement::Expr {

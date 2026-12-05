@@ -2154,11 +2154,13 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
             let mut function = None;
             let mut function_uniq = None;
             let mut arguments = None;
+            let mut span = None;
             d.visit_map_entries(len, |k, d| {
                 match k {
                     "function" => function = Some(d.read_string()?),
                     "function-uniq" => function_uniq = d.read_opt(CborSlice::read_u64)?,
                     "arguments" => arguments = Some(d.read_vec(decode_expression)?),
+                    "span" => span = Some(Box::new(decode_source_span(d)?)),
                     _ => d.skip_value()?,
                 }
                 Ok(())
@@ -2168,6 +2170,7 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
                 function_uniq,
                 arguments: arguments
                     .map_or_else(|| missing("Expression::Call", "arguments"), Ok)?,
+                span,
             })
         }
         "new" => {
@@ -2453,9 +2456,11 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
             let mut address = None;
             let mut address_type = None;
             let mut arguments = None;
+            let mut span = None;
             d.visit_map_entries(len, |k, d| {
                 match k {
                     "circuit" => circuit = Some(d.read_string()?),
+                    "span" => span = Some(Box::new(decode_source_span(d)?)),
                     "address" => address = Some(Box::new(decode_expression(d)?)),
                     "address-type" => address_type = Some(decode_type_descriptor(d)?),
                     "arguments" => arguments = Some(d.read_vec(decode_expression)?),
@@ -2472,6 +2477,7 @@ fn decode_expression(d: &mut CborSlice<'_>) -> Result<Expression> {
                     .map_or_else(|| missing("Expression::ContractCall", "address-type"), Ok)?,
                 arguments: arguments
                     .map_or_else(|| missing("Expression::ContractCall", "arguments"), Ok)?,
+                span,
             })
         }
         "unimplemented" => {
@@ -3966,8 +3972,9 @@ impl CborEncoder<'_> {
                 function,
                 function_uniq,
                 arguments,
+                span,
             } => {
-                self.write_map_len(4);
+                self.write_map_len(4 + usize::from(span.is_some()));
                 self.write_str("expr");
                 self.write_str("call");
                 self.write_str("function");
@@ -3976,6 +3983,10 @@ impl CborEncoder<'_> {
                 self.write_opt(function_uniq.as_ref(), |e, &v| e.write_u64(v));
                 self.write_str("arguments");
                 self.write_slice(arguments, Self::write_expression);
+                if let Some(span) = span {
+                    self.write_str("span");
+                    self.write_source_span(span);
+                }
             }
             Expression::New { of_type, arguments } => {
                 self.write_map_len(3);
@@ -4231,8 +4242,9 @@ impl CborEncoder<'_> {
                 address,
                 address_type,
                 arguments,
+                span,
             } => {
-                self.write_map_len(5);
+                self.write_map_len(5 + usize::from(span.is_some()));
                 self.write_str("expr");
                 self.write_str("contract-call");
                 self.write_str("circuit");
@@ -4243,6 +4255,10 @@ impl CborEncoder<'_> {
                 self.write_type_descriptor(address_type);
                 self.write_str("arguments");
                 self.write_slice(arguments, Self::write_expression);
+                if let Some(span) = span {
+                    self.write_str("span");
+                    self.write_source_span(span);
+                }
             }
             Expression::Unimplemented => {
                 self.write_map_len(1);

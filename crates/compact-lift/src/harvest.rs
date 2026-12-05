@@ -38,12 +38,22 @@ pub(crate) enum OpKey {
     Emit(u32, u32),
 }
 
+/// A call the JS makes, by what it calls.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum CallKey {
+    /// `this._name_N(…)`: a circuit, witness or native, by its source name.
+    Method(String),
+    /// `__compactRuntime.crossContractCall(…)`.
+    Contract,
+}
+
 /// One function's binders and ledger operations, in source order, and
-/// where it and its `return` are in the Compact source.
+/// where it, its calls and its `return` are in the Compact source.
 #[derive(Default)]
 pub(crate) struct Harvest {
     pub binders: Vec<String>,
     pub ops: FxHashMap<OpKey, VecDeque<Expression>>,
+    pub calls: FxHashMap<CallKey, VecDeque<Option<SourceSpan>>>,
     pub decl_span: Option<SourceSpan>,
     pub return_span: Option<SourceSpan>,
 }
@@ -59,6 +69,7 @@ pub(crate) fn harvest(
         out: Harvest {
             binders: params,
             ops: FxHashMap::default(),
+            calls: FxHashMap::default(),
             decl_span: None,
             return_span: None,
         },
@@ -71,7 +82,7 @@ pub(crate) fn harvest(
         .iter()
         .rev()
         .find(|s| matches!(s, JsStmt::ReturnStatement(_)))
-        .and_then(|s| ctx.locator?.span(s.span().start));
+        .and_then(|s| ctx.locator?.span(s.span().start, s.span().end));
     match walker.error {
         Some(e) => Err(e),
         None => Ok(walker.out),
@@ -100,6 +111,18 @@ fn pattern_names<'b>(p: &'b BindingPattern<'_>, out: &mut Vec<&'b str>) {
         }
         BindingPattern::AssignmentPattern(a) => pattern_names(&a.left, out),
     }
+}
+
+fn call_key(call: &CallExpression<'_>) -> Option<CallKey> {
+    if let JsExpr::StaticMemberExpression(m) = ast::unparen(&call.callee)
+        && matches!(ast::unparen(&m.object), JsExpr::ThisExpression(_))
+    {
+        let name = crate::contract::source_name(m.property.name.as_str());
+        return Some(CallKey::Method(name.to_owned()));
+    }
+    (ast::member_chain(&call.callee).as_deref()
+        == Some(&["__compactRuntime", "crossContractCall"][..]))
+    .then_some(CallKey::Contract)
 }
 
 fn is_query_ledger(call: &CallExpression<'_>) -> bool {
@@ -189,9 +212,9 @@ impl Walker<'_, '_> {
         }
     }
 
-    /// Where the statement holding the JS at `offset` is in the Compact source.
-    fn span_at(&self, offset: u32) -> Option<Box<SourceSpan>> {
-        self.ctx.locator?.span(offset).map(Box::new)
+    /// Where the JS `node` came from in the Compact source.
+    fn span_of(&self, node: oxc_span::Span) -> Option<Box<SourceSpan>> {
+        self.ctx.locator?.span(node.start, node.end).map(Box::new)
     }
 
     /// A ledger query, decoded as `_descriptor_N` when `read_as` names it.
@@ -210,13 +233,13 @@ impl Walker<'_, '_> {
             else {
                 return Err(LiftError::shape("emit", "did not reconstruct to an emit"));
             };
-            *span = self.span_at(call.span.start);
+            *span = self.span_of(call.span);
             let key = OpKey::Emit(*event_version, *event_tag);
             self.push(key, e);
             return Ok(());
         }
         let mut inv = adt_op::reconstruct(vm_ops, Vec::new(), self.ctx)?;
-        inv.span = self.span_at(call.span.start);
+        inv.span = self.span_of(call.span);
         if inv.op_class == "read"
             && inv.adt != "Kernel"
             && let Some(ty) = read_as.and_then(|id| self.ctx.descriptors.get(id))
@@ -256,7 +279,7 @@ impl Walker<'_, '_> {
         let recipient = operand(nth(2)?)?;
         let vm_ops = self.lift_ops(op_array(query)?, false)?;
         let mut inv = adt_op::reconstruct_with_coin_check(vm_ops, coin, recipient, self.ctx)?;
-        inv.span = self.span_at(query.span.start);
+        inv.span = self.span_of(query.span);
         self.push(
             OpKey::Field(inv.field.clone().unwrap_or_default()),
             Expression::AdtOp(inv),
@@ -295,6 +318,10 @@ impl<'a> Visit<'a> for Walker<'_, '_> {
     }
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        if let Some(key) = call_key(it) {
+            let span = self.span_of(it.span).map(|s| *s);
+            self.out.calls.entry(key).or_default().push_back(span);
+        }
         if is_query_ledger(it) {
             if let Err(e) = self.query(it, None) {
                 self.fail(e);

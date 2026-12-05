@@ -2781,6 +2781,7 @@ mod tests {
                     function: "secret".to_owned(),
                     function_uniq: None,
                     arguments: Vec::new(),
+                    span: None,
                 },
             },
         });

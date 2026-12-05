@@ -64,41 +64,41 @@
     ((%p.11 (tpoint (curve-jubjub))))
     (tpoint (curve-jubjub))
     (seq (const
-           (%#{old odq8tg6hmwc7il3rbugjxc46v-0}.12
+           (%#{old ldt072mb9e8huadso0ucudj0o-0}.12
              (tpoint (curve-jubjub)))
            (public-ledger %jubjub.1 (0) read))
          (seq (public-ledger %jubjub.1 (0) write %p.11)
-              %#{old odq8tg6hmwc7il3rbugjxc46v-0}.12)))
+              %#{old ldt072mb9e8huadso0ucudj0o-0}.12)))
   (circuit
     %swapK1.8
     ((%p.13 (tpoint (curve-secp256k1))))
     (tpoint (curve-secp256k1))
     (seq (const
-           (%#{old odq8tg6hmwc7il3rbugjxc46v-1}.14
+           (%#{old ldt072mb9e8huadso0ucudj0o-1}.14
              (tpoint (curve-secp256k1)))
            (public-ledger %k1.2 (1) read))
          (seq (public-ledger %k1.2 (1) write %p.13)
-              %#{old odq8tg6hmwc7il3rbugjxc46v-1}.14)))
+              %#{old ldt072mb9e8huadso0ucudj0o-1}.14)))
   (circuit
     %swapR1.9
     ((%p.15 (tpoint (curve-secp256r1))))
     (tpoint (curve-secp256r1))
     (seq (const
-           (%#{old odq8tg6hmwc7il3rbugjxc46v-2}.16
+           (%#{old ldt072mb9e8huadso0ucudj0o-2}.16
              (tpoint (curve-secp256r1)))
            (public-ledger %r1.3 (2) read))
          (seq (public-ledger %r1.3 (2) write %p.15)
-              %#{old odq8tg6hmwc7il3rbugjxc46v-2}.16)))
+              %#{old ldt072mb9e8huadso0ucudj0o-2}.16)))
   (circuit
     %swapEd.6
     ((%p.17 (tpoint (curve-curve25519))))
     (tpoint (curve-curve25519))
     (seq (const
-           (%#{old odq8tg6hmwc7il3rbugjxc46v-3}.18
+           (%#{old ldt072mb9e8huadso0ucudj0o-3}.18
              (tpoint (curve-curve25519)))
            (public-ledger %ed.0 (3) read))
          (seq (public-ledger %ed.0 (3) write %p.17)
-              %#{old odq8tg6hmwc7il3rbugjxc46v-3}.18)))
+              %#{old ldt072mb9e8huadso0ucudj0o-3}.18)))
   (circuit
     %setEdFromSignature.4
     ((%sig.19
