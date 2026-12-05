@@ -7,8 +7,6 @@ export interface ExampleWorkspace {
   readonly description: string;
   /** Primary file opened in Monaco on load. */
   readonly entry: string;
-  /** Optional React dApp preview entry (`src/App.tsx`). */
-  readonly appEntry?: string;
   /** Bundled compiled contract names to auto-register in the WASM simulator. */
   readonly contracts: readonly string[];
   /** Default contract to auto-deploy on workspace load. */
@@ -45,6 +43,7 @@ import {
   useBalances,
   useWallet,
 } from "@moonproof/react";
+import { network } from "virtual:moonproof/network";
 import type { CounterShape } from "./generated/counter";
 
 interface TxEntry {
@@ -538,12 +537,50 @@ function CounterDApp() {
 export default function App() {
   return (
     <MoonproofProvider
+      networkId={network.id}
       theme="midnight"
       branding={{ appName: "Midnight Counter" }}
     >
       <CounterDApp />
     </MoonproofProvider>
   );
+}
+`;
+
+const COUNTER_MAIN_TSX = `import { createRoot } from "react-dom/client";
+import App from "./App";
+
+createRoot(document.getElementById("root")!).render(<App />);
+`;
+
+const COUNTER_INDEX_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Midnight Counter</title>
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      body { background: #0c0d14; color: #e8eaf6; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+`;
+
+const COUNTER_PACKAGE_JSON = `{
+  "name": "midnight-counter",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@moonproof/react": "^0.2.2",
+    "@moonproof/wasm": "^0.2.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
 }
 `;
 
@@ -662,7 +699,6 @@ export const EXAMPLES: readonly ExampleWorkspace[] = [
     description:
       "Stateful Compact contract with a real @moonproof/wasm + @moonproof/react dApp, @moonproof/test suite, and Halo2 ZKIR profiling.",
     entry: "contracts/counter.compact",
-    appEntry: "src/App.tsx",
     contracts: ["counter"],
     autoDeploy: { contract: "counter" },
     files: {
@@ -678,6 +714,9 @@ source = "contracts/counter.compact"
       "tests/counter.test.ts": COUNTER_TEST_TS,
       "src/generated/counter.ts": COUNTER_SHAPE_TS,
       "src/App.tsx": COUNTER_APP_TSX,
+      "src/main.tsx": COUNTER_MAIN_TSX,
+      "index.html": COUNTER_INDEX_HTML,
+      "package.json": COUNTER_PACKAGE_JSON,
     },
   },
   {
