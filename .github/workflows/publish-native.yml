@@ -19,14 +19,14 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: "Restrict addon matrix to one package (all | node | runtime)"
+        description: "Restrict addon matrix to one package (all | node | vm)"
         type: choice
         required: false
         default: 'all'
         options:
           - all
           - node
-          - runtime
+          - vm
       publish:
         description: "Publish all @moonproof/* packages to npm (default false runs dry-run pack only)"
         type: boolean
@@ -62,7 +62,7 @@ jobs:
         id: ver
         run: |
           NODE_VER=$(bun -e "console.log(require('./packages/node/package.json').version)")
-          RUNTIME_VER=$(bun -e "console.log(require('./packages/vm/package.json').version)")
+          VM_VER=$(bun -e "console.log(require('./packages/vm/package.json').version)")
           SDK_VER=$(bun -e "console.log(require('./packages/sdk/package.json').version)")
           PROV_VER=$(bun -e "console.log(require('./packages/midnight-js-provider/package.json').version)")
           WALLET_VER=$(bun -e "console.log(require('./packages/wallet/package.json').version)")
@@ -71,8 +71,8 @@ jobs:
           WASM_VER=$(bun -e "console.log(require('./packages/wasm/package.json').version)")
           TEST_VER=$(bun -e "console.log(require('./packages/test/package.json').version)")
 
-          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WALLET_UI_VER" ] || [ "$NODE_VER" != "$REACT_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
-            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wallet-ui=$WALLET_UI_VER react=$REACT_VER wasm=$WASM_VER test=$TEST_VER"
+          if [ "$NODE_VER" != "$VM_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WALLET_UI_VER" ] || [ "$NODE_VER" != "$REACT_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
+            echo "::error::npm package versions are out of sync: node=$NODE_VER vm=$VM_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wallet-ui=$WALLET_UI_VER react=$REACT_VER wasm=$WASM_VER test=$TEST_VER"
             exit 1
           fi
 
@@ -90,7 +90,7 @@ jobs:
         run: |
           SEL="${{ inputs.package || 'all' }}"
           if [ "$SEL" = "all" ]; then
-            echo 'matrix=["node","runtime"]' >> "$GITHUB_OUTPUT"
+            echo 'matrix=["node","vm"]' >> "$GITHUB_OUTPUT"
           else
             echo "matrix=[\"$SEL\"]" >> "$GITHUB_OUTPUT"
           fi
@@ -106,6 +106,8 @@ jobs:
         target:
           - x86_64-unknown-linux-gnu
           - aarch64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
           - aarch64-apple-darwin
           - x86_64-apple-darwin
           - x86_64-pc-windows-msvc
@@ -116,6 +118,14 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest
             use-cross: true
+          # musl (Alpine and other musl distributions): built with zig,
+          # which napi's --cross-compile drives through cargo-zigbuild.
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            use-zig: true
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            use-zig: true
           - target: aarch64-apple-darwin
             os: macos-15
           - target: x86_64-apple-darwin
@@ -144,12 +154,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
 
+      - name: Install zig and cargo-zigbuild
+        if: matrix.use-zig
+        run: |
+          pip install ziglang
+          cargo install --locked cargo-zigbuild
+
       - name: Install napi-rs CLI
         run: bun install -g @napi-rs/cli@3
 
       - name: Build native
         working-directory: packages/${{ matrix.package }}
-        run: napi build --platform --profile release-napi --target ${{ matrix.target }}
+        run: napi build --platform --profile release-napi --target ${{ matrix.target }} ${{ matrix.use-zig && '--cross-compile' || '' }}
         env:
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
           CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
@@ -230,6 +246,8 @@ jobs:
           PKG=${{ matrix.package }}
           cp ../../artifacts/$PKG-bindings-x86_64-unknown-linux-gnu/*.node npm/linux-x64-gnu/
           cp ../../artifacts/$PKG-bindings-aarch64-unknown-linux-gnu/*.node npm/linux-arm64-gnu/
+          cp ../../artifacts/$PKG-bindings-x86_64-unknown-linux-musl/*.node npm/linux-x64-musl/
+          cp ../../artifacts/$PKG-bindings-aarch64-unknown-linux-musl/*.node npm/linux-arm64-musl/
           cp ../../artifacts/$PKG-bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
           cp ../../artifacts/$PKG-bindings-x86_64-apple-darwin/*.node npm/darwin-x64/
           cp ../../artifacts/$PKG-bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/

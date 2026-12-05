@@ -70,14 +70,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
+          # Linux binaries are static musl builds, so one archive runs on
+          # every distribution (glibc or musl); the archive bundles the
+          # @moonproof/node addon for both, and its loader picks the host's.
+          - target: x86_64-unknown-linux-musl
             os: ubuntu-24.04
             archive: tar.xz
             ext: ""
-          - target: aarch64-unknown-linux-gnu
+            use-zig: true
+          - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             archive: tar.xz
             ext: ""
+            use-zig: true
           - target: aarch64-apple-darwin
             os: macos-15
             archive: tar.xz
@@ -108,32 +113,35 @@ jobs:
       - name: Cache cargo registry + target
         uses: Swatinem/rust-cache@v2
 
-      - name: Install Linux cross-compilation tools
-        if: matrix.use-cross
+      - name: Install zig and cargo-zigbuild
+        if: matrix.use-zig
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          pip install ziglang
+          cargo install --locked cargo-zigbuild
 
       - name: Install napi-rs CLI
         run: bun install -g @napi-rs/cli@3
 
       - name: Build moonproof CLI, proof-server & wallet-server (production profile)
+        shell: bash
         run: |
-          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli
-          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-server
-          cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-wallet-server
-        env:
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          BUILD="cargo build"
+          if [ "${{ matrix.use-zig }}" = "true" ]; then BUILD="cargo zigbuild"; fi
+          $BUILD --profile production --locked --target ${{ matrix.target }} -p moonproof-cli
+          $BUILD --profile production --locked --target ${{ matrix.target }} -p moonproof-server
+          $BUILD --profile production --locked --target ${{ matrix.target }} -p moonproof-wallet-server
 
       - name: Build companion @moonproof/node NAPI addon
         working-directory: packages/node
-        run: napi build --platform --profile release-napi --target ${{ matrix.target }}
-        env:
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        shell: bash
+        run: |
+          if [ "${{ matrix.use-zig }}" = "true" ]; then
+            napi build --platform --profile release-napi --target ${{ matrix.target }} --cross-compile
+            # The glibc addon for the same CPU: the runner's own target.
+            napi build --platform --profile release-napi
+          else
+            napi build --platform --profile release-napi --target ${{ matrix.target }}
+          fi
 
       - name: Package release archive (Unix)
         if: matrix.archive == 'tar.xz'
@@ -235,8 +243,8 @@ jobs:
           sha_of() { grep "  $1\$" release-assets/SHA256SUMS.txt | awk '{print $1}'; }
           SHA_MAC_ARM=$(sha_of "moonproof-aarch64-apple-darwin.tar.xz")
           SHA_MAC_X64=$(sha_of "moonproof-x86_64-apple-darwin.tar.xz")
-          SHA_LIN_ARM=$(sha_of "moonproof-aarch64-unknown-linux-gnu.tar.xz")
-          SHA_LIN_X64=$(sha_of "moonproof-x86_64-unknown-linux-gnu.tar.xz")
+          SHA_LIN_ARM=$(sha_of "moonproof-aarch64-unknown-linux-musl.tar.xz")
+          SHA_LIN_X64=$(sha_of "moonproof-x86_64-unknown-linux-musl.tar.xz")
 
           cat > release-assets/moonproof.rb <<EOF
           class Moonproof < Formula
@@ -257,10 +265,10 @@ jobs:
 
             on_linux do
               if Hardware::CPU.arm?
-                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-aarch64-unknown-linux-gnu.tar.xz"
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-aarch64-unknown-linux-musl.tar.xz"
                 sha256 "${SHA_LIN_ARM}"
               else
-                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-x86_64-unknown-linux-gnu.tar.xz"
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-x86_64-unknown-linux-musl.tar.xz"
                 sha256 "${SHA_LIN_X64}"
               end
             end

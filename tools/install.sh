@@ -7,6 +7,7 @@
 #
 # Usage:
 #   curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
+#   wget -qO- https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
 #   curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh \
 #     | sh -s -- --prefix /usr/local --tag v0.1.0
 
@@ -18,6 +19,7 @@ TAG="${MOONPROOF_TAG:-latest}"
 PREFIX="${MOONPROOF_PREFIX:-$HOME/.local}"
 INSTALL_DIR="${MOONPROOF_INSTALL_DIR:-}"
 REQUIRE_SIG="${MOONPROOF_REQUIRE_SIG:-0}"
+RELEASE_BASE="${MOONPROOF_RELEASE_BASE:-}"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -41,6 +43,9 @@ Environment:
   MOONPROOF_TAG          same as --tag
   MOONPROOF_REPO_OWNER   GitHub owner (default: salamaashoush)
   MOONPROOF_REPO_NAME    GitHub repository (default: moonproof)
+  MOONPROOF_RELEASE_BASE where the release assets are (a URL or a directory),
+                         instead of the GitHub release: a mirror or an
+                         air-gapped copy
 USAGE
             exit 0 ;;
         *) echo "error: unknown flag: $1" >&2; exit 2 ;;
@@ -62,16 +67,32 @@ require() {
     fi
 }
 
-require curl
 require tar
+
+# curl, else wget (busybox's on a minimal Linux), or a local directory.
+fetch() {
+    case "$1" in
+        http://*|https://*) ;;
+        *) cp "$1" "$2"; return ;;
+    esac
+    if command -v curl >/dev/null 2>&1; then
+        curl --fail --show-error --silent --location --output "$2" "$1"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O "$2" "$1"
+    else
+        echo "error: neither curl nor wget is on PATH to download $1" >&2
+        exit 3
+    fi
+}
 require uname
 
 OS=$(uname -s)
 ARCH=$(uname -m)
 
 case "$OS-$ARCH" in
-    Linux-x86_64)            TARGET="x86_64-unknown-linux-gnu" ;;
-    Linux-aarch64|Linux-arm64) TARGET="aarch64-unknown-linux-gnu" ;;
+    # Static builds: one archive for every Linux distribution, glibc or musl.
+    Linux-x86_64)            TARGET="x86_64-unknown-linux-musl" ;;
+    Linux-aarch64|Linux-arm64) TARGET="aarch64-unknown-linux-musl" ;;
     Darwin-x86_64)           TARGET="x86_64-apple-darwin" ;;
     Darwin-arm64)            TARGET="aarch64-apple-darwin" ;;
     *)
@@ -82,7 +103,9 @@ case "$OS-$ARCH" in
 esac
 
 ARCHIVE="moonproof-${TARGET}.tar.xz"
-if [ "$TAG" = "latest" ]; then
+if [ -n "$RELEASE_BASE" ]; then
+    :
+elif [ "$TAG" = "latest" ]; then
     RELEASE_BASE="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download"
 else
     RELEASE_BASE="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${TAG}"
@@ -92,10 +115,10 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 echo "==> fetching ${ARCHIVE}"
-curl --fail --show-error --location --output "$TMP/$ARCHIVE" "$RELEASE_BASE/$ARCHIVE"
+fetch "$RELEASE_BASE/$ARCHIVE" "$TMP/$ARCHIVE"
 
 echo "==> fetching SHA256SUMS.txt"
-curl --fail --show-error --location --output "$TMP/SHA256SUMS.txt" "$RELEASE_BASE/SHA256SUMS.txt"
+fetch "$RELEASE_BASE/SHA256SUMS.txt" "$TMP/SHA256SUMS.txt"
 
 EXPECTED_SHA=$(grep "  ${ARCHIVE}\$" "$TMP/SHA256SUMS.txt" | awk '{print $1}' | head -n1)
 if [ -z "$EXPECTED_SHA" ]; then
@@ -122,8 +145,8 @@ echo "==> verified SHA-256 checksum"
 
 # Optional minisign verification when available or explicitly required
 if [ "$REQUIRE_SIG" = "1" ] || command -v minisign >/dev/null 2>&1; then
-    if curl --fail --silent --location --output "$TMP/$ARCHIVE.minisig" "$RELEASE_BASE/$ARCHIVE.minisig" 2>/dev/null \
-       && curl --fail --silent --location --output "$TMP/moonproof-pubkey.pub" "$RELEASE_BASE/moonproof-pubkey.pub" 2>/dev/null; then
+    if (fetch "$RELEASE_BASE/$ARCHIVE.minisig" "$TMP/$ARCHIVE.minisig") 2>/dev/null \
+       && (fetch "$RELEASE_BASE/moonproof-pubkey.pub" "$TMP/moonproof-pubkey.pub") 2>/dev/null; then
         if ! command -v minisign >/dev/null 2>&1; then
             echo "error: --require-signature specified but \`minisign\` is not installed" >&2
             exit 3

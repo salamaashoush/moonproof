@@ -1,0 +1,40 @@
+{
+  "name": "@moonproof/node-linux-x64-musl",
+  "version": "0.2.2",
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-node.linux-x64-musl.node",
+  "files": [
+    "moonproof-node.linux-x64-musl.node"
+  ],
+  "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "compact",
+    "smart-contract",
+    "wallet",
+    "zk",
+    "indexer"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "linux"
+  ],
+  "libc": [
+    "musl"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/node/npm/linux-x64-musl"
+  }
+}

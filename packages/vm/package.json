@@ -53,6 +53,8 @@
     "targets": [
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-musl",
       "aarch64-apple-darwin",
       "x86_64-apple-darwin",
       "x86_64-pc-windows-msvc",
@@ -80,6 +82,8 @@
   "optionalDependencies": {
     "@moonproof/vm-linux-x64-gnu": "0.2.2",
     "@moonproof/vm-linux-arm64-gnu": "0.2.2",
+    "@moonproof/vm-linux-x64-musl": "0.2.2",
+    "@moonproof/vm-linux-arm64-musl": "0.2.2",
     "@moonproof/vm-darwin-arm64": "0.2.2",
     "@moonproof/vm-darwin-x64": "0.2.2",
     "@moonproof/vm-win32-x64-msvc": "0.2.2",
