@@ -5,15 +5,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use moonproof_ir::RuntimeValue;
-use moonproof_ir::ir::MoonIr;
+use moonproof_ir::ir::{MoonIr, SourceSpan};
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_privacy_audit::{ContractAuditReport, StaticAuditOptions, audit_ir, format_sarif};
-use moonproof_vm::coverage::{IrCoverageCollector, IrCoverageSnapshot};
+use moonproof_privacy_audit::{
+    AuditRule, StaticAuditOptions, StaticFinding, audit_ir, format_sarif,
+};
+use moonproof_vm::coverage::{CircuitIrCoverage, IrCoverageCollector, IrCoverageSnapshot};
 use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_vm::ir::witnesses::{ScriptedWitnesses, WitnessResult};
 use moonproof_vm::ledger as rt_ledger;
@@ -140,7 +142,33 @@ pub struct CoverageSummary {
     pub ledger_ops_total: usize,
     pub emits_hit: usize,
     pub emits_total: usize,
+    /// Each circuit's own counts, exported and internal, in the contract's order.
+    pub circuits: Vec<CircuitCoverage>,
     pub lcov: String,
+}
+
+/// One circuit's coverage, and where it is written.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CircuitCoverage {
+    pub circuit: String,
+    pub exported: bool,
+    pub calls: u64,
+    pub branches_hit: usize,
+    pub branches_total: usize,
+    /// Asserts that ran, passing or reverting.
+    pub asserts_hit: usize,
+    pub asserts_total: usize,
+    pub ledger_ops_hit: usize,
+    pub ledger_ops_total: usize,
+    pub emits_hit: usize,
+    pub emits_total: usize,
+    /// Its declaration in the Compact source, when the lift placed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<SourceSpan>,
+    /// Its `return`, when the lift placed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_span: Option<SourceSpan>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -168,8 +196,59 @@ pub struct SnapshotSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditResultBundle {
-    pub report: ContractAuditReport,
+    pub contract: String,
+    pub circuits_analyzed: usize,
+    pub witnesses_found: Vec<String>,
+    /// What the project's audit reports, then what its `[audit] allow`
+    /// lets through, marked `allowed`.
+    pub findings: Vec<AuditedFinding>,
+    /// SARIF 2.1.0 of `findings`, one result each in the same order, the
+    /// allowed ones suppressed.
     pub sarif: JsonValue,
+}
+
+/// A finding as the playground shows it: the audit's own, with its sink in
+/// the audit's words and whether the allowlist lets it through.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditedFinding {
+    #[serde(flatten)]
+    pub finding: StaticFinding,
+    /// "exported circuit return", "ledger `round` (Counter.increment)".
+    pub sink_text: String,
+    pub allowed: bool,
+}
+
+/// A rule the audit checks, as the playground lists it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditRuleInfo {
+    pub id: String,
+    pub slug: String,
+    /// The slug as words: "Direct witness disclosure".
+    pub title: String,
+    pub description: String,
+    pub severity: String,
+}
+
+/// Every rule the audit checks, in its order.
+#[must_use]
+pub fn audit_rules() -> Vec<AuditRuleInfo> {
+    AuditRule::ALL
+        .iter()
+        .map(|rule| {
+            let words = rule.slug().replace('-', " ");
+            let mut title = words[..1].to_uppercase();
+            title.push_str(&words[1..]);
+            AuditRuleInfo {
+                id: rule.id().to_owned(),
+                slug: rule.slug().to_owned(),
+                title,
+                description: rule.short_description().to_owned(),
+                severity: rule.default_severity().as_str().to_owned(),
+            }
+        })
+        .collect()
 }
 
 /// Core stateful in-browser Midnight playground engine.
@@ -457,15 +536,59 @@ impl PlaygroundEngine {
     }
 
     /// Run real inter-procedural `MP001`–`MP005` static privacy auditing on a
-    /// registered contract's `MoonIr`.
-    pub fn audit_contract(&self, name: &str) -> Result<AuditResultBundle, String> {
+    /// registered contract's `MoonIr`, honouring the project's `[audit] allow`.
+    pub fn audit_contract(
+        &self,
+        name: &str,
+        allow: Vec<String>,
+    ) -> Result<AuditResultBundle, String> {
         let c = self
             .compiled
             .get(name)
             .ok_or_else(|| format!("contract `{name}` is not registered"))?;
-        let report = audit_ir(&c.name, &c.ir, &StaticAuditOptions::default());
-        let sarif = format_sarif(std::slice::from_ref(&report));
-        Ok(AuditResultBundle { report, sarif })
+        let report = audit_ir(
+            &c.name,
+            &c.ir,
+            &StaticAuditOptions {
+                allow,
+                ..StaticAuditOptions::default()
+            },
+        );
+        // The audit drops what the allowlist matches; auditing again without
+        // it names those findings by the audit's own matching.
+        let allowed: Vec<StaticFinding> = audit_ir(&c.name, &c.ir, &StaticAuditOptions::default())
+            .findings
+            .into_iter()
+            .filter(|finding| !report.findings.contains(finding))
+            .collect();
+        let reported = report.findings.len();
+        let mut every = report;
+        every.findings.extend(allowed);
+        let mut sarif = format_sarif(std::slice::from_ref(&every));
+        if let Some(results) = sarif
+            .pointer_mut("/runs/0/results")
+            .and_then(JsonValue::as_array_mut)
+        {
+            for result in results.iter_mut().skip(reported) {
+                result["suppressions"] = json!([{ "kind": "external" }]);
+            }
+        }
+        Ok(AuditResultBundle {
+            contract: every.contract,
+            circuits_analyzed: every.circuits_analyzed,
+            witnesses_found: every.witnesses_found,
+            findings: every
+                .findings
+                .into_iter()
+                .enumerate()
+                .map(|(at, finding)| AuditedFinding {
+                    sink_text: finding.sink.describe(),
+                    finding,
+                    allowed: at >= reported,
+                })
+                .collect(),
+            sarif,
+        })
     }
 
     /// Run real Halo2 ZKIR circuit profiling (`k`, `rows`, 85% cliff, opcodes, 5D budget).
@@ -652,8 +775,13 @@ impl PlaygroundEngine {
             .deployed
             .get(address)
             .ok_or_else(|| format!("no deployed contract at `{address}`"))?;
+        let compiled = self
+            .compiled
+            .get(&inst.contract_name)
+            .ok_or_else(|| format!("contract `{}` is not registered", inst.contract_name))?;
         Ok(summarize_coverage(
-            &inst.contract_name,
+            &compiled.name,
+            &compiled.ir,
             &inst.coverage_collector.snapshot(),
         ))
     }
@@ -768,7 +896,8 @@ impl PlaygroundEngine {
                     live.call_count += 1;
                 }
 
-                let coverage = summarize_coverage(&compiled.name, &cov_collector.snapshot());
+                let coverage =
+                    summarize_coverage(&compiled.name, &compiled.ir, &cov_collector.snapshot());
 
                 Ok(CallOutcome {
                     ok: true,
@@ -797,7 +926,8 @@ impl PlaygroundEngine {
                 if !simulate && let Some(live) = self.deployed.get_mut(address) {
                     live.coverage_collector = cov_collector.clone();
                 }
-                let coverage = summarize_coverage(&compiled.name, &cov_collector.snapshot());
+                let coverage =
+                    summarize_coverage(&compiled.name, &compiled.ir, &cov_collector.snapshot());
                 Ok(CallOutcome {
                     ok: false,
                     simulated: simulate,
@@ -1175,9 +1305,18 @@ fn trace_steps(trace: &ExecutionTrace) -> Vec<TraceStep> {
     roots
 }
 
-fn summarize_coverage(contract_name: &str, snap: &IrCoverageSnapshot) -> CoverageSummary {
+fn summarize_coverage(
+    contract_name: &str,
+    ir: &MoonIr,
+    snap: &IrCoverageSnapshot,
+) -> CoverageSummary {
     let t = snap.totals();
-    let lcov = render_lcov(contract_name, snap);
+    let circuits: Vec<CircuitCoverage> = snap
+        .circuits
+        .iter()
+        .map(|c| circuit_coverage(ir, c))
+        .collect();
+    let lcov = render_lcov(contract_name, ir, &circuits);
     CoverageSummary {
         circuits_hit: t.exported_circuits_hit + t.internal_circuits_hit,
         circuits_total: t.exported_circuits_total + t.internal_circuits_total,
@@ -1190,26 +1329,79 @@ fn summarize_coverage(contract_name: &str, snap: &IrCoverageSnapshot) -> Coverag
         ledger_ops_total: t.ledger_ops_total,
         emits_hit: t.emits_hit,
         emits_total: t.emits_total,
+        circuits,
         lcov,
     }
 }
 
-fn render_lcov(contract_name: &str, snap: &IrCoverageSnapshot) -> String {
+fn circuit_coverage(ir: &MoonIr, c: &CircuitIrCoverage) -> CircuitCoverage {
+    let t = IrCoverageSnapshot {
+        circuits: vec![c.clone()],
+    }
+    .totals();
+    let debug = ir.debug_info.as_ref();
+    CircuitCoverage {
+        circuit: c.name.clone(),
+        exported: c.exported,
+        calls: c.calls,
+        branches_hit: t.branch_arms_hit,
+        branches_total: t.branch_arms_total,
+        asserts_hit: c
+            .asserts
+            .iter()
+            .filter(|a| a.pass_hits + a.fail_hits > 0)
+            .count(),
+        asserts_total: t.asserts_total,
+        ledger_ops_hit: t.ledger_ops_hit,
+        ledger_ops_total: t.ledger_ops_total,
+        emits_hit: t.emits_hit,
+        emits_total: t.emits_total,
+        span: debug.and_then(|d| d.circuit_spans.get(&c.name)).cloned(),
+        return_span: debug.and_then(|d| d.return_spans.get(&c.name)).cloned(),
+    }
+}
+
+/// LCOV of the circuits the lift placed: a function per circuit at its
+/// declaration, and its declaration and `return` lines hit as often as it ran.
+fn render_lcov(contract_name: &str, ir: &MoonIr, circuits: &[CircuitCoverage]) -> String {
     use std::fmt::Write as _;
+    let source = ir
+        .debug_info
+        .as_ref()
+        .and_then(|d| d.sources.first().cloned())
+        .unwrap_or_else(|| format!("{contract_name}.compact"));
+    let placed: Vec<(&CircuitCoverage, &SourceSpan)> = circuits
+        .iter()
+        .filter_map(|c| c.span.as_ref().map(|span| (c, span)))
+        .collect();
     let mut out = String::new();
     let _ = writeln!(out, "TN:{contract_name}");
-    let _ = writeln!(out, "SF:contracts/{contract_name}.compact");
-    let mut fn_hit = 0usize;
-    for (idx, c) in snap.circuits.iter().enumerate() {
-        let line = idx + 1;
-        let _ = writeln!(out, "FN:{line},{}", c.name);
-        let _ = writeln!(out, "FNDA:{},{}", c.calls, c.name);
-        if c.calls > 0 {
-            fn_hit += 1;
+    let _ = writeln!(out, "SF:{source}");
+    for (c, span) in &placed {
+        let _ = writeln!(out, "FN:{},{}", span.start_line, c.circuit);
+    }
+    for (c, _) in &placed {
+        let _ = writeln!(out, "FNDA:{},{}", c.calls, c.circuit);
+    }
+    let _ = writeln!(out, "FNF:{}", placed.len());
+    let _ = writeln!(
+        out,
+        "FNH:{}",
+        placed.iter().filter(|(c, _)| c.calls > 0).count()
+    );
+    let mut lines: BTreeMap<u32, u64> = BTreeMap::new();
+    for (c, span) in &placed {
+        for line in
+            std::iter::once(span.start_line).chain(c.return_span.as_ref().map(|r| r.start_line))
+        {
+            *lines.entry(line).or_default() += c.calls;
         }
     }
-    let _ = writeln!(out, "FNF:{}", snap.circuits.len());
-    let _ = writeln!(out, "FNH:{fn_hit}");
+    for (line, hits) in &lines {
+        let _ = writeln!(out, "DA:{line},{hits}");
+    }
+    let _ = writeln!(out, "LF:{}", lines.len());
+    let _ = writeln!(out, "LH:{}", lines.values().filter(|h| **h > 0).count());
     let _ = writeln!(out, "end_of_record");
     out
 }

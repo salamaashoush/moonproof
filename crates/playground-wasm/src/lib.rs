@@ -1,19 +1,19 @@
 //! `moonproof-playground-wasm` — full Midnight/Compact developer toolchain in
 //! browser WebAssembly.
 //!
-//! Exposes two stateful classes to browser Web Workers:
-//! - [`Playground`]: in-browser Midnight simulator, static (`MP001`–`MP005`) +
-//!   dynamic privacy auditor, real Halo2 ZKIR `k`/rows profiler, stock
-//!   `compactc` `index.js` lifter, 9-language SDK codegen, coverage + `-vvv`
-//!   execution tracer, snapshots/time-travel, and BIP-39 dev wallet accounts.
-//! - [`LanguageServer`]: LSP JSON-RPC 2.0 server for Compact contracts.
+//! Exposes [`Playground`] to a browser Web Worker: an in-browser Midnight
+//! simulator, static (`MP001`–`MP005`) and dynamic privacy auditor, real
+//! Halo2 ZKIR `k`/rows profiler, stock `compactc` `index.js` lifter,
+//! 9-language SDK codegen, coverage and `-vvv` execution tracer,
+//! snapshots/time-travel, and BIP-39 dev wallet accounts. The editor's
+//! language server is `moonproof lsp` itself, run in the playground's Linux.
 
 #![forbid(unsafe_code)]
 
 pub mod accounts;
 pub mod codegen_bridge;
 pub mod introspect;
-pub mod lsp;
+pub mod manifest;
 pub mod profiler;
 pub mod simulator;
 
@@ -216,10 +216,18 @@ impl Playground {
             .map_err(js_err)
     }
 
+    /// Audit a registered contract; `manifest` is the project's
+    /// `moonproof.toml`, whose `[audit] allow` it honours.
     #[wasm_bindgen]
-    pub fn audit(&self, name: &str) -> Result<String, JsValue> {
+    pub fn audit(&self, name: &str, manifest: Option<String>) -> Result<String, JsValue> {
+        let allow = manifest
+            .as_deref()
+            .map(manifest::audit_allow)
+            .transpose()
+            .map_err(js_err)?
+            .unwrap_or_default();
         self.engine
-            .audit_contract(name)
+            .audit_contract(name, allow)
             .map(|b| to_json(&b))
             .map_err(js_err)
     }
@@ -351,33 +359,34 @@ impl Playground {
     }
 }
 
-/// Browser-exposed Compact LSP JSON-RPC server.
+/// The audit's rules: id, slug, title, description and severity.
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-pub struct LanguageServer {
-    inner: lsp::CompactLanguageServer,
+#[wasm_bindgen(js_name = "auditRules")]
+pub fn audit_rules() -> String {
+    to_json(&simulator::audit_rules())
 }
 
+/// The `[audit] allow` entries of `manifest`, as JSON.
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-impl LanguageServer {
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        install_panic_hook();
-        Self {
-            inner: lsp::CompactLanguageServer::new(),
-        }
-    }
+#[wasm_bindgen(js_name = "auditAllow")]
+pub fn audit_allow(manifest: &str) -> Result<String, JsValue> {
+    manifest::audit_allow(manifest)
+        .map(|entries| to_json(&entries))
+        .map_err(js_err)
+}
 
-    #[wasm_bindgen]
-    pub fn handle(&mut self, message: &str) -> Vec<String> {
-        self.inner.handle(message)
-    }
+/// `manifest` with `key` in its `[audit] allow`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = "allowInManifest")]
+pub fn allow_in_manifest(manifest: &str, key: &str) -> Result<String, JsValue> {
+    manifest::allow(manifest, key).map_err(js_err)
+}
 
-    #[wasm_bindgen]
-    pub fn idle(&mut self) -> Vec<String> {
-        self.inner.idle()
-    }
+/// `manifest` without `key` in its `[audit] allow`.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = "disallowInManifest")]
+pub fn disallow_in_manifest(manifest: &str, key: &str) -> Result<String, JsValue> {
+    manifest::disallow(manifest, key).map_err(js_err)
 }
 
 /// Parse a JSON map of `circuit_name -> zkir json string or "b64:..."` into raw bytes.
@@ -505,8 +514,8 @@ mod tests {
         );
 
         // Static privacy audit runs cleanly.
-        let audit = engine.audit_contract("counter").expect("audit");
-        assert_eq!(audit.report.contract, "counter");
+        let audit = engine.audit_contract("counter", Vec::new()).expect("audit");
+        assert_eq!(audit.contract, "counter");
 
         // Halo2 ZKIR profiler returns real k and rows.
         let prof = engine.profile_contract("counter").expect("profile");
@@ -531,6 +540,119 @@ mod tests {
         }
     }
 
+    fn registry() -> (simulator::PlaygroundEngine, String) {
+        let fixture_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../test-fixtures/contracts/registry");
+        let cbor = std::fs::read(fixture_dir.join("contract.mpir")).expect("registry cbor");
+        let zkir = std::fs::read(fixture_dir.join("zkir/incrementBy.zkir")).expect("registry zkir");
+        let mut engine = simulator::PlaygroundEngine::new();
+        engine
+            .register_cbor(
+                "registry",
+                cbor,
+                BTreeMap::from([("incrementBy".to_owned(), zkir)]),
+            )
+            .expect("register registry");
+        let mut witnesses = BTreeMap::new();
+        witnesses.insert("localCount".to_owned(), json!(987_654));
+        let deployed = engine
+            .deploy_contract("registry", "alice", &[], &json!(null), witnesses)
+            .expect("deploy registry");
+        (engine, deployed.address)
+    }
+
+    #[test]
+    fn audit_places_the_registry_leak_and_honours_the_allowlist() {
+        let (engine, _) = registry();
+        let audit = engine
+            .audit_contract("registry", Vec::new())
+            .expect("audit");
+        assert_eq!(audit.contract, "registry");
+        assert_eq!(audit.circuits_analyzed, 1);
+        assert_eq!(audit.witnesses_found, ["localCount"]);
+        let leak = audit
+            .findings
+            .iter()
+            .find(|f| f.finding.rule_id == "MP001")
+            .expect("MP001");
+        assert!(!leak.allowed);
+        assert_eq!(leak.sink_text, "exported circuit return");
+        let span = leak.finding.span.as_ref().expect("the leak's place");
+        assert_eq!((span.start_line, span.start_col), (28, 19));
+
+        let key = format!(
+            "MP001::registry.{}::{}",
+            leak.finding.circuit, leak.finding.source
+        );
+        let manifest = manifest::allow("[project]\nname = \"lab\"\n", &key).expect("allow");
+        let allow = manifest::audit_allow(&manifest).expect("read allow");
+        let allowed = engine.audit_contract("registry", allow).expect("audit");
+        let [.., last] = allowed.findings.as_slice() else {
+            panic!("no findings");
+        };
+        assert!(last.allowed);
+        assert_eq!(last.finding, leak.finding);
+        assert_eq!(allowed.findings.iter().filter(|f| f.allowed).count(), 1);
+
+        let results = allowed.sarif["runs"][0]["results"]
+            .as_array()
+            .expect("SARIF results");
+        assert_eq!(results.len(), allowed.findings.len());
+        for (result, finding) in results.iter().zip(&allowed.findings) {
+            assert_eq!(result["ruleId"], finding.finding.rule_id.as_str());
+            assert_eq!(result.get("suppressions").is_some(), finding.allowed);
+        }
+    }
+
+    #[test]
+    fn coverage_places_each_circuit_and_writes_its_lines() {
+        let (mut engine, address) = registry();
+        let before = engine.coverage_report(&address).expect("coverage");
+        let circuit = before
+            .circuits
+            .iter()
+            .find(|c| c.circuit == "incrementBy")
+            .expect("incrementBy");
+        assert_eq!(circuit.calls, 0);
+        assert_eq!(circuit.span.as_ref().map(|s| s.start_line), Some(25));
+        assert_eq!(circuit.return_span.as_ref().map(|s| s.start_line), Some(28));
+        assert!(before.lcov.contains("FN:25,incrementBy\n"));
+        assert!(before.lcov.contains("DA:25,0\n"));
+
+        let out = engine
+            .call_circuit(
+                &address,
+                "incrementBy",
+                "alice",
+                &[json!(5)],
+                None,
+                None,
+                false,
+            )
+            .expect("call");
+        assert!(out.ok, "{:?}", out.error);
+        let after = &out.coverage;
+        let circuit = after
+            .circuits
+            .iter()
+            .find(|c| c.circuit == "incrementBy")
+            .expect("incrementBy");
+        assert_eq!(circuit.calls, 1);
+        assert_eq!(circuit.ledger_ops_hit, circuit.ledger_ops_total);
+        assert!(after.lcov.contains("DA:28,1\n"));
+        assert!(after.lcov.contains("FNH:1\n"));
+    }
+
+    #[test]
+    fn rules_carry_their_titles() {
+        let rules = simulator::audit_rules();
+        assert_eq!(rules.len(), 5);
+        assert_eq!(rules[0].id, "MP001");
+        assert_eq!(rules[0].title, "Direct witness disclosure");
+        assert_eq!(rules[0].severity, "high");
+        assert_eq!(rules[4].severity, "low");
+    }
+
     #[test]
     fn lifter_lifts_stock_index_js_in_memory() {
         let fixture_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -553,69 +675,5 @@ mod tests {
             )
             .expect("lift stock index.js");
         assert!(surface.circuits.iter().any(|c| c.name == "increment"));
-    }
-
-    #[test]
-    fn lsp_handles_compact_diagnostics_hover_and_codelens() {
-        let mut server = lsp::CompactLanguageServer::new();
-        let init = server.handle(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
-        assert_eq!(init.len(), 1);
-
-        let src = "pragma language_version >= 0.21;\nexport ledger round: Counter;\nexport circuit increment(): [] {\n  round.increment(1);\n}\n";
-        let open = serde_json::json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/didOpen",
-            "params": { "textDocument": { "uri": "file:///workspace/counter.compact", "languageId": "compact", "version": 1, "text": src } }
-        })
-        .to_string();
-        let diags = server.handle(&open);
-        assert_eq!(diags.len(), 1);
-
-        let lenses = server.handle(
-            &serde_json::json!({
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "textDocument/codeLens",
-                "params": { "textDocument": { "uri": "file:///workspace/counter.compact" } }
-            })
-            .to_string(),
-        );
-        assert!(lenses[0].contains("Call increment"));
-    }
-
-    #[test]
-    fn lsp_reads_code_lens_setting_and_refreshes_lenses_on_change() {
-        let mut server = lsp::CompactLanguageServer::new();
-        server.handle(
-            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"initializationOptions":{"compact":{"codeLens":{"run":false}}}}}"#,
-        );
-        let src = "export circuit increment(): [] {\n}\n";
-        server.handle(
-            &serde_json::json!({
-                "jsonrpc": "2.0",
-                "method": "textDocument/didOpen",
-                "params": { "textDocument": { "uri": "file:///workspace/counter.compact", "languageId": "compact", "version": 1, "text": src } }
-            })
-            .to_string(),
-        );
-        let lens_request = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "textDocument/codeLens",
-            "params": { "textDocument": { "uri": "file:///workspace/counter.compact" } }
-        })
-        .to_string();
-        assert!(!server.handle(&lens_request)[0].contains("Call increment"));
-
-        let refresh = server.handle(
-            r#"{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":{"compact":{"codeLens":{"run":true}}}}}"#,
-        );
-        assert_eq!(refresh.len(), 1);
-        assert!(refresh[0].contains("workspace/codeLens/refresh"));
-        assert_eq!(
-            server.handle(r#"{"jsonrpc":"2.0","id":1,"result":null}"#),
-            Vec::<String>::new()
-        );
-        assert!(server.handle(&lens_request)[0].contains("Call increment"));
     }
 }
