@@ -102,18 +102,20 @@ mod imp {
         SubscriptionError::WebSocket(error.to_string())
     }
 
-    /// Install rustls' `ring` `CryptoProvider` as the process default, once.
+    /// Install rustls' `aws-lc-rs` `CryptoProvider` as the process default, once.
     ///
     /// `wss://` connects build a rustls `ClientConfig` from the process-level
     /// default provider. With both `aws-lc-rs` and `ring` linked in the
     /// workspace, rustls refuses to auto-pick one and panics, so we choose
-    /// `ring` explicitly. Idempotent: `install_default` errors (and we ignore)
-    /// if a host binary already installed a provider.
+    /// `aws-lc-rs`, the provider rustls keeps (its `ring` provider is
+    /// deprecated for lacking post-quantum key exchange). Idempotent:
+    /// `install_default` errors (and we ignore) if a host binary already
+    /// installed a provider.
     fn ensure_tls_provider() {
         use std::sync::Once;
         static INSTALL: Once = Once::new();
         INSTALL.call_once(|| {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         });
     }
 }
