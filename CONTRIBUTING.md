@@ -44,7 +44,7 @@ Additional guidelines:
   bun run docs:build
   ```
 - **No planning IDs in code:** Describe what the code does — do not reference internal RFC, phase, or roadmap numbers in source comments.
-- See [docs/RULES.md](docs/RULES.md) and [CLAUDE.md](CLAUDE.md) for deeper architectural details.
+- See [docs/RULES.md](docs/RULES.md) and [AGENTS.md](AGENTS.md) for deeper architectural details.
 
 ## Submitting a Pull Request
 
