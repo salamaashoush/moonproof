@@ -75,6 +75,7 @@ export function ConnectButton(props: ConnectButtonProps) {
         id: "dust",
         label: "DUST",
         value: now === null ? undefined : dustText(now.dust, networkId()),
+        minimumFractionDigits: 2,
         ...(cap === undefined ? {} : { cap, detail: "Pays transaction fees" }),
       },
     ];
