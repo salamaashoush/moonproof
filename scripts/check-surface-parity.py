@@ -21,7 +21,7 @@ import re
 import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-NAPI_DTS = os.path.join(REPO_ROOT, "packages", "runtime", "index.d.ts")
+NAPI_DTS = os.path.join(REPO_ROOT, "packages", "vm", "index.d.ts")
 UNIFFI_PY = os.path.join(REPO_ROOT, "bindings", "ffi", "python", "moonproof", "_native.py")
 
 # (napi class, uniffi class) pairs that must expose the same methods.

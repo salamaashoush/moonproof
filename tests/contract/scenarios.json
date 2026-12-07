@@ -70,7 +70,7 @@
     {
       "name": "moon_ir_handle reports counter compiler version",
       "call": "moon_ir_handle_compiler_version_starts_with",
-      "args": { "expected_prefix": "0.31" }
+      "args": { "expected_prefix": "0.37" }
     },
     {
       "name": "moon_ir_handle reports at least one circuit",
