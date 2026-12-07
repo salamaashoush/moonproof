@@ -203,11 +203,32 @@ function previewOrigin(): PluginOption {
   };
 }
 
+/**
+ * `@moonproof/wallet-ui` is aliased to its workspace source outside
+ * `playground/`, where `@barqjs/*` are optional peer deps. Route its
+ * `@barqjs/*` imports through the playground's `node_modules` so Vite
+ * resolves the installed packages instead of optional-peer stubs.
+ */
+function resolveWorkspaceBarq(): PluginOption {
+  const importer = path.join(REPO_ROOT, "playground/src/main.tsx");
+  const walletUiDir = path.join(REPO_ROOT, "packages/wallet-ui/");
+  return {
+    name: "moonproof:resolve-workspace-barq",
+    enforce: "pre",
+    resolveId(source, from, opts) {
+      if (!from || !from.startsWith(walletUiDir) || !source.startsWith("@barqjs/")) {
+        return null;
+      }
+      return this.resolve(source, importer, { ...opts, skipSelf: true });
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.PLAYGROUND_BASE_PATH ?? "/",
   plugins: [
+    resolveWorkspaceBarq(),
     barq({
-      linked: "../../barq",
       boot: { workbench: "moonproof-playground", label: "Loading the Moonproof playground" },
     }) as unknown as PluginOption,
     serveContractArtifacts(),
