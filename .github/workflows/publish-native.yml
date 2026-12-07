@@ -154,11 +154,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
 
-      - name: Install zig and cargo-zigbuild
+      - name: Set up zig
         if: matrix.use-zig
-        run: |
-          pip install ziglang
-          cargo install --locked cargo-zigbuild
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Install cargo-zigbuild
+        if: matrix.use-zig
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
 
       - name: Install napi-rs CLI
         run: bun install -g @napi-rs/cli@3

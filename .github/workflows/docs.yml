@@ -81,10 +81,19 @@ jobs:
           bun run build:wallet-ui
           bun run build:react
 
+      - name: Set up zig
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Install cargo-zigbuild
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
       - name: Build the Playground's Linux disks (moonproof + compactc for the in-page machine)
         run: |
-          pip install ziglang
-          cargo install --locked cargo-zigbuild
+          command -v mke2fs >/dev/null || (sudo apt-get update && sudo apt-get install -y e2fsprogs)
           (cd playground && bun run linux:image)
 
       - name: Configure GitHub Pages

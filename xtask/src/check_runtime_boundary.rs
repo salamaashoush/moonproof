@@ -48,10 +48,10 @@ const FORBIDDEN_TOOLCHAIN_CRATES: [&str; 19] = [
     "axum",
 ];
 
-/// Default gzipped WASM budget for `@moonproof/vm`: 800 KiB.
-/// Current baseline is ~703 KiB (720,481 bytes), giving ~12% headroom while
-/// catching accidental multi-hundred-KB dependency leaks immediately.
-pub const DEFAULT_WASM_BUDGET_BYTES: usize = 819_200;
+/// Default gzipped WASM budget for `@moonproof/vm`: 1,280 KiB.
+/// Current ledger-9 baseline is ~1,125 KiB (1,151,833 bytes), giving ~13%
+/// headroom while catching accidental multi-hundred-KB dependency leaks.
+pub const DEFAULT_WASM_BUDGET_BYTES: usize = 1_310_720;
 
 pub fn run(root: &Path) -> Result<()> {
     check_dependency_trees(root)?;
