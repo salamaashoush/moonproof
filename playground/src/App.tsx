@@ -71,6 +71,7 @@ import { ContractPage } from "./views/ContractPage.tsx";
 import { ContractsView } from "./views/ContractsView.tsx";
 import { DeployView } from "./views/DeployView.tsx";
 import { NetworkPicker, networkStatusText, networkTone } from "./views/NetworkPicker.tsx";
+import { TerminalPanel } from "./views/TerminalPanel.tsx";
 import { TransactionDetail } from "./views/TransactionDetail.tsx";
 import { WalletView } from "./views/WalletView.tsx";
 
@@ -97,6 +98,8 @@ function Playground() {
   const toolchain = linuxToolchain(() => httpImages(new URL(`${import.meta.env.BASE_URL}linux/`, location.href)));
   // Assigned once the playground exists; the playground calls into it only after.
   let mp: MoonproofDomain;
+  let tsService: ReturnType<typeof serveTypeScript> | undefined;
+  const pendingDecls: Record<string, string> = {};
   const playground = createPlayground({
     id: "moonproof-playground",
     root: ROOT_URI,
@@ -145,15 +148,26 @@ function Playground() {
     },
     preview: {
       origin: PREVIEW_ORIGIN,
+      wasmURL: `${import.meta.env.BASE_URL}esbuild.wasm`,
       adapter: moonproofPreviewAdapter(() => mp.previewHost),
       npm: async () => ({ packages: await moonproofPackages() }),
       testServices: { [TEST_STATE]: () => untrack(mp.previewHost.state) },
+      onDeclarations: (decls) => {
+        if (tsService !== undefined) tsService.addDeclarations(decls);
+        else Object.assign(pendingDecls, decls);
+      },
+    },
+    terminal: {
+      label: "Terminal",
+      content: () => <TerminalPanel fs={playground.fs} playground={playground} toolchain={toolchain} />,
     },
     settings,
     onOpen: (project) => mp.opened(project),
   });
   mp = moonproofDomain(playground, settings, toolchain);
-  onCleanup(serveTypeScript(playground.fs));
+  tsService = serveTypeScript(playground.fs);
+  if (Object.keys(pendingDecls).length > 0) tsService.addDeclarations(pendingDecls);
+  onCleanup(() => tsService?.dispose());
 
   const [rules, setRules] = createSignal<readonly AuditRuleInfo[]>([]);
   void mp.session.call("auditRules", []).then(setRules);

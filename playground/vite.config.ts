@@ -1,6 +1,9 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
 
 import { type PreviewOrigin, servePreviewOrigin } from "@barqjs/arc-playground/origin";
 import barq from "@barqjs/vite";
@@ -176,6 +179,11 @@ function typeLibs(): PluginOption {
           }
         }
       }
+      const clientDts = path.join(REPO_ROOT, "packages", "unplugin", "src", "client.d.ts");
+      if (existsSync(clientDts)) {
+        libs["node_modules/@moonproof/unplugin-client-globals.d.ts"] = readFileSync(clientDts, "utf8");
+        this.addWatchFile(clientDts);
+      }
       return `export default ${JSON.stringify(libs)};`;
     },
   };
@@ -186,7 +194,8 @@ function typeLibs(): PluginOption {
  * `127.0.0.1` while the playground is on `localhost`, so the two share neither
  * origin nor cookies. A build reads it from `PLAYGROUND_PREVIEW_ORIGIN`, where
  * `previewOriginFiles()` of `@barqjs/arc-playground/origin` are deployed; without
- * one, the preview says it is unavailable.
+ * one, `@barqjs/arc-playground` falls back to strict opaque-origin `srcdoc` mode
+ * using the self-hosted `esbuild.wasm`.
  */
 function previewOrigin(): PluginOption {
   let origin: PreviewOrigin | undefined;
@@ -199,6 +208,32 @@ function previewOrigin(): PluginOption {
     },
     configureServer(server) {
       server.httpServer?.once("close", () => void origin?.close());
+    },
+  };
+}
+
+/**
+ * Serves and emits `esbuild.wasm` at `<base>/esbuild.wasm` so single-origin
+ * `srcdoc` previews (such as GitHub Pages) compile TypeScript/JSX without
+ * depending on a third-party CDN.
+ */
+function selfHostedEsbuildWasm(): PluginOption {
+  const wasmPath = require.resolve("esbuild-wasm/esbuild.wasm");
+  return {
+    name: "moonproof:esbuild-wasm",
+    configureServer(server) {
+      server.middlewares.use("/esbuild.wasm", (_req, res) => {
+        res.setHeader("Content-Type", "application/wasm");
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        res.end(readFileSync(wasmPath));
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "esbuild.wasm",
+        source: readFileSync(wasmPath),
+      });
     },
   };
 }
@@ -233,9 +268,13 @@ export default defineConfig({
     }) as unknown as PluginOption,
     serveContractArtifacts(),
     previewOrigin(),
+    selfHostedEsbuildWasm(),
     hostPackages(),
     typeLibs(),
   ],
+  optimizeDeps: {
+    exclude: ["@wterm/dom", "esbuild-wasm"],
+  },
   server: {
     fs: {
       // The workspace packages and the contract fixtures.

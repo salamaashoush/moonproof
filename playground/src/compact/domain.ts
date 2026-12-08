@@ -51,8 +51,10 @@ import { type Transaction, callTransaction, deployTransaction } from "./transact
 import { createPlaygroundWalletRegistry } from "./wallet-registry.ts";
 import { MANIFEST, analysisTabUri, contractNameFromPath, contractTabUri, parseContractTab } from "./workspace.ts";
 
-/** Where the dApp preview runs, on an origin of its own; empty when this build has none. */
+/** Where the dApp preview runs on an origin of its own; empty when running in sandboxed `srcdoc` mode. */
 export const PREVIEW_ORIGIN = import.meta.env.VITE_PREVIEW_ORIGIN ?? "";
+/** Fallback origin label shown in wallet approval dialogs when `PREVIEW_ORIGIN` is empty. */
+export const PREVIEW_REVIEW_ORIGIN = PREVIEW_ORIGIN || "dApp preview (sandboxed)";
 
 /** Where a contract's page is: its tab, and the member chosen in it. */
 export interface ContractFocus {
@@ -1026,7 +1028,7 @@ export function moonproofDomain(
       untrack(target).kind === "local"
         ? untrack(activeAccount)
         : (untrack(liveWallet)?.name ?? "No dev wallet key open"),
-    origin: PREVIEW_ORIGIN,
+    origin: PREVIEW_REVIEW_ORIGIN,
     artifact: (path) =>
       fetch(new URL(`${import.meta.env.BASE_URL}${path.slice(1)}`, globalThis.location.href)),
   };

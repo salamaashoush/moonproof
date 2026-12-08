@@ -47,7 +47,11 @@ const TITLES: Readonly<Record<string, string>> = {
 };
 
 function requester(context: ReviewContext): ApprovalRequester {
-  return { name: "dApp preview", origin: context.origin, badge: context.wallet };
+  return {
+    name: "dApp preview",
+    origin: context.origin || "dApp preview (sandboxed)",
+    badge: context.wallet,
+  };
 }
 
 function amount(output: Output): DescriptionItem["details"] {

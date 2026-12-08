@@ -1,7 +1,7 @@
 import { type Problem, type VirtualFs, treeOfPaths } from "@barqjs/arc-workbench";
 
 import type { BuildResult, BuiltContract, CompactToolchain } from "../compact/toolchain.ts";
-import { type MachineImages, MoonproofMachine, PLAYGROUND_PROJECT } from "./machine.ts";
+import { type MachineImages, MoonproofMachine, PLAYGROUND_PROJECT, type RunResult } from "./machine.ts";
 
 /** The playground's templates, by the `moonproof init` template each makes. */
 const TEMPLATES = [
@@ -109,6 +109,11 @@ export interface LinuxToolchain extends CompactToolchain {
   languageStreams(
     fs: VirtualFs,
   ): Promise<{ readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }>;
+  /**
+   * Runs an arbitrary `moonproof <args>` command inside the guest over the
+   * current workspace files, returning its exit code and raw stdout/stderr.
+   */
+  exec(fs: VirtualFs, args: readonly string[]): Promise<RunResult>;
 }
 
 export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolchain {
@@ -216,6 +221,12 @@ export function linuxToolchain(images: () => Promise<MachineImages>): LinuxToolc
       const m = await machine();
       await sync(m, PLAYGROUND_PROJECT, fs);
       return m.languageServerStreams(PLAYGROUND_PROJECT);
+    },
+
+    async exec(fs, args) {
+      const m = await machine();
+      await sync(m, PLAYGROUND_PROJECT, fs);
+      return m.moonproof([...args], PLAYGROUND_PROJECT);
     },
 
     async build(fs): Promise<BuildResult> {
