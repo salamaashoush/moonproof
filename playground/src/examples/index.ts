@@ -1,4 +1,4 @@
-import { EXAMPLE_PROJECTS, EXAMPLE_SOURCES } from "./example-sources.ts";
+import { EXAMPLE_EXTRA_FILES, EXAMPLE_PROJECTS, EXAMPLE_SOURCES } from "./example-sources.ts";
 
 export interface ExampleWorkspace {
   readonly id: string;
@@ -130,6 +130,7 @@ export const EXAMPLES: readonly ExampleWorkspace[] = [
       "contracts/registry.compact": EXAMPLE_SOURCES.registry!,
       "moonproof.toml": `[project]
 name = "privacy-audit-lab"
+language = "typescript"
 
 [audit]
 fail_on = "medium"
@@ -157,6 +158,7 @@ source = "contracts/registry.compact"
       "contracts/timelock.compact": EXAMPLE_SOURCES.timelock!,
       "moonproof.toml": `[project]
 name = "timelock"
+language = "typescript"
 
 [contracts.timelock]
 source = "contracts/timelock.compact"
@@ -174,8 +176,10 @@ source = "contracts/timelock.compact"
     contracts: ["predicate_registry"],
     files: {
       "contracts/predicate_registry.compact": EXAMPLE_SOURCES.predicate_registry!,
+      ...(EXAMPLE_EXTRA_FILES.predicate_registry ?? {}),
       "moonproof.toml": `[project]
 name = "predicate-registry"
+language = "typescript"
 
 [contracts.predicate_registry]
 source = "contracts/predicate_registry.compact"
@@ -196,6 +200,7 @@ source = "contracts/predicate_registry.compact"
       "contracts/members.compact": EXAMPLE_SOURCES.members!,
       "moonproof.toml": `[project]
 name = "members"
+language = "typescript"
 
 [contracts.members]
 source = "contracts/members.compact"
@@ -216,6 +221,7 @@ source = "contracts/members.compact"
       "contracts/mint.compact": EXAMPLE_SOURCES.mint!,
       "moonproof.toml": `[project]
 name = "shielded-mint"
+language = "typescript"
 
 [contracts.mint]
 source = "contracts/mint.compact"
@@ -235,6 +241,7 @@ source = "contracts/mint.compact"
       "contracts/vault.compact": EXAMPLE_SOURCES.vault!,
       "moonproof.toml": `[project]
 name = "shielded-vault"
+language = "typescript"
 
 [contracts.vault]
 source = "contracts/vault.compact"
@@ -255,6 +262,7 @@ source = "contracts/vault.compact"
       "contracts/adder.compact": EXAMPLE_SOURCES.adder!,
       "moonproof.toml": `[project]
 name = "composition"
+language = "typescript"
 
 [contracts.adder]
 source = "contracts/adder.compact"
@@ -276,6 +284,7 @@ source = "contracts/adder_caller.compact"
       "contracts/schnorr_gate.compact": EXAMPLE_SOURCES.schnorr_gate!,
       "moonproof.toml": `[project]
 name = "schnorr-gate"
+language = "typescript"
 
 [contracts.schnorr_gate]
 source = "contracts/schnorr_gate.compact"
