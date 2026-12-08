@@ -1,6 +1,6 @@
 Gem::Specification.new do |spec|
   spec.name        = "moonproof"
-  spec.version     = "0.2.2"
+  spec.version     = "0.3.0"
   spec.summary     = "UniFFI bindings for Moonproof"
   spec.description = "Generated host-language bindings — IR-driven contract executor, RuntimeValue marshaling, ContractStateHandle ledger readers."
   spec.authors     = ["Salama Ashoush"]

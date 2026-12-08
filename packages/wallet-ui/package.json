@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/wallet-ui",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Framework-agnostic Midnight wallet UI (connect dialog, wallet button, account menu) built with Barq & Arc in an isolated Shadow DOM",
   "type": "module",
   "license": "MIT",
@@ -43,7 +43,7 @@
     "@barqjs/lucide": ">=0.2.0-next.5",
     "@barqjs/ui": ">=0.2.0-next.5",
     "@barqjs/web": ">=0.2.0-next.5",
-    "@moonproof/wallet": "^0.2.2"
+    "@moonproof/wallet": "^0.3.0"
   },
   "peerDependenciesMeta": {
     "@barqjs/arc": {

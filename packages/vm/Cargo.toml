@@ -1,6 +1,6 @@
 [package]
 name = "moonproof-vm-bindings"
-version = "0.2.2"
+version = "0.3.0"
 authors = ["sashoush"]
 edition = "2024"
 description = "Wasm + NAPI bindings for moonproof-vm — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state"

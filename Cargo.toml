@@ -48,7 +48,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 authors = ["sashoush"]
 edition = "2021"
 license = "MIT OR Apache-2.0"
@@ -56,35 +56,35 @@ repository = "https://github.com/salamaashoush/moonproof"
 
 [workspace.dependencies]
 # Internal crates
-moonproof-prover = { version = "0.2.2", path = "crates/prover" }
-moonproof-wallet-server = { version = "0.2.2", path = "crates/wallet-server" }
-moonproof-server = { version = "0.2.2", path = "crates/proof-server" }
-moonproof-indexer-client = { version = "0.2.2", path = "crates/indexer-client" }
-moonproof-node-client = { version = "0.2.2", path = "crates/node-client" }
-moonproof-wallet = { version = "0.2.2", path = "crates/wallet" }
-moonproof-ledger = { version = "0.2.2", path = "crates/ledger" }
-moonproof-vm = { version = "0.2.2", path = "crates/vm" }
-moonproof-ir = { version = "0.2.2", path = "crates/ir" }
-moonproof-zkir-compiler = { version = "0.2.2", path = "crates/zkir-compiler" }
-moonproof-privacy-audit = { version = "0.2.2", path = "crates/privacy-audit" }
-moonproof-contracts = { version = "0.2.2", path = "crates/contracts" }
-moonproof-dapp = { version = "0.2.2", path = "crates/dapp" }
-moonproof-codegen-core = { version = "0.2.2", path = "crates/codegen-core" }
-moonproof-codegen = { version = "0.2.2", path = "crates/codegen" }
-moonproof-compactc-runner = { version = "0.2.2", path = "crates/compactc-runner" }
-moonproof-compact-lift = { version = "0.2.2", path = "crates/compact-lift" }
-moonproof-lsp = { version = "0.2.2", path = "crates/lsp" }
-moonproof-mcp = { version = "0.2.2", path = "crates/mcp" }
-moonproof-session = { version = "0.2.2", path = "crates/session" }
-moonproof-witness-adapters = { version = "0.2.2", path = "crates/witness-adapters" }
-moonproof-dapp-bridge = { version = "0.2.2", path = "crates/dapp-bridge" }
-moonproof-simulator = { version = "0.2.2", path = "crates/simulator" }
-moonproof-harness = { version = "0.2.2", path = "crates/harness" }
-moonproof-test = { version = "0.2.2", path = "crates/test", default-features = false }
-moonproof-test-macros = { version = "0.2.2", path = "crates/test-macros" }
-moonproof-config = { version = "0.2.2", path = "crates/config" }
-moonproof-utils = { version = "0.2.2", path = "crates/utils" }
-moonproof-macros = { version = "0.2.2", path = "crates/macros" }
+moonproof-prover = { version = "0.3.0", path = "crates/prover" }
+moonproof-wallet-server = { version = "0.3.0", path = "crates/wallet-server" }
+moonproof-server = { version = "0.3.0", path = "crates/proof-server" }
+moonproof-indexer-client = { version = "0.3.0", path = "crates/indexer-client" }
+moonproof-node-client = { version = "0.3.0", path = "crates/node-client" }
+moonproof-wallet = { version = "0.3.0", path = "crates/wallet" }
+moonproof-ledger = { version = "0.3.0", path = "crates/ledger" }
+moonproof-vm = { version = "0.3.0", path = "crates/vm" }
+moonproof-ir = { version = "0.3.0", path = "crates/ir" }
+moonproof-zkir-compiler = { version = "0.3.0", path = "crates/zkir-compiler" }
+moonproof-privacy-audit = { version = "0.3.0", path = "crates/privacy-audit" }
+moonproof-contracts = { version = "0.3.0", path = "crates/contracts" }
+moonproof-dapp = { version = "0.3.0", path = "crates/dapp" }
+moonproof-codegen-core = { version = "0.3.0", path = "crates/codegen-core" }
+moonproof-codegen = { version = "0.3.0", path = "crates/codegen" }
+moonproof-compactc-runner = { version = "0.3.0", path = "crates/compactc-runner" }
+moonproof-compact-lift = { version = "0.3.0", path = "crates/compact-lift" }
+moonproof-lsp = { version = "0.3.0", path = "crates/lsp" }
+moonproof-mcp = { version = "0.3.0", path = "crates/mcp" }
+moonproof-session = { version = "0.3.0", path = "crates/session" }
+moonproof-witness-adapters = { version = "0.3.0", path = "crates/witness-adapters" }
+moonproof-dapp-bridge = { version = "0.3.0", path = "crates/dapp-bridge" }
+moonproof-simulator = { version = "0.3.0", path = "crates/simulator" }
+moonproof-harness = { version = "0.3.0", path = "crates/harness" }
+moonproof-test = { version = "0.3.0", path = "crates/test", default-features = false }
+moonproof-test-macros = { version = "0.3.0", path = "crates/test-macros" }
+moonproof-config = { version = "0.3.0", path = "crates/config" }
+moonproof-utils = { version = "0.3.0", path = "crates/utils" }
+moonproof-macros = { version = "0.3.0", path = "crates/macros" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / contract.mpir edits.
@@ -95,9 +95,9 @@ notify = "9"
 tar    = "0.4"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-moonproof-keystore = { version = "0.2.2", path = "crates/keystore" }
+moonproof-keystore = { version = "0.3.0", path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
-moonproof-testkit = { version = "0.2.2", path = "crates/testkit" }
+moonproof-testkit = { version = "0.3.0", path = "crates/testkit" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

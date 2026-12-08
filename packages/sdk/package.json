@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/sdk",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "ZK proof generation SDK for the Midnight blockchain \u2014 local and remote proving providers",
   "type": "module",
   "main": "dist/index.js",

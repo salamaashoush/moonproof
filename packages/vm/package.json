@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/vm",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Wasm + NAPI bindings for moonproof-vm \u2014 IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
   "main": "index.js",
   "types": "index.d.ts",
@@ -80,13 +80,13 @@
     "typescript": "^7.0.2"
   },
   "optionalDependencies": {
-    "@moonproof/vm-linux-x64-gnu": "0.2.2",
-    "@moonproof/vm-linux-arm64-gnu": "0.2.2",
-    "@moonproof/vm-linux-x64-musl": "0.2.2",
-    "@moonproof/vm-linux-arm64-musl": "0.2.2",
-    "@moonproof/vm-darwin-arm64": "0.2.2",
-    "@moonproof/vm-darwin-x64": "0.2.2",
-    "@moonproof/vm-win32-x64-msvc": "0.2.2",
-    "@moonproof/vm-win32-arm64-msvc": "0.2.2"
+    "@moonproof/vm-linux-x64-gnu": "0.3.0",
+    "@moonproof/vm-linux-arm64-gnu": "0.3.0",
+    "@moonproof/vm-linux-x64-musl": "0.3.0",
+    "@moonproof/vm-linux-arm64-musl": "0.3.0",
+    "@moonproof/vm-darwin-arm64": "0.3.0",
+    "@moonproof/vm-darwin-x64": "0.3.0",
+    "@moonproof/vm-win32-x64-msvc": "0.3.0",
+    "@moonproof/vm-win32-arm64-msvc": "0.3.0"
   }
 }
