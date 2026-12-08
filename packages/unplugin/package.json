@@ -1,0 +1,46 @@
+{
+  "name": "@moonproof/unplugin",
+  "version": "0.3.0",
+  "description": "Bundler plugins and browser-safe virtual module renderers (`virtual:moonproof/network`, `virtual:moonproof/dev-wallet`) for Midnight Compact projects",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./virtual": {
+      "import": "./dist/render.js",
+      "types": "./dist/render.d.ts"
+    },
+    "./vite": {
+      "import": "./dist/vite.js",
+      "types": "./dist/vite.d.ts"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/unplugin"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  }
+}
