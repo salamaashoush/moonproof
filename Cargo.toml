@@ -221,7 +221,7 @@ ethnum = { version = "1.5", features = ["serde"] }
 # OXC — JS/TS parser used by moonproof-compact-lift to lift the stock
 # compactc `contract/index.js` emit into MoonIr. Arena-allocated
 # AST (oxc_allocator); the parser is the fastest in the Rust ecosystem.
-oxc_parser = "0.160"
+oxc_parser = "0.161"
 oxc_ast = "0.160"
 oxc_ast_visit = "0.160"
 oxc_allocator = "0.160"
