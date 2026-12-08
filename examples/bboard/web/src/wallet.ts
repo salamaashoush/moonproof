@@ -1,4 +1,4 @@
-import type { BrowserWalletConnector } from "@moonproof/node";
+import type { BrowserWalletConnector } from "@moonproof/wasm";
 
 interface WindowMidnightInitial {
   name?: string;
