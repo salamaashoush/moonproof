@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "React hooks, provider, and drop-in ConnectButton for Midnight dApps powered by @moonproof/wallet and @moonproof/wallet-ui",
   "type": "module",
   "license": "MIT",

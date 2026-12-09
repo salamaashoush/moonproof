@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/wallet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Universal headless Midnight wallet protocol, CAIP-372 window.midnight discovery, MidnightWalletRegistry, and cross-platform transports (zero node:* imports)",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/docs-site",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Developer documentation site for the Moonproof Midnight framework (Rspress v2).",

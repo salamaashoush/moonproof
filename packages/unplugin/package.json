@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/unplugin",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Bundler plugins and browser-safe virtual module renderers (`virtual:moonproof/network`, `virtual:moonproof/dev-wallet`) for Midnight Compact projects",
   "type": "module",
   "sideEffects": false,

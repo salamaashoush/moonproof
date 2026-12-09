@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/wasm",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Midnight contracts, in-browser simulator, indexer client, and HD wallet for browsers, Web Workers, and Deno over WebAssembly",
   "type": "module",
   "license": "MIT",
