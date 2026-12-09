@@ -188,6 +188,7 @@ for pkg_json in \
   packages/react/package.json \
   packages/wasm/package.json \
   packages/test/package.json \
+  packages/unplugin/package.json \
   packages/extension/package.json \
   packages/docs-site/package.json \
   editors/vscode/package.json

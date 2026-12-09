@@ -70,9 +70,10 @@ jobs:
           REACT_VER=$(bun -e "console.log(require('./packages/react/package.json').version)")
           WASM_VER=$(bun -e "console.log(require('./packages/wasm/package.json').version)")
           TEST_VER=$(bun -e "console.log(require('./packages/test/package.json').version)")
+          UNPLUGIN_VER=$(bun -e "console.log(require('./packages/unplugin/package.json').version)")
 
-          if [ "$NODE_VER" != "$VM_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WALLET_UI_VER" ] || [ "$NODE_VER" != "$REACT_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
-            echo "::error::npm package versions are out of sync: node=$NODE_VER vm=$VM_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wallet-ui=$WALLET_UI_VER react=$REACT_VER wasm=$WASM_VER test=$TEST_VER"
+          if [ "$NODE_VER" != "$VM_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WALLET_UI_VER" ] || [ "$NODE_VER" != "$REACT_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ] || [ "$NODE_VER" != "$UNPLUGIN_VER" ]; then
+            echo "::error::npm package versions are out of sync: node=$NODE_VER vm=$VM_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wallet-ui=$WALLET_UI_VER react=$REACT_VER wasm=$WASM_VER test=$TEST_VER unplugin=$UNPLUGIN_VER"
             exit 1
           fi
 
@@ -278,7 +279,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-ts-packages:
-    name: Publish @moonproof/{wallet,wallet-ui,react,wasm,test,sdk,midnight-js-provider}
+    name: Publish @moonproof/{wallet,wallet-ui,react,wasm,test,unplugin,sdk,midnight-js-provider}
     runs-on: ubuntu-latest
     needs: [verify-version, build-wasm, publish-addons]
 
@@ -301,6 +302,7 @@ jobs:
           (cd packages/wallet-ui && bun run build)
           (cd packages/react && bun run build)
           (cd packages/wasm && bun run build)
+          (cd packages/unplugin && bun run build && bun test)
           (cd packages/sdk && bun run build)
           (cd packages/midnight-js-provider && bun run build)
 
@@ -332,6 +334,7 @@ jobs:
           (cd packages/react && npm pack --dry-run)
           (cd packages/wasm && npm pack --dry-run)
           (cd packages/test && npm pack --dry-run)
+          (cd packages/unplugin && npm pack --dry-run)
           (cd packages/sdk && npm pack --dry-run)
           (cd packages/midnight-js-provider && npm pack --dry-run)
 
@@ -347,5 +350,6 @@ jobs:
           (cd packages/react && npm publish --access public --provenance --ignore-scripts)
           (cd packages/wasm && npm publish --access public --provenance --ignore-scripts)
           (cd packages/test && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/unplugin && npm publish --access public --provenance --ignore-scripts)
           (cd packages/sdk && npm publish --access public --provenance --ignore-scripts)
           (cd packages/midnight-js-provider && npm publish --access public --provenance --ignore-scripts)

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'packages/docs-site/**'
+      - 'packages/unplugin/**'
       - 'playground/**'
       - 'crates/playground-wasm/**'
       - 'crates/cli/src/cli.rs'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'packages/docs-site/**'
+      - 'packages/unplugin/**'
       - 'playground/**'
       - 'crates/playground-wasm/**'
       - 'crates/cli/src/cli.rs'
@@ -80,6 +82,7 @@ jobs:
           bun run build:wallet
           bun run build:wallet-ui
           bun run build:react
+          bun run build:unplugin
 
       - name: Set up zig
         uses: mlugg/setup-zig@v2.2.1
